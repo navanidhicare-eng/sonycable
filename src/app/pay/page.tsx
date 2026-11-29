@@ -19,7 +19,8 @@ import {
   RefreshCw,
   Wallet,
   ArrowRight,
-  Info
+  Info,
+  Download
 } from "lucide-react";
 
 // Secure immutable merchant configuration
@@ -202,6 +203,16 @@ function PayContent() {
       setIsCopiedLink(true);
       setTimeout(() => setIsCopiedLink(false), 2500);
     } catch (_) {}
+  };
+
+  const downloadQrCode = () => {
+    if (!qrDataUrl || !validAmount) return;
+    const link = document.createElement("a");
+    link.href = qrDataUrl;
+    link.download = `SonyCable-QR-Rs${validAmount.toFixed(0)}.png`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const notifyOnWhatsApp = () => {
@@ -479,51 +490,38 @@ ${utrText}
             </div>
           </div>
 
-          {/* One-Tap Mobile Payment Launchers (Mobile / Tablet Users) */}
-          {validAmount && upiUrl && (
-            <div className="space-y-2.5 pt-2">
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                మొబైల్‌లో నేరుగా చెల్లించండి (One-Tap UPI Apps)
-              </p>
-
-              {/* Primary PhonePe Intent */}
-              <a
-                href={upiUrl}
+          {/* Save QR & Upload via Gallery Guide (Works 100% under NPCI UPI Guidelines) */}
+          {validAmount && qrDataUrl && (
+            <div className="space-y-3 pt-2">
+              <button
+                type="button"
+                onClick={downloadQrCode}
                 className="w-full flex items-center justify-center gap-2 bg-[#5f259f] hover:bg-[#4d1d82] text-white font-bold py-3.5 px-4 rounded-xl shadow-md transition transform active:scale-[0.98]"
               >
-                <div className="w-6 h-6 rounded-full bg-white text-[#5f259f] flex items-center justify-center font-black text-xs">
-                  पे
-                </div>
-                <span>Pay ₹{validAmount.toLocaleString("en-IN")} via PhonePe / UPI</span>
-                <ArrowRight className="w-4 h-4 ml-1 opacity-70" />
-              </a>
+                <Download className="w-5 h-5" />
+                <span>Save / Download ₹{validAmount.toLocaleString("en-IN")} QR Code</span>
+              </button>
 
-              {/* Alternative UPI Apps Row */}
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <a
-                  href={`gpay://upi/pay?pa=${MERCHANT_CONFIG.vpa}&pn=${encodeURIComponent(MERCHANT_CONFIG.name)}&am=${validAmount.toFixed(2)}&cu=INR&tn=SONY-${customer.customerId}`}
-                  onClick={(e) => {
-                    // Fallback to standard UPI url if specific scheme fails
-                    setTimeout(() => {
-                      window.location.href = upiUrl;
-                    }, 500);
-                  }}
-                  className="flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold py-2.5 px-3 rounded-xl border border-slate-200 transition"
-                >
-                  <span className="font-bold text-blue-600">G</span>Pay
-                </a>
-                <a
-                  href={`paytmmp://pay?pa=${MERCHANT_CONFIG.vpa}&pn=${encodeURIComponent(MERCHANT_CONFIG.name)}&am=${validAmount.toFixed(2)}&cu=INR&tn=SONY-${customer.customerId}`}
-                  onClick={(e) => {
-                    setTimeout(() => {
-                      window.location.href = upiUrl;
-                    }, 500);
-                  }}
-                  className="flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold py-2.5 px-3 rounded-xl border border-slate-200 transition"
-                >
-                  <span className="font-bold text-sky-600">Paytm</span> / Other
-                </a>
+              <div className="bg-purple-50 border border-purple-200 rounded-xl p-3.5 text-left space-y-1.5">
+                <p className="text-xs font-extrabold text-purple-900">
+                  మొబైల్‌లో ఎలా చెల్లించాలి? (How to Pay on Same Phone):
+                </p>
+                <p className="text-[11.5px] text-purple-800 leading-relaxed">
+                  1. పైన ఉన్న <strong>&quot;Save / Download QR Code&quot;</strong> బటన్ నొక్కండి (లేదా Screenshot తీసుకోండి).
+                </p>
+                <p className="text-[11.5px] text-purple-800 leading-relaxed">
+                  2. <strong>PhonePe / GPay / Paytm</strong> ఓపెన్ చేసి → <strong>Scan QR → Upload from Gallery</strong> లో ఈ QR కోడ్‌ను ఎంచుకుని ₹{validAmount.toLocaleString("en-IN")} చెల్లించండి.
+                </p>
               </div>
+
+              <button
+                type="button"
+                onClick={copyUpiId}
+                className="w-full flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold py-2.5 px-3 rounded-xl border border-slate-200 transition text-xs"
+              >
+                {copiedUpi ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4 text-slate-600" />}
+                <span>{copiedUpi ? "UPI ID కాపీ చేయబడింది!" : `Copy UPI ID (${MERCHANT_CONFIG.vpa})`}</span>
+              </button>
             </div>
           )}
 
