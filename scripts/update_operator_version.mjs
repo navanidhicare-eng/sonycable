@@ -18,15 +18,15 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.17',
-    latestVersion: '1.0.17',
-    buildNumber: 2019,
+    version: '1.0.18',
+    latestVersion: '1.0.18',
+    buildNumber: 2020,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• Smart Customer Search: Instantly finds exact Customer IDs (e.g. typing 21 finds ID 21 immediately)\n• Intelligent search ranking by ID, Name, Phone & STB without noise',
+    releaseNotes: '• Fiber Map: Only unassigned customers appear when connecting to a coupler port to prevent duplicate links\n• Clear Port option allows easy customer relocation between couplers',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.17+2019 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.18+2020 successfully!');
   process.exit(0);
 }
 

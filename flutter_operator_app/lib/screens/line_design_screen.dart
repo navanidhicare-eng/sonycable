@@ -875,6 +875,26 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
     final cableTagCtrl = TextEditingController(text: port.cableTag ?? "");
     String custFilterArea = "ALL";
 
+    // Collect all customer IDs already linked to any coupler/port (except the current port being configured)
+    final Set<String> assignedCustomerIds = {};
+    for (final b in allBoxes) {
+      for (final p in b.ports) {
+        if (p.customerId != null && p.customerId!.isNotEmpty) {
+          if (b.id == box.id && p.portIndex == port.portIndex) continue;
+          assignedCustomerIds.add(p.customerId!);
+        }
+      }
+    }
+    for (final c in lineCustomers) {
+      if (c.fiberBoxId != null && c.fiberBoxId!.isNotEmpty) {
+        if (c.fiberBoxId == box.id && c.fiberPortIndex == port.portIndex) continue;
+        assignedCustomerIds.add(c.id);
+      }
+    }
+
+    // Available customers: ONLY those NOT assigned to any other coupler/port
+    final availableCustomers = lineCustomers.where((c) => !assignedCustomerIds.contains(c.id)).toList();
+
     bool isSaving = false;
 
     showDialog(
@@ -882,10 +902,10 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setPortDialogState) {
-            final lineMatchCount = lineCustomers.where((c) => c.area.trim().toLowerCase() == box.lineName.trim().toLowerCase()).length;
+            final lineMatchCount = availableCustomers.where((c) => c.area.trim().toLowerCase() == box.lineName.trim().toLowerCase()).length;
             final baseList = custFilterArea == "LINE"
-                ? lineCustomers.where((c) => c.area.trim().toLowerCase() == box.lineName.trim().toLowerCase()).toList()
-                : lineCustomers;
+                ? availableCustomers.where((c) => c.area.trim().toLowerCase() == box.lineName.trim().toLowerCase()).toList()
+                : availableCustomers;
 
             final filteredCusts = CustomerSearchHelper.filterAndRank(baseList, searchCustText);
 
@@ -977,7 +997,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                                     border: Border.all(color: custFilterArea == "ALL" ? const Color(0xFFBFDBFE) : const Color(0xFFFDE68A)),
                                   ),
                                   child: Text(
-                                    custFilterArea == "ALL" ? "All (${lineCustomers.length}) 🔄" : "${box.lineName} ($lineMatchCount) 🔄",
+                                    custFilterArea == "ALL" ? "All (${availableCustomers.length}) 🔄" : "${box.lineName} ($lineMatchCount) 🔄",
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.bold,
