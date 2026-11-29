@@ -6,6 +6,7 @@ import {
   Users,
   Package,
   Map,
+  MapPin,
   IndianRupee,
   MessageSquareWarning,
   UserPlus,
@@ -76,6 +77,7 @@ export default function DashboardLayout({
       '/dashboard/staff',
       '/dashboard/roles',
       '/dashboard/packages',
+      '/dashboard/locations',
     ];
     const isAdminRoute = adminOnlyRoutes.some(
       (route) => pathname === route || pathname?.startsWith(route + '/')
@@ -221,6 +223,7 @@ export default function DashboardLayout({
                 <NavItem href="/dashboard/staff" icon={<UserPlus className="h-4 w-4" />} label="Operators" />
                 <NavItem href="/dashboard/roles" icon={<Shield className="h-4 w-4" />} label="Roles" />
                 <NavItem href="/dashboard/packages" icon={<Package className="h-4 w-4" />} label="Packages" />
+                <NavItem href="/dashboard/locations" icon={<MapPin className="h-4 w-4" />} label="Locations" />
               </div>
             </div>
           </>
