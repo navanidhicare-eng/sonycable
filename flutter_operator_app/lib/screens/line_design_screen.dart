@@ -887,15 +887,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                 ? lineCustomers.where((c) => c.area.trim().toLowerCase() == box.lineName.trim().toLowerCase()).toList()
                 : lineCustomers;
 
-            final filteredCusts = baseList.where((c) {
-              if (searchCustText.isEmpty) return true;
-              final q = searchCustText.toLowerCase();
-              return c.name.toLowerCase().contains(q) ||
-                  c.customerId.toLowerCase().contains(q) ||
-                  (c.stbId ?? '').toLowerCase().contains(q) ||
-                  c.area.toLowerCase().contains(q) ||
-                  c.mobile.contains(q);
-            }).toList();
+            final filteredCusts = CustomerSearchHelper.filterAndRank(baseList, searchCustText);
 
             return AlertDialog(
               backgroundColor: Colors.white,

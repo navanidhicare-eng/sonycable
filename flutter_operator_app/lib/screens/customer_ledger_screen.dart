@@ -448,8 +448,8 @@ $ledgerLink
   Widget _buildDirectCustomerListView(List<Customer> allCustomers) {
     final query = _searchCtrl.text.trim().toLowerCase();
 
-    // 1. Filter by Area, Due, and Query
-    final filtered = allCustomers.where((c) {
+    // 1. Filter by Area and Due
+    final baseList = allCustomers.where((c) {
       if (_selectedArea != 'All Areas') {
         if (c.area.trim().toLowerCase() != _selectedArea.toLowerCase()) {
           return false;
@@ -458,19 +458,21 @@ $ledgerLink
       if (_onlyWithDue && c.balanceAmount <= 0) {
         return false;
       }
-      if (query.isEmpty) return true;
-      return c.name.toLowerCase().contains(query) ||
-          c.displayId.toLowerCase().contains(query) ||
-          c.mobile.contains(query) ||
-          c.area.toLowerCase().contains(query);
+      return true;
     }).toList();
 
-    // 2. Sort by Highest Balance First (యెక్కువ బ్యాలెన్స్ ఉన్నవారు పైన)
-    filtered.sort((a, b) {
-      final cmp = b.balanceAmount.compareTo(a.balanceAmount);
-      if (cmp != 0) return cmp;
-      return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    });
+    // 2. Search & Rank or Sort by Balance
+    final List<Customer> filtered;
+    if (query.isEmpty) {
+      filtered = List<Customer>.from(baseList)
+        ..sort((a, b) {
+          final cmp = b.balanceAmount.compareTo(a.balanceAmount);
+          if (cmp != 0) return cmp;
+          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+    } else {
+      filtered = CustomerSearchHelper.filterAndRank(baseList, query);
+    }
 
     if (filtered.isEmpty) {
       return Center(

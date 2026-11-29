@@ -18,15 +18,15 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.16',
-    latestVersion: '1.0.16',
-    buildNumber: 2018,
+    version: '1.0.17',
+    latestVersion: '1.0.17',
+    buildNumber: 2019,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• Optical Power Calculator (Ratio FBT & PLC Splitter)\n• Interactive loss reference cheat sheet\n• Fiber Map & Network Line Design improvements',
+    releaseNotes: '• Smart Customer Search: Instantly finds exact Customer IDs (e.g. typing 21 finds ID 21 immediately)\n• Intelligent search ranking by ID, Name, Phone & STB without noise',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.16+2018 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.17+2019 successfully!');
   process.exit(0);
 }
 

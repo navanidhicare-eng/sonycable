@@ -122,3 +122,151 @@ class Customer {
     return id;
   }
 }
+
+class CustomerSearchHelper {
+  /// Intelligently filters and ranks customers by relevance.
+  /// 
+  /// Priority order:
+  /// 1. Exact numeric or string Customer ID match (e.g. typing "21" matches ID "21", "021", "0021") -> TOP PRIORITY
+  /// 2. Customer ID starts with query (e.g. "21" matches "215", "210")
+  /// 3. Exact mobile or STB match
+  /// 4. Customer Name starts with query or word in name starts with query
+  /// 5. Mobile number or STB starts with query
+  /// 6. Customer ID contains query anywhere (e.g. ID "721")
+  /// 7. Substring in mobile or STB: ONLY checked if query is at least 4 digits
+  ///    (prevents random 1-3 digit queries from matching the middle of 16-digit STBs or 10-digit phones).
+  static List<Customer> filterAndRank(List<Customer> list, String rawQuery) {
+    final query = rawQuery.trim().toLowerCase();
+    if (query.isEmpty) return list;
+
+    final isNumeric = int.tryParse(query) != null;
+    final int? queryNum = int.tryParse(query);
+
+    final scored = <_ScoredCustomer>[];
+
+    for (final c in list) {
+      final score = _calculateScore(c, query, isNumeric, queryNum);
+      if (score > 0) {
+        scored.add(_ScoredCustomer(c, score));
+      }
+    }
+
+    scored.sort((a, b) {
+      // 1. Higher relevance score first
+      final scoreCmp = b.score.compareTo(a.score);
+      if (scoreCmp != 0) return scoreCmp;
+
+      // 2. Tie-breaker for numeric searches: sort by numeric ID ascending
+      if (isNumeric) {
+        final aNum = int.tryParse(a.customer.customerId) ?? 999999;
+        final bNum = int.tryParse(b.customer.customerId) ?? 999999;
+        final numCmp = aNum.compareTo(bNum);
+        if (numCmp != 0) return numCmp;
+      }
+
+      // 3. Default tie-breaker: alphabetical by customer name
+      return a.customer.name.trim().toLowerCase().compareTo(b.customer.name.trim().toLowerCase());
+    });
+
+    return scored.map((s) => s.customer).toList();
+  }
+
+  static int _calculateScore(Customer c, String q, bool isNumeric, int? queryNum) {
+    int score = 0;
+
+    final cIdLower = c.customerId.trim().toLowerCase();
+    final dIdLower = c.displayId.trim().toLowerCase();
+    final nameLower = c.name.trim().toLowerCase();
+    final mobile = c.mobile.trim();
+    final stb = (c.stbId ?? '').trim().toLowerCase();
+    final areaLower = c.area.trim().toLowerCase();
+
+    final cIdNum = int.tryParse(cIdLower);
+
+    // 1. EXACT ID MATCH (e.g. typing "21" matches ID "21", "021", "0021")
+    if (cIdLower == q || dIdLower == q) {
+      score += 10000;
+    } else if (isNumeric && queryNum != null && cIdNum != null && cIdNum == queryNum) {
+      score += 10000;
+    }
+
+    // 2. ID STARTS WITH QUERY (e.g. "21" matches "215", "210")
+    else if (cIdLower.startsWith(q) || dIdLower.startsWith(q)) {
+      score += 5000;
+    } else if (isNumeric && queryNum != null && cIdNum != null && cIdNum.toString().startsWith(queryNum.toString())) {
+      score += 4800;
+    }
+
+    // 3. ID CONTAINS QUERY ANYWHERE (e.g. "21" in "121", "721")
+    else if (cIdLower.contains(q) || dIdLower.contains(q)) {
+      score += 2000;
+    }
+
+    // 4. EXACT PHONE OR STB MATCH
+    if (mobile == q) {
+      score += 8000;
+    } else if (stb.isNotEmpty && stb == q) {
+      score += 8000;
+    }
+
+    // 5. PHONE STARTS WITH QUERY
+    else if (mobile.startsWith(q)) {
+      score += 3000;
+    }
+
+    // 6. STB STARTS WITH QUERY
+    else if (stb.isNotEmpty && stb.startsWith(q)) {
+      score += 2500;
+    }
+
+    // 7. NAME MATCHES
+    if (nameLower == q) {
+      score += 7000;
+    } else if (nameLower.startsWith(q)) {
+      score += 4000;
+    } else {
+      // Check individual words in name (e.g. "Satyam" in "Gorli Satyam Naidu")
+      final words = nameLower.split(RegExp(r'\s+'));
+      if (words.any((w) => w.startsWith(q))) {
+        score += 3500;
+      } else if (nameLower.contains(q)) {
+        score += 1500;
+      }
+    }
+
+    // 8. AREA MATCHES
+    if (areaLower == q) {
+      score += 1000;
+    } else if (areaLower.startsWith(q)) {
+      score += 600;
+    } else if (areaLower.contains(q)) {
+      score += 300;
+    }
+
+    // 9. SUBSTRING IN PHONE OR STB
+    // (Only matched when query has at least 4 digits to prevent false positives like "21" in 16-digit STBs)
+    if (q.length >= 4) {
+      if (mobile.endsWith(q)) {
+        score += 800; // Last 4+ digits of phone
+      } else if (mobile.contains(q)) {
+        score += 200;
+      }
+
+      if (stb.isNotEmpty) {
+        if (stb.endsWith(q)) {
+          score += 700; // Last 4+ digits of STB
+        } else if (stb.contains(q)) {
+          score += 150;
+        }
+      }
+    }
+
+    return score;
+  }
+}
+
+class _ScoredCustomer {
+  final Customer customer;
+  final int score;
+  _ScoredCustomer(this.customer, this.score);
+}

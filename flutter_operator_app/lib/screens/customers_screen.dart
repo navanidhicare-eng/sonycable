@@ -87,20 +87,14 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   ? pkgSnap.data!.docs.map((d) => CablePackage.fromFirestore(d)).toList()
                   : <CablePackage>[];
 
-              final filtered = allCustomers.where((c) {
-                final q = _searchQuery.toLowerCase();
-                final matchesSearch = c.name.toLowerCase().contains(q) ||
-                    c.customerId.toLowerCase().contains(q) ||
-                    c.mobile.contains(q) ||
-                    (c.stbId != null && c.stbId!.toLowerCase().contains(q)) ||
-                    c.area.toLowerCase().contains(q);
+              final baseList = _onlyWithDue
+                  ? allCustomers.where((c) => c.balanceAmount > 0).toList()
+                  : allCustomers;
 
-                final matchesDue = !_onlyWithDue || c.balanceAmount > 0;
-                return matchesSearch && matchesDue;
-              }).toList();
-
-              // Sort alphabetically by Customer Name (A to Z)
-              filtered.sort((a, b) => a.name.trim().toLowerCase().compareTo(b.name.trim().toLowerCase()));
+              final filtered = _searchQuery.trim().isEmpty
+                  ? (List<Customer>.from(baseList)
+                    ..sort((a, b) => a.name.trim().toLowerCase().compareTo(b.name.trim().toLowerCase())))
+                  : CustomerSearchHelper.filterAndRank(baseList, _searchQuery);
 
               return Column(
                 children: [
