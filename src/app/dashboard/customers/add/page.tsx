@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { AP_LOCATIONS } from "@/lib/apLocations";
+import { getMergedLocations, CustomLocation } from "@/lib/apLocations";
 
 // ── Schema ─────────────────────────────────────────────────────────────────────
 const formSchema = z.object({
@@ -88,6 +88,7 @@ export default function AddCustomerPage() {
   const { user, loading: authLoading } = useAuth();
   const [staff, setStaff] = useState<Staff[]>([]);
   const [allCustomers, setAllCustomers] = useState<Customer[]>([]);
+  const [customLocations, setCustomLocations] = useState<CustomLocation[]>([]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -112,17 +113,18 @@ export default function AddCustomerPage() {
   const selectedDistrict = form.watch("district");
   const selectedMandal = form.watch("mandal");
 
-  // Cascading dropdown data
-  const districtList = useMemo(() => AP_LOCATIONS.map(d => d.district), []);
+  // Cascading dropdown data (merged static + Firestore Admin DTH locations)
+  const mergedLocations = useMemo(() => getMergedLocations(customLocations), [customLocations]);
+  const districtList = useMemo(() => mergedLocations.map(d => d.district), [mergedLocations]);
   const mandalList = useMemo(() => {
     if (!selectedDistrict) return [];
-    return AP_LOCATIONS.find(d => d.district === selectedDistrict)?.mandals.map(m => m.mandal) ?? [];
-  }, [selectedDistrict]);
+    return mergedLocations.find(d => d.district === selectedDistrict)?.mandals.map(m => m.mandal) ?? [];
+  }, [mergedLocations, selectedDistrict]);
   const villageList = useMemo(() => {
     if (!selectedDistrict || !selectedMandal) return [];
-    const dist = AP_LOCATIONS.find(d => d.district === selectedDistrict);
+    const dist = mergedLocations.find(d => d.district === selectedDistrict);
     return dist?.mandals.find(m => m.mandal === selectedMandal)?.villages ?? [];
-  }, [selectedDistrict, selectedMandal]);
+  }, [mergedLocations, selectedDistrict, selectedMandal]);
 
   // Reset downstream on change
   useEffect(() => { form.setValue("mandal", ""); form.setValue("village", ""); }, [selectedDistrict, form]);
@@ -165,7 +167,15 @@ export default function AddCustomerPage() {
       snap => setStaff(snap.docs.map(d => ({ id: d.id, name: d.data().name }))),
       err => { console.error(err); toast({ variant: "destructive", title: "Failed to fetch staff" }); }
     );
-    return () => { unsubCustomers(); unsubStaff(); };
+    const unsubDthLocs = onSnapshot(
+      collection(db, "dth_locations"),
+      snap => setCustomLocations(snap.docs.map(d => ({
+        district: d.data().district || "",
+        mandal: d.data().mandal || "",
+        village: d.data().village || "",
+      })))
+    );
+    return () => { unsubCustomers(); unsubStaff(); unsubDthLocs(); };
   }, [user, authLoading, toast]);
 
   // Submit

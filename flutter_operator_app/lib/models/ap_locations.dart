@@ -216,7 +216,19 @@ class ApLocations {
   }
 
   static List<String> getVillages(String district, String mandal) {
-    final dist = list.firstWhere(
+    return getVillagesFrom(list, district, mandal);
+  }
+
+  static List<String> getMandalsFrom(List<DistrictLocationData> source, String district) {
+    final dist = source.firstWhere(
+      (d) => d.district.toLowerCase() == district.toLowerCase(),
+      orElse: () => const DistrictLocationData(district: '', mandals: []),
+    );
+    return dist.mandals.map((m) => m.mandal).toList();
+  }
+
+  static List<String> getVillagesFrom(List<DistrictLocationData> source, String district, String mandal) {
+    final dist = source.firstWhere(
       (d) => d.district.toLowerCase() == district.toLowerCase(),
       orElse: () => const DistrictLocationData(district: '', mandals: []),
     );
@@ -225,5 +237,59 @@ class ApLocations {
       orElse: () => const MandalData(mandal: '', villages: []),
     );
     return man.villages;
+  }
+
+  static List<DistrictLocationData> getMergedLocations(List<Map<String, dynamic>> customLocations) {
+    final Map<String, Map<String, List<String>>> merged = {};
+
+    for (final d in list) {
+      merged[d.district] = {};
+      for (final m in d.mandals) {
+        merged[d.district]![m.mandal] = List<String>.from(m.villages);
+      }
+    }
+
+    for (final c in customLocations) {
+      final distName = (c['district']?.toString() ?? '').trim();
+      final mandalName = (c['mandal']?.toString() ?? '').trim();
+      final villageName = (c['village']?.toString() ?? '').trim();
+      if (distName.isEmpty) continue;
+
+      String? existingDistKey;
+      for (final k in merged.keys) {
+        if (k.toLowerCase() == distName.toLowerCase()) {
+          existingDistKey = k;
+          break;
+        }
+      }
+      final distKey = existingDistKey ?? distName;
+      merged.putIfAbsent(distKey, () => {});
+
+      if (mandalName.isNotEmpty) {
+        String? existingMandalKey;
+        for (final k in merged[distKey]!.keys) {
+          if (k.toLowerCase() == mandalName.toLowerCase()) {
+            existingMandalKey = k;
+            break;
+          }
+        }
+        final mandalKey = existingMandalKey ?? mandalName;
+        merged[distKey]!.putIfAbsent(mandalKey, () => []);
+
+        if (villageName.isNotEmpty &&
+            !merged[distKey]![mandalKey]!.any((v) => v.toLowerCase() == villageName.toLowerCase())) {
+          merged[distKey]![mandalKey]!.add(villageName);
+        }
+      }
+    }
+
+    return merged.entries
+        .map((de) => DistrictLocationData(
+              district: de.key,
+              mandals: de.value.entries
+                  .map((me) => MandalData(mandal: me.key, villages: me.value))
+                  .toList(),
+            ))
+        .toList();
   }
 }

@@ -18,15 +18,15 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.21',
-    latestVersion: '1.0.21',
-    buildNumber: 2023,
+    version: '1.0.22',
+    latestVersion: '1.0.22',
+    buildNumber: 2024,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• Dynamic DTH Location details: District, Mandal, Village, and Landmark\n• Separate Cable TV and Dish TV filter tabs in Customers Directory\n• Dedicated STB ID and STB VC Number with barcode scanners in Add Customer\n• Fiber Map port setup enhancements and center update notifications',
+    releaseNotes: '• Live Firestore DTH Locations sync (District, Mandal, Village) from Admin Dashboard\n• Dynamic DTH Location details & Landmark\n• Separate Cable TV and Dish TV filter tabs in Customers Directory\n• Dedicated STB ID and STB VC Number with barcode scanners in Add Customer',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.21+2023 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.22+2024 successfully!');
   process.exit(0);
 }
 

@@ -53,6 +53,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
   bool _isLoadingAreas = true;
   List<String> _availableAreas = [];
   List<CablePackage> _availablePackages = [];
+  List<DistrictLocationData> _dthLocations = ApLocations.list;
   bool _isSubmitting = false;
 
   @override
@@ -63,12 +64,12 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
   }
 
   void _initDthLocations() {
-    if (ApLocations.list.isNotEmpty) {
-      _selectedDistrict = ApLocations.list.first.district;
-      final mList = ApLocations.getMandals(_selectedDistrict!);
+    if (_dthLocations.isNotEmpty) {
+      _selectedDistrict = _dthLocations.first.district;
+      final mList = ApLocations.getMandalsFrom(_dthLocations, _selectedDistrict!);
       if (mList.isNotEmpty) {
         _selectedMandal = mList.first;
-        final vList = ApLocations.getVillages(_selectedDistrict!, _selectedMandal!);
+        final vList = ApLocations.getVillagesFrom(_dthLocations, _selectedDistrict!, _selectedMandal!);
         if (vList.isNotEmpty) {
           _selectedVillage = vList.first;
         }
@@ -108,6 +109,11 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
           .get();
       final pkgList = packagesSnap.docs.map((d) => CablePackage.fromFirestore(d)).toList();
 
+      final dthLocSnap = await FirebaseFirestore.instance.collection('dth_locations').get();
+      final mergedDthLocs = ApLocations.getMergedLocations(
+        dthLocSnap.docs.map((d) => d.data()).toList(),
+      );
+
       if (mounted) {
         setState(() {
           _availableAreas = areaSet.toList()..sort();
@@ -115,6 +121,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
             _selectedArea = _availableAreas.first;
           }
           _availablePackages = pkgList;
+          _dthLocations = mergedDthLocs;
           _isLoadingAreas = false;
         });
       }
@@ -302,6 +309,24 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
+
+      // Also ensure custom DTH village is persisted to dth_locations collection
+      if (_customerType == "DTH" && _isCustomVillage && district != null && mandal != null && village != null && village.isNotEmpty) {
+        try {
+          final existingVillages = ApLocations.getVillagesFrom(_dthLocations, district, mandal);
+          if (!existingVillages.any((v) => v.toLowerCase() == village!.toLowerCase())) {
+            await FirebaseFirestore.instance.collection('dth_locations').add({
+              'district': district,
+              'mandal': mandal,
+              'village': village,
+              'adminId': targetAdminId,
+              'createdAt': FieldValue.serverTimestamp(),
+            });
+          }
+        } catch (e) {
+          debugPrint("Error saving custom DTH location: $e");
+        }
+      }
 
       // Also ensure the custom area is persisted to areas collection if new (Cable only)
       if (_customerType == "CABLE" && _isCustomArea && area.isNotEmpty) {
@@ -658,7 +683,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
                                     hint: "Select District",
                                     prefixIcon: Icons.map_outlined,
                                   ),
-                                  items: ApLocations.getDistricts().map((d) {
+                                  items: _dthLocations.map((d) => d.district).map((d) {
                                     return DropdownMenuItem(
                                       value: d,
                                       child: Text(
@@ -673,10 +698,10 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
                                     if (val != null) {
                                       setState(() {
                                         _selectedDistrict = val;
-                                        final mList = ApLocations.getMandals(val);
+                                        final mList = ApLocations.getMandalsFrom(_dthLocations, val);
                                         _selectedMandal = mList.isNotEmpty ? mList.first : null;
                                         final vList = _selectedMandal != null
-                                            ? ApLocations.getVillages(val, _selectedMandal!)
+                                            ? ApLocations.getVillagesFrom(_dthLocations, val, _selectedMandal!)
                                             : <String>[];
                                         _selectedVillage = vList.isNotEmpty ? vList.first : null;
                                       });
@@ -697,7 +722,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
                                     prefixIcon: Icons.domain_outlined,
                                   ),
                                   items: (_selectedDistrict != null
-                                          ? ApLocations.getMandals(_selectedDistrict!)
+                                          ? ApLocations.getMandalsFrom(_dthLocations, _selectedDistrict!)
                                           : <String>[])
                                       .map((m) {
                                     return DropdownMenuItem(
@@ -714,7 +739,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
                                     if (val != null) {
                                       setState(() {
                                         _selectedMandal = val;
-                                        final vList = ApLocations.getVillages(_selectedDistrict!, val);
+                                        final vList = ApLocations.getVillagesFrom(_dthLocations, _selectedDistrict!, val);
                                         _selectedVillage = vList.isNotEmpty ? vList.first : null;
                                       });
                                     }
@@ -757,7 +782,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
                                     prefixIcon: Icons.location_city_outlined,
                                   ),
                                   items: (_selectedDistrict != null && _selectedMandal != null
-                                          ? ApLocations.getVillages(_selectedDistrict!, _selectedMandal!)
+                                          ? ApLocations.getVillagesFrom(_dthLocations, _selectedDistrict!, _selectedMandal!)
                                           : <String>[])
                                       .map((v) {
                                     return DropdownMenuItem(
