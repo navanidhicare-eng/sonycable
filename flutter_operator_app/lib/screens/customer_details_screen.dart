@@ -10,6 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/action_modals.dart';
 import '../widgets/nxt_digital_modals.dart';
 import '../widgets/optical_power_modal.dart';
+import '../widgets/upi_payment_modal.dart';
 import 'customer_ledger_screen.dart';
 
 class CustomerDetailsScreen extends StatefulWidget {
@@ -473,6 +474,24 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                       operatorName: widget.operatorName,
                       operatorUid: widget.operatorUid,
                       preSelectedCustomer: cust,
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+
+                _buildActionButton(
+                  title: "PhonePe & UPI QR / Link",
+                  subtitle: "Dynamic QR code with editable amount & WhatsApp link",
+                  icon: Icons.qr_code_2_rounded,
+                  iconColor: const Color(0xFF5F259F),
+                  bgColor: const Color(0xFFFAF5FF),
+                  borderColor: const Color(0xFFE9D5FF),
+                  onTap: () {
+                    UpiPaymentModal.show(
+                      context,
+                      customer: cust,
+                      operatorName: widget.operatorName,
+                      operatorUid: widget.operatorUid,
                     );
                   },
                 ),

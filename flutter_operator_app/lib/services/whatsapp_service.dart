@@ -301,6 +301,7 @@ $ledgerLink
         ? customerDocId
         : customerId;
     final ledgerLink = '$publicBaseUrl/passbook?id=$docId';
+    final payLink = '$publicBaseUrl/pay?id=$docId&amt=${balanceAmount > 0 ? balanceAmount.toInt() : 300}';
 
     return '''*$bName - రీఛార్జ్ రిమైండర్*
 
@@ -312,10 +313,58 @@ $ledgerLink
 $expNotice
 ${balanceAmount > 0 ? '• బకాయి మొత్తం: ₹${currency.format(balanceAmount)}\n' : ''}----------------------------------------
 
+ఆన్‌లైన్ ద్వారా సులభంగా చెల్లించండి (PhonePe / UPI Pay Link):
+$payLink
+
 పాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
 $ledgerLink
 
 టీవీ ప్రసారాలకు అంతరాయం కలగకుండా రీఛార్జ్ చేసుకోగలరు.
+ధన్యవాదాలు - *$bName*
+హెల్ప్‌లైన్: $phone''';
+  }
+
+  // 6. Direct UPI & PhonePe Payment Link Message (With Custom Partial or Full Amount)
+  static String getPaymentRequestMessage({
+    required String customerName,
+    required String customerId,
+    String? customerDocId,
+    required double totalDue,
+    required double requestedAmount,
+    String? customBusinessName,
+    String? customHelpline,
+  }) {
+    final bName = (customBusinessName != null && customBusinessName.isNotEmpty) ? customBusinessName : businessName;
+    final phone = (customHelpline != null && customHelpline.isNotEmpty) ? customHelpline : helpline;
+
+    final currency = NumberFormat('#,##,###');
+    final docId = (customerDocId != null && customerDocId.isNotEmpty) ? customerDocId : customerId;
+    final amtFormatted = requestedAmount.toStringAsFixed(2);
+    final cleanCustId = customerId.replaceAll(RegExp(r'[^a-zA-Z0-9-]'), '');
+    final payLink = '$publicBaseUrl/pay?id=$docId&amt=${requestedAmount.toInt()}';
+    final rawUpi = 'upi://pay?pa=Q339453897@ybl&pn=SONY%20CABLE%20%26%20DTH%20NETWORK&am=$amtFormatted&cu=INR&tn=SONY-$cleanCustId';
+
+    final isPartial = requestedAmount < totalDue && totalDue > 0;
+
+    return '''*$bName - ఆన్‌లైన్ పేమెంట్ లింక్*
+
+నమస్కారం *$customerName* గారు,
+మీ కేబుల్ / DTH కనెక్షన్ బిల్లు చెల్లింపు కోసం క్రింది లింక్ క్లిక్ చేయండి:
+
+----------------------------------------
+• కస్టమర్ ID: $customerId
+• మొత్తం బకాయి: ₹${currency.format(totalDue)}
+• చెల్లించవలసిన మొత్తం: ₹${currency.format(requestedAmount)}${isPartial ? ' (పాక్షిక చెల్లింపు / Partial)' : ''}
+• మర్చంట్: SONY CABLE & DTH NETWORK
+----------------------------------------
+
+📲 *1-క్లిక్ ఆన్‌లైన్ చెల్లింపు లింక్ (PhonePe / GPay / Paytm):*
+$payLink
+
+(లేదా క్రింది డైరెక్ట్ UPI ద్వారా చెల్లించవచ్చు):
+$rawUpi
+
+చెల్లింపు పూర్తయ్యాక వెంటనే రసీదు జారీ చేయబడుతుంది.
 ధన్యవాదాలు - *$bName*
 హెల్ప్‌లైన్: $phone''';
   }
