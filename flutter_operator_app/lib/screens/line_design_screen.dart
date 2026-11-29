@@ -37,6 +37,89 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
     _selectedLine = widget.initialLineName;
   }
 
+  // Floating center success / info toast
+  void _showCenterToast(String message, {bool isSuccess = true}) {
+    if (!mounted) return;
+    final overlay = Overlay.of(context);
+    late OverlayEntry entry;
+
+    entry = OverlayEntry(
+      builder: (context) => Center(
+        child: Material(
+          color: Colors.transparent,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutBack,
+            builder: (context, val, child) {
+              return Transform.scale(
+                scale: 0.85 + (0.15 * val),
+                child: Opacity(
+                  opacity: val.clamp(0.0, 1.0),
+                  child: child,
+                ),
+              );
+            },
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 28),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: BoxDecoration(
+                color: isSuccess ? const Color(0xFF0F172A).withValues(alpha: 0.94) : const Color(0xFF334155).withValues(alpha: 0.94),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isSuccess ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
+                  width: 1.2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: isSuccess ? const Color(0xFF10B981) : const Color(0xFF64748B),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isSuccess ? Icons.check_rounded : Icons.info_outline_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Flexible(
+                    child: Text(
+                      message,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    overlay.insert(entry);
+    Future.delayed(const Duration(milliseconds: 1800), () {
+      if (entry.mounted) {
+        entry.remove();
+      }
+    });
+  }
+
   // Helper to drill down into a box
   void _openBox(FiberBox box) {
     setState(() {
@@ -161,12 +244,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
 
                         if (ctx.mounted) Navigator.pop(ctx);
                         if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text("WDM '$portName' added successfully! ✅"),
-                              backgroundColor: AppColors.success,
-                            ),
-                          );
+                          _showCenterToast("WDM '$portName' added successfully! ✅");
                         }
                       } catch (e) {
                         setDialogState(() => isSaving = false);
@@ -749,12 +827,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                             SoundService.playSuccessSound();
                             if (ctx.mounted) Navigator.pop(ctx);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(isEditing ? "Coupler updated! ✅" : "Coupler '$name' created! ✅"),
-                                  backgroundColor: AppColors.success,
-                                ),
-                              );
+                              _showCenterToast(isEditing ? "Coupler updated! ✅" : "Coupler '$name' created! ✅");
                             }
                           } catch (e) {
                             setDialogState(() => isSaving = false);
@@ -847,7 +920,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
     }
 
     final powerCtrl = TextEditingController(
-      text: port.opticalPower != null ? port.opticalPower!.toStringAsFixed(1) : "-6.0",
+      text: port.opticalPower != null ? port.opticalPower!.toStringAsFixed(1) : "",
     );
     final noteCtrl = TextEditingController(text: port.notes ?? "");
     String searchCustText = "";
@@ -870,7 +943,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
       text: existingSubBox?.outputPower != null ? existingSubBox!.outputPower!.toStringAsFixed(1) : "",
     );
 
-    String selectedCouplerColor = port.couplerColor ?? FiberColorCode.getDefaultCouplerColor(port.portIndex);
+    String selectedCouplerColor = port.couplerColor ?? "";
     String selectedFiberCoreColor = port.fiberCoreColor ?? "";
     final cableTagCtrl = TextEditingController(text: port.cableTag ?? "");
     String custFilterArea = "ALL";
@@ -1086,7 +1159,8 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                                 style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                                 decoration: InputDecoration(
-                                  hintText: "-6.0",
+                                  hintText: "Optional (e.g. -6.0)",
+                                  hintStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13, fontWeight: FontWeight.normal),
                                   suffixText: "dBm",
                                   filled: true,
                                   fillColor: AppColors.inputBg,
@@ -1265,17 +1339,20 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                             Row(
                               children: [
                                 const Text("Coupler Leg Color: ", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
-                                Container(
-                                  width: 11,
-                                  height: 11,
-                                  decoration: BoxDecoration(
-                                    color: FiberColorCode.getColor(selectedCouplerColor),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(color: Colors.black26, width: 0.8),
+                                if (selectedCouplerColor.isNotEmpty) ...[
+                                  Container(
+                                    width: 11,
+                                    height: 11,
+                                    decoration: BoxDecoration(
+                                      color: FiberColorCode.getColor(selectedCouplerColor),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: Colors.black26, width: 0.8),
+                                    ),
                                   ),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(selectedCouplerColor, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                                  const SizedBox(width: 4),
+                                  Text(selectedCouplerColor, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
+                                ] else
+                                  const Text("Not Selected", style: TextStyle(fontSize: 11, fontStyle: FontStyle.italic, color: AppColors.textMuted)),
                               ],
                             ),
                             const SizedBox(height: 5),
@@ -1292,7 +1369,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                                   final isSel = selectedCouplerColor == name;
                                   return InkWell(
                                     borderRadius: BorderRadius.circular(6),
-                                    onTap: () => setPortDialogState(() => selectedCouplerColor = name),
+                                    onTap: () => setPortDialogState(() => selectedCouplerColor = isSel ? "" : name),
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                                       decoration: BoxDecoration(
@@ -1476,9 +1553,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
 
                               if (ctx.mounted) Navigator.pop(ctx);
                               if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text("Port #${port.portIndex} cleared!"), backgroundColor: AppColors.textSecondary),
-                                );
+                                _showCenterToast("Port #${port.portIndex} cleared!", isSuccess: false);
                               }
                             } catch (e) {
                               setPortDialogState(() => isSaving = false);
@@ -1523,7 +1598,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                                 customerStbId: selectedCustomer!.stbId ?? selectedCustomer!.customerId,
                                 opticalPower: parsedPower,
                                 notes: note.isNotEmpty ? note : null,
-                                couplerColor: selectedCouplerColor,
+                                couplerColor: selectedCouplerColor.isNotEmpty ? selectedCouplerColor : null,
                                 fiberCoreColor: selectedFiberCoreColor.isNotEmpty ? selectedFiberCoreColor : null,
                                 cableTag: cableTagCtrl.text.trim().isNotEmpty ? cableTagCtrl.text.trim() : null,
                               );
@@ -1621,7 +1696,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                                 subBoxName: subName,
                                 opticalPower: subInPower,
                                 notes: note.isNotEmpty ? note : null,
-                                couplerColor: selectedCouplerColor,
+                                couplerColor: selectedCouplerColor.isNotEmpty ? selectedCouplerColor : null,
                                 fiberCoreColor: selectedFiberCoreColor.isNotEmpty ? selectedFiberCoreColor : null,
                                 cableTag: cableTagCtrl.text.trim().isNotEmpty ? cableTagCtrl.text.trim() : null,
                               );
@@ -1640,12 +1715,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                             SoundService.playSuccessSound();
                             if (ctx.mounted) Navigator.pop(ctx);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text("Port #${port.portIndex} updated successfully! ✅"),
-                                  backgroundColor: AppColors.success,
-                                ),
-                              );
+                              _showCenterToast("Port #${port.portIndex} updated successfully! ✅");
                             }
                           } catch (e) {
                             setPortDialogState(() => isSaving = false);

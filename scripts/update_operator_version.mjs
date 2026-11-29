@@ -18,15 +18,15 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.18',
-    latestVersion: '1.0.18',
-    buildNumber: 2020,
+    version: '1.0.19',
+    latestVersion: '1.0.19',
+    buildNumber: 2021,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• Fiber Map: Only unassigned customers appear when connecting to a coupler port to prevent duplicate links\n• Clear Port option allows easy customer relocation between couplers',
+    releaseNotes: '• Dynamic DTH Location details: District, Mandal, Village, and Landmark\n• Separate Cable TV and Dish TV filter tabs in Customers Directory\n• Dedicated STB ID and STB VC Number with barcode scanners in Add Customer\n• Fiber Map port setup enhancements and center update notifications',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.18+2020 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.19+2021 successfully!');
   process.exit(0);
 }
 

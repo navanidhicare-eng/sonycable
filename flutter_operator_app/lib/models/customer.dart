@@ -21,6 +21,10 @@ class Customer {
   final String? fiberBoxId;
   final String? fiberBoxName;
   final int? fiberPortIndex;
+  final String? district;
+  final String? mandal;
+  final String? village;
+  final String? landmark;
 
   Customer({
     required this.id,
@@ -43,6 +47,10 @@ class Customer {
     this.fiberBoxId,
     this.fiberBoxName,
     this.fiberPortIndex,
+    this.district,
+    this.mandal,
+    this.village,
+    this.landmark,
   });
 
   factory Customer.fromFirestore(DocumentSnapshot doc) {
@@ -90,6 +98,10 @@ class Customer {
       fiberBoxId: data['fiberBoxId']?.toString(),
       fiberBoxName: data['fiberBoxName']?.toString(),
       fiberPortIndex: (data['fiberPortIndex'] as num?)?.toInt(),
+      district: data['district']?.toString(),
+      mandal: data['mandal']?.toString(),
+      village: data['village']?.toString(),
+      landmark: data['landmark']?.toString(),
     );
   }
 

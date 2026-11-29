@@ -30,6 +30,73 @@ class CustomersScreen extends StatefulWidget {
 class _CustomersScreenState extends State<CustomersScreen> {
   String _searchQuery = "";
   bool _onlyWithDue = false;
+  String _typeFilter = "ALL"; // "ALL", "CABLE", "DTH"
+
+  bool _isDth(Customer c) {
+    final type = (c.customerType ?? '').toUpperCase();
+    if (type == 'DTH' || type.contains('DTH') || type.contains('DISH')) return true;
+    final area = c.area.toUpperCase();
+    if (area.contains('DISH TV') || area.contains('DISHTV')) return true;
+    return false;
+  }
+
+  bool _isCable(Customer c) {
+    return !_isDth(c);
+  }
+
+  Widget _buildSegmentItem(String type, String label, int count, {IconData? icon}) {
+    final isSelected = _typeFilter == type;
+    final activeColor = type == "DTH" ? Colors.deepOrange : AppColors.primary;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(9),
+        onTap: () => setState(() => _typeFilter = type),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: isSelected ? activeColor : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            boxShadow: isSelected
+                ? [
+                    BoxShadow(
+                      color: activeColor.withValues(alpha: 0.25),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 13,
+                  color: isSelected ? Colors.white : AppColors.textSecondary,
+                ),
+                const SizedBox(width: 4),
+              ],
+              Flexible(
+                child: Text(
+                  "$label ($count)",
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : AppColors.textSecondary,
+                    fontSize: 11.5,
+                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   void _navigateToAddCustomer() async {
     await Navigator.push(
@@ -87,9 +154,19 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   ? pkgSnap.data!.docs.map((d) => CablePackage.fromFirestore(d)).toList()
                   : <CablePackage>[];
 
-              final baseList = _onlyWithDue
-                  ? allCustomers.where((c) => c.balanceAmount > 0).toList()
-                  : allCustomers;
+              final int cableCount = allCustomers.where(_isCable).length;
+              final int dthCount = allCustomers.where(_isDth).length;
+
+              var baseList = allCustomers;
+              if (_typeFilter == "CABLE") {
+                baseList = baseList.where(_isCable).toList();
+              } else if (_typeFilter == "DTH") {
+                baseList = baseList.where(_isDth).toList();
+              }
+
+              if (_onlyWithDue) {
+                baseList = baseList.where((c) => c.balanceAmount > 0).toList();
+              }
 
               final filtered = _searchQuery.trim().isEmpty
                   ? (List<Customer>.from(baseList)
@@ -133,25 +210,52 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           ),
                           onChanged: (val) => setState(() => _searchQuery = val),
                         ),
+                        const SizedBox(height: 10),
+                        // Row 1: Segmented Control for Customer Type (Full width)
+                        Container(
+                          height: 38,
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSecondary,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Row(
+                            children: [
+                              _buildSegmentItem("ALL", "All", allCustomers.length),
+                              _buildSegmentItem("CABLE", "Cable TV", cableCount, icon: Icons.tv_rounded),
+                              _buildSegmentItem("DTH", "Dish TV", dthCount, icon: Icons.satellite_alt_rounded),
+                            ],
+                          ),
+                        ),
                         const SizedBox(height: 8),
+                        // Row 2: Only With Due filter chip on left, Count & sorting on right
                         Row(
                           children: [
                             FilterChip(
                               label: const Text("Only With Due"),
                               selected: _onlyWithDue,
-                              selectedColor: AppColors.primary,
+                              selectedColor: AppColors.danger,
                               backgroundColor: AppColors.surfaceSecondary,
+                              checkmarkColor: Colors.white,
                               labelStyle: TextStyle(
                                 color: _onlyWithDue ? Colors.white : AppColors.textSecondary,
-                                fontSize: 11,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.bold,
                               ),
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              visualDensity: VisualDensity.compact,
                               onSelected: (val) => setState(() => _onlyWithDue = val),
                             ),
                             const Spacer(),
                             Text(
                               "A to Z • ${filtered.length} Customers",
-                              style: const TextStyle(color: AppColors.textMuted, fontSize: 12, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                color: AppColors.textMuted,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                         ),
@@ -278,6 +382,25 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
+                              if (_isDth(cust)) ...[
+                                const Text(" • ", style: TextStyle(color: AppColors.textMuted)),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: Colors.deepOrange.withOpacity(0.12),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(color: Colors.deepOrange.withOpacity(0.3), width: 0.5),
+                                  ),
+                                  child: const Text(
+                                    "DTH",
+                                    style: TextStyle(
+                                      color: Colors.deepOrange,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
                               if (cust.area.isNotEmpty) ...[
                                 const Text(" • ", style: TextStyle(color: AppColors.textMuted)),
                                 const Icon(Icons.location_on_outlined, size: 12, color: AppColors.textMuted),
