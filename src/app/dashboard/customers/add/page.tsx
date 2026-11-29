@@ -33,7 +33,7 @@ import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { getMergedLocations, CustomLocation } from "@/lib/apLocations";
+import { buildLocationsFromDocs, CustomLocation } from "@/lib/apLocations";
 
 // ── Schema ─────────────────────────────────────────────────────────────────────
 const formSchema = z.object({
@@ -113,8 +113,8 @@ export default function AddCustomerPage() {
   const selectedDistrict = form.watch("district");
   const selectedMandal = form.watch("mandal");
 
-  // Cascading dropdown data (merged static + Firestore Admin DTH locations)
-  const mergedLocations = useMemo(() => getMergedLocations(customLocations), [customLocations]);
+  // Cascading dropdown data (strictly from Firestore Admin DTH locations)
+  const mergedLocations = useMemo(() => buildLocationsFromDocs(customLocations), [customLocations]);
   const districtList = useMemo(() => mergedLocations.map(d => d.district), [mergedLocations]);
   const mandalList = useMemo(() => {
     if (!selectedDistrict) return [];

@@ -53,13 +53,12 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
   bool _isLoadingAreas = true;
   List<String> _availableAreas = [];
   List<CablePackage> _availablePackages = [];
-  List<DistrictLocationData> _dthLocations = ApLocations.list;
+  List<DistrictLocationData> _dthLocations = [];
   bool _isSubmitting = false;
 
   @override
   void initState() {
     super.initState();
-    _initDthLocations();
     _loadAreasAndPackages();
   }
 
@@ -110,7 +109,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       final pkgList = packagesSnap.docs.map((d) => CablePackage.fromFirestore(d)).toList();
 
       final dthLocSnap = await FirebaseFirestore.instance.collection('dth_locations').get();
-      final mergedDthLocs = ApLocations.getMergedLocations(
+      final liveDthLocs = ApLocations.buildFromDocs(
         dthLocSnap.docs.map((d) => d.data()).toList(),
       );
 
@@ -121,7 +120,8 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
             _selectedArea = _availableAreas.first;
           }
           _availablePackages = pkgList;
-          _dthLocations = mergedDthLocs;
+          _dthLocations = liveDthLocs;
+          _initDthLocations();
           _isLoadingAreas = false;
         });
       }

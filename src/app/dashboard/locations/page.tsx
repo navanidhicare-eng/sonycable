@@ -27,7 +27,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -36,7 +35,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { AP_LOCATIONS, getMergedLocations, CustomLocation } from "@/lib/apLocations";
+import { buildLocationsFromDocs, CustomLocation } from "@/lib/apLocations";
 import {
   MapPin,
   Plus,
@@ -46,7 +45,6 @@ import {
   Search,
   Tv,
   SatelliteDish,
-  CheckCircle2,
 } from "lucide-react";
 
 interface DthLocationDoc extends CustomLocation {
@@ -64,12 +62,12 @@ export default function LocationsPage() {
   const { user, loading: authLoading } = useAuth();
   const { toast } = useToast();
 
-  // DTH Locations state
+  // DTH Locations state (strictly from Firestore dth_locations)
   const [customLocations, setCustomLocations] = useState<DthLocationDoc[]>([]);
-  const [districtInput, setDistrictInput] = useState("Anakapalli");
-  const [isCustomDistrict, setIsCustomDistrict] = useState(false);
-  const [mandalInput, setMandalInput] = useState("V.Madugula");
-  const [isCustomMandal, setIsCustomMandal] = useState(false);
+  const [districtInput, setDistrictInput] = useState("");
+  const [isCustomDistrict, setIsCustomDistrict] = useState(true);
+  const [mandalInput, setMandalInput] = useState("");
+  const [isCustomMandal, setIsCustomMandal] = useState(true);
   const [villageInput, setVillageInput] = useState("");
   const [dthSearch, setDthSearch] = useState("");
   const [isSavingDth, setIsSavingDth] = useState(false);
@@ -94,6 +92,16 @@ export default function LocationsPage() {
         adminId: d.data().adminId || "",
       }));
       setCustomLocations(list);
+
+      const tree = buildLocationsFromDocs(list);
+      if (tree.length > 0 && !districtInput) {
+        setIsCustomDistrict(false);
+        setDistrictInput(tree[0].district);
+        if (tree[0].mandals.length > 0) {
+          setIsCustomMandal(false);
+          setMandalInput(tree[0].mandals[0].mandal);
+        }
+      }
     });
 
     const unsubAreas = onSnapshot(
@@ -117,62 +125,41 @@ export default function LocationsPage() {
     };
   }, [user, authLoading]);
 
-  const mergedLocations = useMemo(
-    () => getMergedLocations(customLocations),
+  const locationTree = useMemo(
+    () => buildLocationsFromDocs(customLocations),
     [customLocations]
   );
 
   const availableDistricts = useMemo(
-    () => mergedLocations.map((d) => d.district),
-    [mergedLocations]
+    () => locationTree.map((d) => d.district),
+    [locationTree]
   );
 
   const availableMandals = useMemo(() => {
     if (isCustomDistrict || !districtInput.trim()) return [];
-    const found = mergedLocations.find(
+    const found = locationTree.find(
       (d) => d.district.toLowerCase() === districtInput.trim().toLowerCase()
     );
     return found ? found.mandals.map((m) => m.mandal) : [];
-  }, [mergedLocations, districtInput, isCustomDistrict]);
+  }, [locationTree, districtInput, isCustomDistrict]);
 
-  // Flat searchable list of all DTH villages (marking custom ones)
-  const flattenedDthRows = useMemo(() => {
-    const customMap = new Map<string, string>();
-    customLocations.forEach((c) => {
-      const key = `${(c.district || "").toLowerCase()}|${(c.mandal || "").toLowerCase()}|${(c.village || "").toLowerCase()}`;
-      customMap.set(key, c.id);
-    });
-
-    const rows: {
-      district: string;
-      mandal: string;
-      village: string;
-      customDocId?: string;
-    }[] = [];
-
-    mergedLocations.forEach((d) => {
-      d.mandals.forEach((m) => {
-        m.villages.forEach((v) => {
-          const key = `${d.district.toLowerCase()}|${m.mandal.toLowerCase()}|${v.toLowerCase()}`;
-          rows.push({
-            district: d.district,
-            mandal: m.mandal,
-            village: v,
-            customDocId: customMap.get(key),
-          });
-        });
-      });
-    });
-
+  const filteredDthRows = useMemo(() => {
     const q = dthSearch.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter(
+    const sorted = [...customLocations].sort((a, b) => {
+      const d = (a.district || "").localeCompare(b.district || "");
+      if (d !== 0) return d;
+      const m = (a.mandal || "").localeCompare(b.mandal || "");
+      if (m !== 0) return m;
+      return (a.village || "").localeCompare(b.village || "");
+    });
+    if (!q) return sorted;
+    return sorted.filter(
       (r) =>
-        r.district.toLowerCase().includes(q) ||
-        r.mandal.toLowerCase().includes(q) ||
-        r.village.toLowerCase().includes(q)
+        (r.district || "").toLowerCase().includes(q) ||
+        (r.mandal || "").toLowerCase().includes(q) ||
+        (r.village || "").toLowerCase().includes(q)
     );
-  }, [mergedLocations, customLocations, dthSearch]);
+  }, [customLocations, dthSearch]);
 
   const filteredAreas = useMemo(() => {
     const q = areaSearch.trim().toLowerCase();
@@ -196,17 +183,14 @@ export default function LocationsPage() {
       return;
     }
 
-    const existingDist = mergedLocations.find(
-      (d) => d.district.toLowerCase() === dist.toLowerCase()
-    );
-    const existingMandal = existingDist?.mandals.find(
-      (m) => m.mandal.toLowerCase() === mand.toLowerCase()
-    );
-    const duplicateVillage = existingMandal?.villages.some(
-      (v) => v.toLowerCase() === vill.toLowerCase()
+    const duplicate = customLocations.some(
+      (l) =>
+        (l.district || "").toLowerCase() === dist.toLowerCase() &&
+        (l.mandal || "").toLowerCase() === mand.toLowerCase() &&
+        (l.village || "").toLowerCase() === vill.toLowerCase()
     );
 
-    if (duplicateVillage) {
+    if (duplicate) {
       toast({
         variant: "destructive",
         title: "Already exists",
@@ -225,9 +209,11 @@ export default function LocationsPage() {
         createdAt: serverTimestamp(),
       });
       setVillageInput("");
+      setIsCustomDistrict(false);
+      setIsCustomMandal(false);
       toast({
-        title: "DTH Location Added",
-        description: `"${vill}" (${mand}, ${dist}) is now live in Admin & Operator App!`,
+        title: "Location Added",
+        description: `"${vill}" (${mand}, ${dist}) is now synced to the Operator App!`,
       });
     } catch (err: any) {
       toast({
@@ -245,7 +231,7 @@ export default function LocationsPage() {
       await deleteDoc(doc(db, "dth_locations", locId));
       toast({
         title: "Deleted",
-        description: `Removed "${villageName}" from custom DTH locations.`,
+        description: `Removed "${villageName}" from DTH locations.`,
       });
     } catch (err: any) {
       toast({
@@ -265,7 +251,12 @@ export default function LocationsPage() {
       );
       const batch = writeBatch(db);
       let addedCount = 0;
-      const currentMerged = getMergedLocations(customLocations);
+      const seen = new Set(
+        customLocations.map(
+          (l) =>
+            `${(l.district || "").toLowerCase()}|${(l.mandal || "").toLowerCase()}|${(l.village || "").toLowerCase()}`
+        )
+      );
 
       custSnap.docs.forEach((d) => {
         const data = d.data();
@@ -274,17 +265,9 @@ export default function LocationsPage() {
         const vill = (data.village || "").trim();
         if (!dist || !mand || !vill) return;
 
-        const dObj = currentMerged.find(
-          (x) => x.district.toLowerCase() === dist.toLowerCase()
-        );
-        const mObj = dObj?.mandals.find(
-          (x) => x.mandal.toLowerCase() === mand.toLowerCase()
-        );
-        const exists = mObj?.villages.some(
-          (x) => x.toLowerCase() === vill.toLowerCase()
-        );
-
-        if (!exists) {
+        const key = `${dist.toLowerCase()}|${mand.toLowerCase()}|${vill.toLowerCase()}`;
+        if (!seen.has(key)) {
+          seen.add(key);
           batch.set(doc(collection(db, "dth_locations")), {
             district: dist,
             mandal: mand,
@@ -293,16 +276,6 @@ export default function LocationsPage() {
             createdAt: serverTimestamp(),
           });
           addedCount++;
-          if (!dObj) {
-            currentMerged.push({
-              district: dist,
-              mandals: [{ mandal: mand, villages: [vill] }],
-            });
-          } else if (!mObj) {
-            dObj.mandals.push({ mandal: mand, villages: [vill] });
-          } else {
-            mObj.villages.push(vill);
-          }
         }
       });
 
@@ -310,12 +283,12 @@ export default function LocationsPage() {
         await batch.commit();
         toast({
           title: "Sync Complete",
-          description: `${addedCount} new DTH location(s) synced from existing customers.`,
+          description: `${addedCount} location(s) imported from your existing DTH customers.`,
         });
       } else {
         toast({
           title: "All Synced",
-          description: "All customer DTH locations are already in the list.",
+          description: "All existing DTH customer locations are already added.",
         });
       }
     } catch (err: any) {
@@ -444,7 +417,7 @@ export default function LocationsPage() {
             Locations Management
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Manage DTH Districts / Mandals / Villages and Cable TV Lines. Changes sync live to the Operator App.
+            Add your own District → Mandal → Village locations. They sync live to the Operator App.
           </p>
         </div>
       </div>
@@ -453,7 +426,7 @@ export default function LocationsPage() {
         <TabsList className="grid w-full max-w-md grid-cols-2">
           <TabsTrigger value="dth" className="flex items-center gap-2">
             <SatelliteDish className="h-4 w-4" />
-            DTH Locations ({flattenedDthRows.length})
+            DTH Locations ({customLocations.length})
           </TabsTrigger>
           <TabsTrigger value="cable" className="flex items-center gap-2">
             <Tv className="h-4 w-4" />
@@ -467,9 +440,9 @@ export default function LocationsPage() {
             <CardHeader className="pb-3">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
-                  <CardTitle className="text-base">Add New DTH Location</CardTitle>
+                  <CardTitle className="text-base">Add District / Mandal / Village</CardTitle>
                   <CardDescription>
-                    Add a District, Mandal, or Village for DTH customers.
+                    Enter your area hierarchy below. Only locations added here will show in the Operator App.
                   </CardDescription>
                 </div>
                 <Button
@@ -495,27 +468,34 @@ export default function LocationsPage() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-slate-700">District</label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsCustomDistrict(!isCustomDistrict);
-                        if (!isCustomDistrict) {
-                          setDistrictInput("");
-                          setIsCustomMandal(true);
-                          setMandalInput("");
-                        } else {
-                          setDistrictInput(availableDistricts[0] || "Anakapalli");
-                          setIsCustomMandal(false);
-                        }
-                      }}
-                      className="text-[11px] font-semibold text-orange-600 hover:underline"
-                    >
-                      {isCustomDistrict ? "Select Existing" : "+ New District"}
-                    </button>
+                    {availableDistricts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !isCustomDistrict;
+                          setIsCustomDistrict(next);
+                          if (next) {
+                            setDistrictInput("");
+                            setIsCustomMandal(true);
+                            setMandalInput("");
+                          } else {
+                            const d = availableDistricts[0];
+                            setDistrictInput(d);
+                            const found = locationTree.find((x) => x.district === d);
+                            const m = found?.mandals[0]?.mandal || "";
+                            setMandalInput(m);
+                            setIsCustomMandal(!m);
+                          }
+                        }}
+                        className="text-[11px] font-semibold text-orange-600 hover:underline"
+                      >
+                        {isCustomDistrict ? "Select Existing" : "+ New District"}
+                      </button>
+                    )}
                   </div>
-                  {isCustomDistrict ? (
+                  {isCustomDistrict || availableDistricts.length === 0 ? (
                     <Input
-                      placeholder="New District..."
+                      placeholder="e.g. Anakapalli"
                       value={districtInput}
                       onChange={(e) => setDistrictInput(e.target.value)}
                       className="h-9 text-sm"
@@ -525,9 +505,10 @@ export default function LocationsPage() {
                       value={districtInput}
                       onValueChange={(val) => {
                         setDistrictInput(val);
-                        const found = mergedLocations.find((d) => d.district === val);
-                        setMandalInput(found?.mandals[0]?.mandal || "");
-                        setIsCustomMandal(false);
+                        const found = locationTree.find((d) => d.district === val);
+                        const firstM = found?.mandals[0]?.mandal || "";
+                        setMandalInput(firstM);
+                        setIsCustomMandal(!firstM);
                       }}
                     >
                       <SelectTrigger className="h-9 text-sm">
@@ -548,12 +529,13 @@ export default function LocationsPage() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
                     <label className="text-xs font-semibold text-slate-700">Mandal</label>
-                    {!isCustomDistrict && (
+                    {!isCustomDistrict && availableMandals.length > 0 && (
                       <button
                         type="button"
                         onClick={() => {
-                          setIsCustomMandal(!isCustomMandal);
-                          setMandalInput(!isCustomMandal ? "" : availableMandals[0] || "");
+                          const next = !isCustomMandal;
+                          setIsCustomMandal(next);
+                          setMandalInput(next ? "" : availableMandals[0] || "");
                         }}
                         className="text-[11px] font-semibold text-orange-600 hover:underline"
                       >
@@ -561,9 +543,9 @@ export default function LocationsPage() {
                       </button>
                     )}
                   </div>
-                  {isCustomMandal || isCustomDistrict ? (
+                  {isCustomMandal || isCustomDistrict || availableMandals.length === 0 ? (
                     <Input
-                      placeholder="New Mandal..."
+                      placeholder="e.g. V.Madugula"
                       value={mandalInput}
                       onChange={(e) => setMandalInput(e.target.value)}
                       className="h-9 text-sm"
@@ -588,7 +570,7 @@ export default function LocationsPage() {
                 <div className="space-y-1">
                   <label className="text-xs font-semibold text-slate-700">Village / Area</label>
                   <Input
-                    placeholder="Enter Village name..."
+                    placeholder="e.g. Pothanapudi Agraharam"
                     value={villageInput}
                     onChange={(e) => setVillageInput(e.target.value)}
                     className="h-9 text-sm"
@@ -605,7 +587,7 @@ export default function LocationsPage() {
                   ) : (
                     <Plus className="mr-1.5 h-4 w-4" />
                   )}
-                  Add DTH Location
+                  Add Location
                 </Button>
               </form>
             </CardContent>
@@ -616,10 +598,10 @@ export default function LocationsPage() {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div>
                   <CardTitle className="text-base">
-                    All DTH Locations ({flattenedDthRows.length})
+                    Your DTH Locations ({filteredDthRows.length})
                   </CardTitle>
                   <CardDescription>
-                    Includes {AP_LOCATIONS.length} built-in districts and {customLocations.length} custom added locations.
+                    Synced live with the Operator Mobile App.
                   </CardDescription>
                 </div>
                 <div className="relative w-full sm:w-72">
@@ -641,50 +623,33 @@ export default function LocationsPage() {
                       <TableHead>District</TableHead>
                       <TableHead>Mandal</TableHead>
                       <TableHead>Village / Area</TableHead>
-                      <TableHead>Source</TableHead>
                       <TableHead className="text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {flattenedDthRows.length === 0 ? (
+                    {filteredDthRows.length === 0 ? (
                       <TableRow>
-                        <TableCell colSpan={5} className="text-center py-6 text-muted-foreground text-sm">
-                          No locations found matching &quot;{dthSearch}&quot;.
+                        <TableCell colSpan={4} className="text-center py-8 text-muted-foreground text-sm">
+                          {dthSearch
+                            ? `No locations found matching "${dthSearch}".`
+                            : 'No locations added yet. Add your District, Mandal & Village above or click "Sync from DTH Customers".'}
                         </TableCell>
                       </TableRow>
                     ) : (
-                      flattenedDthRows.map((row, idx) => (
-                        <TableRow key={`${row.district}-${row.mandal}-${row.village}-${idx}`}>
+                      filteredDthRows.map((row) => (
+                        <TableRow key={row.id}>
                           <TableCell className="font-medium text-sm">{row.district}</TableCell>
                           <TableCell className="text-sm">{row.mandal}</TableCell>
                           <TableCell className="font-semibold text-sm">{row.village}</TableCell>
-                          <TableCell>
-                            {row.customDocId ? (
-                              <Badge className="bg-orange-100 text-orange-800 hover:bg-orange-100 border-orange-200 text-[11px]">
-                                Custom (Admin/App)
-                              </Badge>
-                            ) : (
-                              <Badge variant="secondary" className="text-[11px]">
-                                Built-in AP
-                              </Badge>
-                            )}
-                          </TableCell>
                           <TableCell className="text-right">
-                            {row.customDocId ? (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleDeleteDthLocation(row.customDocId!, row.village)}
-                                className="h-7 px-2 text-red-600 hover:text-red-700 hover:bg-red-50"
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            ) : (
-                              <span className="text-xs text-muted-foreground inline-flex items-center gap-1">
-                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                Default
-                              </span>
-                            )}
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDeleteDthLocation(row.id, row.village || "")}
+                              className="h-7 px-2 text-red-600 hover:text-red-700 hover:bg-red-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
                           </TableCell>
                         </TableRow>
                       ))

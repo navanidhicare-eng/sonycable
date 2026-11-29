@@ -292,4 +292,51 @@ class ApLocations {
             ))
         .toList();
   }
+
+  static List<DistrictLocationData> buildFromDocs(List<Map<String, dynamic>> customLocations) {
+    final Map<String, Map<String, List<String>>> tree = {};
+
+    for (final c in customLocations) {
+      final distName = (c['district']?.toString() ?? '').trim();
+      final mandalName = (c['mandal']?.toString() ?? '').trim();
+      final villageName = (c['village']?.toString() ?? '').trim();
+      if (distName.isEmpty) continue;
+
+      String? existingDistKey;
+      for (final k in tree.keys) {
+        if (k.toLowerCase() == distName.toLowerCase()) {
+          existingDistKey = k;
+          break;
+        }
+      }
+      final distKey = existingDistKey ?? distName;
+      tree.putIfAbsent(distKey, () => {});
+
+      if (mandalName.isNotEmpty) {
+        String? existingMandalKey;
+        for (final k in tree[distKey]!.keys) {
+          if (k.toLowerCase() == mandalName.toLowerCase()) {
+            existingMandalKey = k;
+            break;
+          }
+        }
+        final mandalKey = existingMandalKey ?? mandalName;
+        tree[distKey]!.putIfAbsent(mandalKey, () => []);
+
+        if (villageName.isNotEmpty &&
+            !tree[distKey]![mandalKey]!.any((v) => v.toLowerCase() == villageName.toLowerCase())) {
+          tree[distKey]![mandalKey]!.add(villageName);
+        }
+      }
+    }
+
+    return tree.entries
+        .map((de) => DistrictLocationData(
+              district: de.key,
+              mandals: de.value.entries
+                  .map((me) => MandalData(mandal: me.key, villages: me.value))
+                  .toList(),
+            ))
+        .toList();
+  }
 }

@@ -229,3 +229,34 @@ export function getMergedLocations(customLocations: CustomLocation[]): DistrictL
 
   return result;
 }
+
+export function buildLocationsFromDocs(customLocations: CustomLocation[]): DistrictLocationData[] {
+  const result: DistrictLocationData[] = [];
+
+  customLocations.forEach((cLoc) => {
+    const distName = (cLoc.district || "").trim();
+    if (!distName) return;
+
+    let distObj = result.find((d) => d.district.toLowerCase() === distName.toLowerCase());
+    if (!distObj) {
+      distObj = { district: distName, mandals: [] };
+      result.push(distObj);
+    }
+
+    const mandalName = (cLoc.mandal || "").trim();
+    if (mandalName) {
+      let mandalObj = distObj.mandals.find((m) => m.mandal.toLowerCase() === mandalName.toLowerCase());
+      if (!mandalObj) {
+        mandalObj = { mandal: mandalName, villages: [] };
+        distObj.mandals.push(mandalObj);
+      }
+
+      const villageName = (cLoc.village || "").trim();
+      if (villageName && !mandalObj.villages.some((v) => v.toLowerCase() === villageName.toLowerCase())) {
+        mandalObj.villages.push(villageName);
+      }
+    }
+  });
+
+  return result;
+}
