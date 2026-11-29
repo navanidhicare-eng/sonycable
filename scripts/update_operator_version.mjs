@@ -18,15 +18,15 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.20',
-    latestVersion: '1.0.20',
-    buildNumber: 2022,
+    version: '1.0.21',
+    latestVersion: '1.0.21',
+    buildNumber: 2023,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• PhonePe & UPI Dynamic QR & Payment Collection System\n• Support for partial & editable payment amounts\n• 1-Tap WhatsApp Payment Link sharing with custom amounts\n• Secure customer web payment portal at /pay with PhonePe, GPay, Paytm intents',
+    releaseNotes: '• Dynamic DTH Location details: District, Mandal, Village, and Landmark\n• Separate Cable TV and Dish TV filter tabs in Customers Directory\n• Dedicated STB ID and STB VC Number with barcode scanners in Add Customer\n• Fiber Map port setup enhancements and center update notifications',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.20+2022 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.21+2023 successfully!');
   process.exit(0);
 }
 

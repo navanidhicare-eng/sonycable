@@ -6,7 +6,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/customer.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
-import '../widgets/upi_payment_modal.dart';
 
 class CustomerLedgerScreen extends StatefulWidget {
   final Customer? initialCustomer;
@@ -940,33 +939,6 @@ $ledgerLink
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
                           onPressed: _sharePassbookWhatsApp,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Collect via PhonePe / UPI QR Button
-                      SizedBox(
-                        width: double.infinity,
-                        height: 38,
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.qr_code_2_rounded, size: 18, color: Color(0xFF5F259F)),
-                          label: const Text(
-                            "Collect via PhonePe / UPI QR",
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF5F259F)),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xFFD8B4FE)),
-                            backgroundColor: const Color(0xFFFAF5FF),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          onPressed: () {
-                            UpiPaymentModal.show(
-                              context,
-                              customer: c,
-                              operatorName: widget.operatorName,
-                              operatorUid: widget.operatorUid,
-                            );
-                          },
                         ),
                       ),
                     ],

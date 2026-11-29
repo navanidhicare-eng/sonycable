@@ -8,7 +8,6 @@ import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../screens/edit_customer_screen.dart';
 import 'success_dialog.dart';
-import 'upi_payment_modal.dart';
 
 class ActionModals {
   // Helper: Customer Picker Modal
@@ -1050,40 +1049,6 @@ class ActionModals {
                         );
                       }).toList(),
                     ),
-                    if (paymentMethod == "PhonePe" && selectedCustomer != null) ...[
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 42,
-                        child: OutlinedButton.icon(
-                          icon: const Icon(Icons.qr_code_2_rounded, color: Color(0xFF5F259F), size: 20),
-                          label: const Text(
-                            "Show Dynamic PhonePe QR Code",
-                            style: TextStyle(
-                              color: Color(0xFF5F259F),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                            ),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xFFD8B4FE), width: 1.5),
-                            backgroundColor: const Color(0xFFFAF5FF),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          ),
-                          onPressed: () {
-                            final parsedAmt = double.tryParse(amountController.text.trim());
-                            Navigator.pop(context);
-                            UpiPaymentModal.show(
-                              context,
-                              customer: selectedCustomer!,
-                              operatorName: operatorName,
-                              operatorUid: operatorUid,
-                              initialAmount: parsedAmt,
-                            );
-                          },
-                        ),
-                      ),
-                    ],
                     const SizedBox(height: 24),
 
                     // Submit & WhatsApp Button
