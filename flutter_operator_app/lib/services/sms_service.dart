@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 class SmsService {
   static const MethodChannel _channel = MethodChannel('com.sonycable.operator/sms');
-  static String businessName = 'Sony Cable';
+  static String businessName = 'SONY CABLE & DTH SERVICE';
 
   static String _cleanPhone(String phone) {
     return phone.replaceAll(RegExp(r'[^0-9]'), '');
@@ -27,7 +27,7 @@ class SmsService {
   }) {
     final bName = (customBusinessName != null && customBusinessName.isNotEmpty) ? customBusinessName : businessName;
     final dueStr = _formatDue(totalDue);
-    return "$bName: Recharge Successful! ID: $customerId, Name: $customerName, Total Due: Rs.$dueStr. $bName Network.";
+    return "$bName: Recharge Successful! ID: $customerId, Name: $customerName, Total Due: Rs.$dueStr. Thank You - $bName.";
   }
 
   /// 2. Short Payment Received (Collection) SMS (English, <130 chars, fits 1 SMS)
@@ -55,7 +55,7 @@ class SmsService {
     final bName = (customBusinessName != null && customBusinessName.isNotEmpty) ? customBusinessName : businessName;
     final amtStr = amount.toInt().toString();
     final dueStr = _formatDue(totalDue);
-    return "$bName: Service Charge Added. ID: $customerId, Name: $customerName, Amount: Rs.$amtStr, Total Due: Rs.$dueStr. $bName Network.";
+    return "$bName: Service Charge Added. ID: $customerId, Name: $customerName, Amount: Rs.$amtStr, Total Due: Rs.$dueStr. $bName.";
   }
 
   /// Send direct background SMS using phone's SIM card without prompt

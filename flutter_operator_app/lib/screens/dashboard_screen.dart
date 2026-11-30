@@ -617,9 +617,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     final operator = widget.authService.currentOperator;
     if (operator != null) {
-      WhatsAppService.businessName = operator.businessName;
+      final resolvedName = (operator.businessName.trim().isEmpty ||
+              operator.businessName.trim() == 'Sony Cable Network')
+          ? 'SONY CABLE & DTH SERVICE'
+          : operator.businessName.trim();
+      WhatsAppService.businessName = resolvedName;
       WhatsAppService.helpline = operator.helpline;
-      SmsService.businessName = operator.businessName.replaceAll(' Network', '').trim();
+      SmsService.businessName = resolvedName;
     }
     final operatorName = operator?.name ?? "Operator";
     final operatorUid = widget.authService.currentUser?.uid ?? "";

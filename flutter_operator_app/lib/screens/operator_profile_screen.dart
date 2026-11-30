@@ -76,9 +76,13 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
       }
 
       // 2. Update local services and SharedPreferences cache
-      WhatsAppService.businessName = newBusinessName;
+      final resolvedName = (newBusinessName.trim().isEmpty ||
+              newBusinessName.trim() == 'Sony Cable Network')
+          ? 'SONY CABLE & DTH SERVICE'
+          : newBusinessName.trim();
+      WhatsAppService.businessName = resolvedName;
       WhatsAppService.helpline = newHelpline;
-      SmsService.businessName = newBusinessName.replaceAll(' Network', '').trim();
+      SmsService.businessName = resolvedName;
 
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('operator_name', newName);

@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 class WhatsAppService {
   static const String publicBaseUrl = 'https://sony.navanidhi.org';
   static String helpline = '9010737882';
-  static String businessName = 'Sony Cable Network';
+  static String businessName = 'SONY CABLE & DTH SERVICE';
 
   static String cleanMobile(String mobile) {
     String cleaned = mobile.replaceAll(RegExp(r'[^0-9]'), '');

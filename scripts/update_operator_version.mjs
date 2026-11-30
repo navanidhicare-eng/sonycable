@@ -18,15 +18,15 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.23',
-    latestVersion: '1.0.23',
-    buildNumber: 2025,
+    version: '1.0.24',
+    latestVersion: '1.0.24',
+    buildNumber: 2026,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• Custom DTH Locations only: Synced strictly from Admin Dashboard Locations page\n• Live Firestore DTH Locations sync (District, Mandal, Village)\n• Separate Cable TV and Dish TV filter tabs in Customers Directory\n• Dedicated STB ID and STB VC Number with barcode scanners in Add Customer',
+    releaseNotes: '• Updated SMS & WhatsApp business name to SONY CABLE & DTH SERVICE\n• Custom DTH Locations synced strictly from Admin Dashboard\n• Dedicated STB ID and STB VC Number with barcode scanners in Add Customer',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.23+2025 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.24+2026 successfully!');
   process.exit(0);
 }
 
