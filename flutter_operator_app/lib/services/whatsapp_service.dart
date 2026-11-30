@@ -136,6 +136,7 @@ $ledgerLink
         ? customerDocId
         : customerId;
     final ledgerLink = '$publicBaseUrl/passbook?id=$docId';
+    final payLink = '$publicBaseUrl/pay?id=$docId';
 
     final prevBal = previousBalance ?? 0.0;
     final totalDue = newTotalBalance ?? (prevBal + packageAmount);
@@ -167,6 +168,9 @@ $ledgerLink
 • ఆపరేటర్: $operatorName
 ----------------------------------------
 
+ఆన్‌లైన్‌లో చెల్లించడానికి లింక్ (Pay Online - PhonePe / GPay / UPI):
+$payLink
+
 పాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
 $ledgerLink
 
@@ -197,6 +201,7 @@ $ledgerLink
         ? customerDocId
         : customerId;
     final ledgerLink = '$publicBaseUrl/passbook?id=$docId';
+    final payLink = '$publicBaseUrl/pay?id=$docId';
 
     return '''*$bName - సర్వీస్ ఛార్జ్ అప్‌డేట్*
 
@@ -211,6 +216,9 @@ $ledgerLink
 • మొత్తం బకాయి: ₹${currency.format(newTotalBalance)}
 • టెక్నీషియన్/ఆపరేటర్: $operatorName
 ----------------------------------------
+
+ఆన్‌లైన్‌లో చెల్లించడానికి లింక్ (Pay Online - PhonePe / GPay / UPI):
+$payLink
 
 పాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
 $ledgerLink
