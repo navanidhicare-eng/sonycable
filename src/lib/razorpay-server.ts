@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import Razorpay from "razorpay";
 import { db } from "@/lib/firebase";
 import { doc, runTransaction, Timestamp } from "firebase/firestore";
 
@@ -11,10 +12,12 @@ export function getRazorpayCredentials() {
   return { keyId, keySecret };
 }
 
-export function getRazorpayAuthHeader() {
+export function getRazorpayClient() {
   const { keyId, keySecret } = getRazorpayCredentials();
-  const encoded = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
-  return `Basic ${encoded}`;
+  return new Razorpay({
+    key_id: keyId,
+    key_secret: keySecret,
+  });
 }
 
 export function verifyHmacSignature(payload: string, signature: string, secret: string): boolean {

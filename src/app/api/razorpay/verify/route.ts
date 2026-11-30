@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  getRazorpayAuthHeader,
+  getRazorpayClient,
   getRazorpayCredentials,
   recordVerifiedRazorpayPayment,
   verifyHmacSignature,
@@ -29,13 +29,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid payment signature." }, { status: 400 });
     }
 
-    // Fetch authoritative payment details from Razorpay so amount cannot be spoofed
-    const payRes = await fetch(`https://api.razorpay.com/v1/payments/${razorpay_payment_id}`, {
-      headers: { Authorization: getRazorpayAuthHeader() },
-    });
-    const payData = await payRes.json();
+    // Fetch authoritative payment details from Razorpay SDK so amount cannot be spoofed
+    const razorpay = getRazorpayClient();
+    const payData: any = await razorpay.payments.fetch(razorpay_payment_id);
 
-    if (!payRes.ok || !payData?.id) {
+    if (!payData?.id) {
       return NextResponse.json({ error: "Could not verify payment with Razorpay." }, { status: 502 });
     }
 
@@ -54,7 +52,7 @@ export async function POST(req: NextRequest) {
       orderId: razorpay_order_id,
       customerDocId: authoritativeDocId,
       amountInRupees,
-      method: (payData.method || "UPI").toUpperCase(),
+      method: (payData.method || "UPI").toString().toUpperCase(),
       source: "checkout_verify",
     });
 
