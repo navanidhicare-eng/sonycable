@@ -301,6 +301,7 @@ $ledgerLink
         ? customerDocId
         : customerId;
     final ledgerLink = '$publicBaseUrl/passbook?id=$docId';
+    final payLink = '$publicBaseUrl/pay?id=$docId';
 
     return '''*$bName - రీఛార్జ్ రిమైండర్*
 
@@ -312,10 +313,49 @@ $ledgerLink
 $expNotice
 ${balanceAmount > 0 ? '• బకాయి మొత్తం: ₹${currency.format(balanceAmount)}\n' : ''}----------------------------------------
 
+ఆన్‌లైన్‌లో చెల్లించడానికి లింక్ (Pay Online - PhonePe / GPay / UPI):
+$payLink
+
 పాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
 $ledgerLink
 
 టీవీ ప్రసారాలకు అంతరాయం కలగకుండా రీఛార్జ్ చేసుకోగలరు.
+ధన్యవాదాలు - *$bName*
+హెల్ప్‌లైన్: $phone''';
+  }
+
+  // 6. Direct Customer Payment Link (WhatsApp Only)
+  static String getPayLinkMessage({
+    required String customerName,
+    required String customerId,
+    required String customerDocId,
+    required double balanceAmount,
+    String? customBusinessName,
+    String? customHelpline,
+  }) {
+    final bName = (customBusinessName != null && customBusinessName.isNotEmpty) ? customBusinessName : businessName;
+    final phone = (customHelpline != null && customHelpline.isNotEmpty) ? customHelpline : helpline;
+    final currency = NumberFormat('#,##,###');
+    final payLink = '$publicBaseUrl/pay?id=$customerDocId';
+    final ledgerLink = '$publicBaseUrl/passbook?id=$customerDocId';
+
+    return '''*$bName - ఆన్‌లైన్ పేమెంట్ లింక్*
+
+నమస్కారం *$customerName* గారు,
+మీ కేబుల్ / DTH బిల్లు ఆన్‌లైన్‌లో చెల్లించడానికి క్రింది మీ ప్రత్యేక లింక్‌ను క్లిక్ చేయండి:
+
+----------------------------------------
+• కస్టమర్ ID: $customerId
+• ప్రస్తుత బకాయి: ${balanceAmount > 0 ? '₹${currency.format(balanceAmount)}' : (balanceAmount < 0 ? '-₹${currency.format(balanceAmount.abs())} (Advance)' : '₹0 (Clear)')}
+----------------------------------------
+
+📲 *ఆన్‌లైన్ పేమెంట్ లింక్ (PhonePe / GPay / Paytm / UPI):*
+$payLink
+
+పాస్‌బుక్ లింక్ (Ledger):
+$ledgerLink
+
+చెల్లింపు పూర్తయ్యాక మీ బ్యాలెన్స్ ఆటోమేటిక్‌గా అప్‌డేట్ అవుతుంది.
 ధన్యవాదాలు - *$bName*
 హెల్ప్‌లైన్: $phone''';
   }

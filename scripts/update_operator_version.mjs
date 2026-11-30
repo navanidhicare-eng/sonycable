@@ -18,15 +18,15 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.24',
-    latestVersion: '1.0.24',
-    buildNumber: 2026,
+    version: '1.0.25',
+    latestVersion: '1.0.25',
+    buildNumber: 2027,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• Updated SMS & WhatsApp business name to SONY CABLE & DTH SERVICE\n• Custom DTH Locations synced strictly from Admin Dashboard\n• Dedicated STB ID and STB VC Number with barcode scanners in Add Customer',
+    releaseNotes: '• Personal Customer Online Payment Link via WhatsApp (Razorpay + Auto Balance Update)\n• Updated SMS & WhatsApp business name to SONY CABLE & DTH SERVICE\n• Custom DTH Locations synced strictly from Admin Dashboard',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.24+2026 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.25+2027 successfully!');
   process.exit(0);
 }
 

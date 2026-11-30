@@ -479,6 +479,28 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 const SizedBox(height: 10),
 
                 _buildActionButton(
+                  title: "Send Payment Link (WhatsApp)",
+                  subtitle: "Share customer's personal Razorpay online pay link",
+                  icon: Icons.send_to_mobile_rounded,
+                  iconColor: const Color(0xFF16A34A),
+                  bgColor: const Color(0xFFF0FDF4),
+                  borderColor: const Color(0xFFBBF7D0),
+                  onTap: () async {
+                    final msg = WhatsAppService.getPayLinkMessage(
+                      customerName: cust.name,
+                      customerId: cust.displayId,
+                      customerDocId: cust.id,
+                      balanceAmount: cust.balanceAmount,
+                    );
+                    await WhatsAppService.sendWhatsApp(
+                      mobile: cust.mobile,
+                      message: msg,
+                    );
+                  },
+                ),
+                const SizedBox(height: 10),
+
+                _buildActionButton(
                   title: "Collect Due Payment",
                   subtitle: "Record cash / PhonePe payment & generate receipt",
                   icon: Icons.currency_rupee_rounded,
