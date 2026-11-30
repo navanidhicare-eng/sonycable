@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PlusCircle, Search, Loader2, Upload, RefreshCw, Pencil, Trash2, ChevronLeft, ChevronRight, MapPin, Eye, FileDown } from "lucide-react";
+import { PlusCircle, Search, Loader2, Upload, RefreshCw, Pencil, Trash2, ChevronLeft, ChevronRight, MapPin, Eye, FileDown, QrCode } from "lucide-react";
 import Link from "next/link";
 import { db } from "@/lib/firebase";
 import { collection, onSnapshot, query, where, Timestamp, writeBatch, doc, getDocs, deleteDoc } from "firebase/firestore";
@@ -17,6 +17,7 @@ import Papa from "papaparse";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { AP_LOCATIONS } from "@/lib/apLocations";
 import { DthLocationsDialog } from "@/components/dth-locations-dialog";
+import { generateTvQrStickersPdf } from "@/lib/qr-sticker-pdf";
 import { format } from "date-fns";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -56,6 +57,7 @@ export default function CustomersPage() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
+  const [isGeneratingStickers, setIsGeneratingStickers] = useState(false);
 
   // ── Firestore listener ─────────────────────────────────────────────────────
   useEffect(() => {
@@ -336,6 +338,30 @@ export default function CustomersPage() {
     finally { setIsSyncing(false); }
   };
 
+  const handleDownloadStickers = async (targetList: Customer[]) => {
+    if (!targetList.length) return;
+    setIsGeneratingStickers(true);
+    try {
+      await generateTvQrStickersPdf(
+        targetList.map((c) => ({
+          id: c.id,
+          name: c.name,
+          customerId: c.customerId,
+          mobile: c.mobile,
+          area: locationLabel(c),
+        }))
+      );
+      toast({
+        title: "TV QR Stickers Ready",
+        description: `Generated A4 PDF for ${targetList.length} customer(s).`,
+      });
+    } catch {
+      toast({ variant: "destructive", title: "Failed to generate QR Stickers" });
+    } finally {
+      setIsGeneratingStickers(false);
+    }
+  };
+
   const openDeleteDialog = (c: Customer) => { setCustomerToDelete(c); setIsDeleteDialogOpen(true); };
   const handleDeleteCustomer = async () => {
     if (!customerToDelete) return;
@@ -372,6 +398,20 @@ export default function CustomersPage() {
                   <FileDown className="mr-1.5 h-3.5 w-3.5 text-orange-500" />
                 )}
                 Download PDF
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => handleDownloadStickers(filtered)}
+                disabled={isGeneratingStickers || filtered.length === 0}
+                className="h-8 text-xs border-purple-200 text-purple-700 hover:bg-purple-50 font-medium"
+              >
+                {isGeneratingStickers ? (
+                  <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <QrCode className="mr-1.5 h-3.5 w-3.5 text-purple-600" />
+                )}
+                TV QR Stickers ({filtered.length})
               </Button>
               <Button variant="outline" size="sm" onClick={handleSyncAreas} disabled={isSyncing} className="h-8 text-xs">
                 {isSyncing ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="mr-1.5 h-3.5 w-3.5" />}
@@ -550,6 +590,15 @@ export default function CustomersPage() {
                             <TableCell className="text-xs">{formatDate(c.lastRechargeDate)}</TableCell>
                             <TableCell>
                               <div className="flex items-center justify-end gap-0.5">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 text-purple-600 hover:text-purple-700 hover:bg-purple-50"
+                                  title="Download TV QR Sticker"
+                                  onClick={() => handleDownloadStickers([c])}
+                                >
+                                  <QrCode className="h-3.5 w-3.5" />
+                                </Button>
                                 <Button variant="ghost" size="icon" className="h-7 w-7" title="View Profile" asChild>
                                   <Link href={`/dashboard/customers/history?id=${c.id}`}><Eye className="h-3.5 w-3.5" /></Link>
                                 </Button>
