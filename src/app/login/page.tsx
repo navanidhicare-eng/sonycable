@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import Image from "next/image";
 import Link from "next/link";
+import { PolicyFooter } from "@/components/policy-footer";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -1029,22 +1030,9 @@ export default function LoginPage() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-800/80 bg-slate-950 py-8 px-4 lg:px-12 text-slate-400 text-xs mt-16">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-white">Navanidhi Digital System</span>
-            <span className="text-orange-400 font-semibold">• Official DishTV Partner</span>
-            <span>&copy; {new Date().getFullYear()} All rights reserved.</span>
-          </div>
-          <div className="flex items-center gap-4">
-            <span className="hover:text-white transition-colors cursor-pointer">DishTV Operations</span>
-            <span>•</span>
-            <span className="hover:text-white transition-colors cursor-pointer">Dealer Care</span>
-            <span>•</span>
-            <span className="hover:text-white transition-colors cursor-pointer">Terms & Privacy</span>
-          </div>
-        </div>
-      </footer>
+      <div className="border-t border-slate-800/80 bg-slate-950 py-4 px-4 lg:px-12 mt-16">
+        <PolicyFooter dark />
+      </div>
     </div>
   );
 }

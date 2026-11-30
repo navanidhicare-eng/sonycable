@@ -16,6 +16,7 @@ import {
   Loader2,
   Lock,
 } from "lucide-react";
+import { PolicyFooter } from "@/components/policy-footer";
 
 const BUSINESS_NAME = "SONY CABLE & DTH SERVICE";
 const HELPLINE = "9010737882";
@@ -515,9 +516,7 @@ function PayContent() {
             <Lock className="w-3.5 h-3.5 text-emerald-600" />
             <span>Secured by Razorpay • Instant Balance Update</span>
           </div>
-          <p className="text-[11px] text-slate-400">
-            {BUSINESS_NAME} • Helpline: {HELPLINE}
-          </p>
+          <PolicyFooter />
         </footer>
       </div>
     </div>

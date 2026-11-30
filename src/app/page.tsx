@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import LoginPage from "./login/page";
+import { PolicyFooter } from "@/components/policy-footer";
 import { Tv, Loader2 } from "lucide-react";
 
 export default function Home() {
@@ -71,6 +72,10 @@ export default function Home() {
             <Loader2 className="h-3.5 w-3.5 animate-spin text-orange-500" />
             <span suppressHydrationWarning>Verifying session...</span>
           </div>
+        </div>
+
+        <div className="absolute bottom-2 inset-x-0 z-10">
+          <PolicyFooter dark />
         </div>
       </div>
     );
