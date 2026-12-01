@@ -1448,7 +1448,26 @@ class _DashboardHomeTab extends StatelessWidget {
                       side: const BorderSide(color: AppColors.border),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    onPressed: () => WhatsAppService.makeCall(cust.mobile),
+                    onPressed: () async {
+                      if (cust.mobile.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
+                            backgroundColor: AppColors.warning,
+                          ),
+                        );
+                        return;
+                      }
+                      final ok = await WhatsAppService.makeCall(cust.mobile);
+                      if (!ok && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text("Unable to open phone dialer"),
+                            backgroundColor: AppColors.danger,
+                          ),
+                        );
+                      }
+                    },
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1463,7 +1482,16 @@ class _DashboardHomeTab extends StatelessWidget {
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    onPressed: () {
+                    onPressed: () async {
+                      if (cust.mobile.trim().isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
+                            backgroundColor: AppColors.warning,
+                          ),
+                        );
+                        return;
+                      }
                       final msg = WhatsAppService.getReminderMessage(
                         customerName: cust.name,
                         customerId: cust.displayId,
@@ -1471,7 +1499,15 @@ class _DashboardHomeTab extends StatelessWidget {
                         expiryDate: cust.expiryDate,
                         balanceAmount: cust.balanceAmount,
                       );
-                      WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
+                      final ok = await WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
+                      if (!ok && context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text("Unable to open WhatsApp"),
+                            backgroundColor: AppColors.danger,
+                          ),
+                        );
+                      }
                     },
                   ),
                 ),

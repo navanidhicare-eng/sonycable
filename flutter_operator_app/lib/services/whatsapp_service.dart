@@ -28,11 +28,7 @@ class WhatsAppService {
     final url = Uri.https('wa.me', '/$phone', {'text': message});
 
     try {
-      if (await canLaunchUrl(url)) {
-        await launchUrl(url, mode: LaunchMode.externalApplication);
-        return true;
-      }
-      return false;
+      return await launchUrl(url, mode: LaunchMode.externalApplication);
     } catch (e) {
       return false;
     }
@@ -43,11 +39,7 @@ class WhatsAppService {
     if (phone.isEmpty) return false;
     final url = Uri.parse('tel:$phone');
     try {
-      if (await canLaunchUrl(url)) {
-        await launchUrl(url);
-        return true;
-      }
-      return false;
+      return await launchUrl(url);
     } catch (e) {
       return false;
     }
