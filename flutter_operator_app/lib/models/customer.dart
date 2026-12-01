@@ -128,6 +128,27 @@ class Customer {
     return false;
   }
 
+  bool get isDthCustomer {
+    final type = (customerType ?? '').toUpperCase();
+    final areaLower = area.toLowerCase();
+    final idUpper = customerId.toUpperCase();
+    return type.contains('DTH') ||
+        type.contains('DISH') ||
+        areaLower.contains('dish') ||
+        areaLower.contains('dth') ||
+        RegExp(r'^D\d+').hasMatch(idUpper) ||
+        (district ?? '').trim().isNotEmpty ||
+        (mandal ?? '').trim().isNotEmpty ||
+        (village ?? '').trim().isNotEmpty;
+  }
+
+  String get dthLocationSummary {
+    return [village, mandal, district]
+        .where((part) => part != null && part.trim().isNotEmpty)
+        .map((part) => part!.trim())
+        .join(', ');
+  }
+
   String get displayId {
     if (customerId.isNotEmpty) return customerId;
     if (stbId != null && stbId!.isNotEmpty) return stbId!;

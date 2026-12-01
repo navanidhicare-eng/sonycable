@@ -38,20 +38,7 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
   String? _selectedVillage;
   bool _isCustomVillage = false;
 
-  bool get _isDthCustomer {
-    final c = widget.customer;
-    final type = (c.customerType ?? '').toUpperCase();
-    final area = c.area.toLowerCase();
-    final id = c.customerId.toUpperCase();
-    return type.contains('DTH') ||
-        type.contains('DISH') ||
-        area.contains('dish') ||
-        area.contains('dth') ||
-        RegExp(r'^D\d+').hasMatch(id) ||
-        (c.district ?? '').trim().isNotEmpty ||
-        (c.mandal ?? '').trim().isNotEmpty ||
-        (c.village ?? '').trim().isNotEmpty;
-  }
+  bool get _isDthCustomer => widget.customer.isDthCustomer;
 
   @override
   void initState() {

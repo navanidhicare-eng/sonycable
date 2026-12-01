@@ -423,6 +423,17 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                       ),
                       const Divider(height: 18),
                       _buildInfoRow("Assigned Area / Line:", cust.area.isNotEmpty ? cust.area : "Not Set"),
+                      if (cust.isDthCustomer) ...[
+                        const Divider(height: 18),
+                        _buildInfoRow(
+                          "DTH Location:",
+                          cust.dthLocationSummary.isNotEmpty ? cust.dthLocationSummary : "Not Set",
+                        ),
+                        if (cust.landmark != null && cust.landmark!.trim().isNotEmpty) ...[
+                          const Divider(height: 18),
+                          _buildInfoRow("Landmark:", cust.landmark!.trim()),
+                        ],
+                      ],
                       if (cust.fiberBoxName != null && cust.fiberBoxName!.isNotEmpty) ...[
                         const Divider(height: 18),
                         _buildInfoRow(
@@ -440,10 +451,11 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
-
-                // 3B. Optical Power Card (Node / Receiver)
-                _buildOpticalPowerCard(context, cust),
+                // 3B. Optical Power Card (Node / Receiver) - hidden for DTH / DishTV customers
+                if (!cust.isDthCustomer) ...[
+                  const SizedBox(height: 16),
+                  _buildOpticalPowerCard(context, cust),
+                ],
                 const SizedBox(height: 20),
 
                 // 4. Quick Action Hub (Full Buttons)
@@ -558,22 +570,24 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 ),
                 const SizedBox(height: 10),
 
-                _buildActionButton(
-                  title: "Optical Power & History",
-                  subtitle: "Record node/receiver dBm (-6 Good, -10 Low, -12 Critical)",
-                  icon: Icons.settings_input_antenna_rounded,
-                  iconColor: const Color(0xFF0284C7),
-                  bgColor: const Color(0xFFF0F9FF),
-                  borderColor: const Color(0xFFBAE6FD),
-                  onTap: () {
-                    OpticalPowerModal.show(
-                      context,
-                      customer: cust,
-                      operatorName: widget.operatorName,
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
+                if (!cust.isDthCustomer) ...[
+                  _buildActionButton(
+                    title: "Optical Power & History",
+                    subtitle: "Record node/receiver dBm (-6 Good, -10 Low, -12 Critical)",
+                    icon: Icons.settings_input_antenna_rounded,
+                    iconColor: const Color(0xFF0284C7),
+                    bgColor: const Color(0xFFF0F9FF),
+                    borderColor: const Color(0xFFBAE6FD),
+                    onTap: () {
+                      OpticalPowerModal.show(
+                        context,
+                        customer: cust,
+                        operatorName: widget.operatorName,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
 
                 _buildActionButton(
                   title: "+ Extra Due / Service Charge",
@@ -594,25 +608,27 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 ),
                 const SizedBox(height: 10),
 
-                _buildActionButton(
-                  title: "Refresh STB (NXT Digital)",
-                  subtitle: "Send instant satellite rehit / activation signal to TV box",
-                  icon: Icons.bolt_rounded,
-                  iconColor: const Color(0xFF2563EB),
-                  bgColor: const Color(0xFFEFF6FF),
-                  borderColor: const Color(0xFFBFDBFE),
-                  onTap: () {
-                    final targetId = cust.stbId?.isNotEmpty == true
-                        ? cust.stbId!
-                        : (cust.gtplId?.isNotEmpty == true ? cust.gtplId! : '');
-                    NxtDigitalModals.showRetrackModal(
-                      context,
-                      deviceId: targetId,
-                      customerName: cust.name,
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
+                if (!cust.isDthCustomer) ...[
+                  _buildActionButton(
+                    title: "Refresh STB (NXT Digital)",
+                    subtitle: "Send instant satellite rehit / activation signal to TV box",
+                    icon: Icons.bolt_rounded,
+                    iconColor: const Color(0xFF2563EB),
+                    bgColor: const Color(0xFFEFF6FF),
+                    borderColor: const Color(0xFFBFDBFE),
+                    onTap: () {
+                      final targetId = cust.stbId?.isNotEmpty == true
+                          ? cust.stbId!
+                          : (cust.gtplId?.isNotEmpty == true ? cust.gtplId! : '');
+                      NxtDigitalModals.showRetrackModal(
+                        context,
+                        deviceId: targetId,
+                        customerName: cust.name,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
 
                 _buildActionButton(
                   title: "Edit Customer Details",
