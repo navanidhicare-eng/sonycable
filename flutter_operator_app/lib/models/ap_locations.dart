@@ -203,8 +203,11 @@ class ApLocations {
     ),
   ];
 
+  static int _alphaCompare(String a, String b) =>
+      a.toLowerCase().compareTo(b.toLowerCase());
+
   static List<String> getDistricts() {
-    return list.map((d) => d.district).toList();
+    return list.map((d) => d.district).toList()..sort(_alphaCompare);
   }
 
   static List<String> getMandals(String district) {
@@ -212,7 +215,7 @@ class ApLocations {
       (d) => d.district.toLowerCase() == district.toLowerCase(),
       orElse: () => const DistrictLocationData(district: '', mandals: []),
     );
-    return dist.mandals.map((m) => m.mandal).toList();
+    return dist.mandals.map((m) => m.mandal).toList()..sort(_alphaCompare);
   }
 
   static List<String> getVillages(String district, String mandal) {
@@ -224,7 +227,7 @@ class ApLocations {
       (d) => d.district.toLowerCase() == district.toLowerCase(),
       orElse: () => const DistrictLocationData(district: '', mandals: []),
     );
-    return dist.mandals.map((m) => m.mandal).toList();
+    return dist.mandals.map((m) => m.mandal).toList()..sort(_alphaCompare);
   }
 
   static List<String> getVillagesFrom(List<DistrictLocationData> source, String district, String mandal) {
@@ -236,7 +239,7 @@ class ApLocations {
       (m) => m.mandal.toLowerCase() == mandal.toLowerCase(),
       orElse: () => const MandalData(mandal: '', villages: []),
     );
-    return man.villages;
+    return List<String>.from(man.villages)..sort(_alphaCompare);
   }
 
   static List<DistrictLocationData> getMergedLocations(List<Map<String, dynamic>> customLocations) {
@@ -283,14 +286,23 @@ class ApLocations {
       }
     }
 
-    return merged.entries
-        .map((de) => DistrictLocationData(
-              district: de.key,
-              mandals: de.value.entries
-                  .map((me) => MandalData(mandal: me.key, villages: me.value))
-                  .toList(),
-            ))
-        .toList();
+    return _sortedTree(merged);
+  }
+
+  static List<DistrictLocationData> _sortedTree(Map<String, Map<String, List<String>>> tree) {
+    final sortedDistricts = tree.entries.toList()
+      ..sort((a, b) => _alphaCompare(a.key, b.key));
+    return sortedDistricts.map((de) {
+      final sortedMandals = de.value.entries.toList()
+        ..sort((a, b) => _alphaCompare(a.key, b.key));
+      return DistrictLocationData(
+        district: de.key,
+        mandals: sortedMandals.map((me) {
+          final sortedVillages = List<String>.from(me.value)..sort(_alphaCompare);
+          return MandalData(mandal: me.key, villages: sortedVillages);
+        }).toList(),
+      );
+    }).toList();
   }
 
   static List<DistrictLocationData> buildFromDocs(List<Map<String, dynamic>> customLocations) {
@@ -330,13 +342,6 @@ class ApLocations {
       }
     }
 
-    return tree.entries
-        .map((de) => DistrictLocationData(
-              district: de.key,
-              mandals: de.value.entries
-                  .map((me) => MandalData(mandal: me.key, villages: me.value))
-                  .toList(),
-            ))
-        .toList();
+    return _sortedTree(tree);
   }
 }
