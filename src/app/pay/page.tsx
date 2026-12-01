@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useMemo } from "react";
+import React, { Suspense, useEffect, useState, useMemo, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
@@ -40,17 +40,24 @@ interface PaymentSuccessState {
 declare global {
   interface Window {
     Razorpay: any;
+    Cashfree: any;
   }
 }
 
-function loadRazorpayScript(): Promise<boolean> {
+function loadScript(src: string, checkGlobal: () => boolean): Promise<boolean> {
   return new Promise((resolve) => {
-    if (typeof window !== "undefined" && window.Razorpay) {
+    if (typeof window !== "undefined" && checkGlobal()) {
       resolve(true);
       return;
     }
+    const existing = document.querySelector(`script[src="${src}"]`);
+    if (existing) {
+      existing.addEventListener("load", () => resolve(true));
+      existing.addEventListener("error", () => resolve(false));
+      return;
+    }
     const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.src = src;
     script.async = true;
     script.onload = () => resolve(true);
     script.onerror = () => resolve(false);
@@ -62,6 +69,7 @@ function PayContent() {
   const searchParams = useSearchParams();
   const customerParam = searchParams.get("id")?.trim() || "";
   const initialAmtParam = searchParams.get("amt")?.trim() || "";
+  const returnOrderIdParam = searchParams.get("order_id")?.trim() || "";
 
   const [loading, setLoading] = useState<boolean>(true);
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
@@ -70,6 +78,50 @@ function PayContent() {
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState<PaymentSuccessState | null>(null);
+
+  const initAmount = (cust: CustomerRecord, initialAmt: string) => {
+    const parsedInitial = parseFloat(initialAmt);
+    if (!isNaN(parsedInitial) && parsedInitial >= MIN_AMOUNT && parsedInitial <= MAX_AMOUNT) {
+      setAmountStr(parsedInitial.toFixed(0));
+    } else if (cust.balanceAmount > 0) {
+      setAmountStr(cust.balanceAmount.toFixed(0));
+    } else {
+      setAmountStr("300");
+    }
+  };
+
+  const verifyCashfreeOrder = useCallback(async (orderId: string, customerDocId: string) => {
+    setIsProcessing(true);
+    setPayError(null);
+    try {
+      const verifyRes = await fetch("/api/payments/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: "cashfree",
+          orderId,
+          customerDocId,
+        }),
+      });
+      const verifyData = await verifyRes.json();
+      if (!verifyRes.ok || !verifyData?.success) {
+        setPayError(verifyData?.error || "Payment verification pending. Please check your passbook.");
+      } else {
+        setCustomer((prev) =>
+          prev ? { ...prev, balanceAmount: verifyData.newBalance } : prev
+        );
+        setPaymentSuccess({
+          paymentId: verifyData.paymentId,
+          amountPaid: verifyData.amountPaid,
+          newBalance: verifyData.newBalance,
+        });
+      }
+    } catch (e: any) {
+      setPayError(e?.message || "Verification error. Check your passbook in a moment.");
+    } finally {
+      setIsProcessing(false);
+    }
+  }, []);
 
   useEffect(() => {
     async function loadCustomer() {
@@ -83,42 +135,49 @@ function PayContent() {
         setLoading(true);
         setFetchError(null);
 
+        let loadedCust: CustomerRecord | null = null;
+
         const docSnap = await getDoc(doc(db, "customers", customerParam));
         if (docSnap.exists()) {
           const data = docSnap.data();
-          const cust: CustomerRecord = {
+          loadedCust = {
             id: docSnap.id,
             name: data.name || "Customer",
             customerId: data.customerId || customerParam,
             mobile: data.mobile || "",
             balanceAmount: Number(data.balanceAmount ?? 0),
           };
-          setCustomer(cust);
-          initAmount(cust, initialAmtParam);
+        } else {
+          const qByCustId = query(
+            collection(db, "customers"),
+            where("customerId", "==", customerParam)
+          );
+          const snapByCustId = await getDocs(qByCustId);
+          if (!snapByCustId.empty) {
+            const foundDoc = snapByCustId.docs[0];
+            const data = foundDoc.data();
+            loadedCust = {
+              id: foundDoc.id,
+              name: data.name || "Customer",
+              customerId: data.customerId || customerParam,
+              mobile: data.mobile || "",
+              balanceAmount: Number(data.balanceAmount ?? 0),
+            };
+          }
+        }
+
+        if (!loadedCust) {
+          setFetchError("ఖాతా కనుగొనబడలేదు (Customer not found). దయచేసి కేబుల్ ఆపరేటర్‌ను సంప్రదించండి.");
           return;
         }
 
-        const qByCustId = query(
-          collection(db, "customers"),
-          where("customerId", "==", customerParam)
-        );
-        const snapByCustId = await getDocs(qByCustId);
-        if (!snapByCustId.empty) {
-          const foundDoc = snapByCustId.docs[0];
-          const data = foundDoc.data();
-          const cust: CustomerRecord = {
-            id: foundDoc.id,
-            name: data.name || "Customer",
-            customerId: data.customerId || customerParam,
-            mobile: data.mobile || "",
-            balanceAmount: Number(data.balanceAmount ?? 0),
-          };
-          setCustomer(cust);
-          initAmount(cust, initialAmtParam);
-          return;
-        }
+        setCustomer(loadedCust);
+        initAmount(loadedCust, initialAmtParam);
 
-        setFetchError("ఖాతా కనుగొనబడలేదు (Customer not found). దయచేసి కేబుల్ ఆపరేటర్‌ను సంప్రదించండి.");
+        // If redirected back from Cashfree UPI/app flow with order_id, verify automatically
+        if (returnOrderIdParam) {
+          await verifyCashfreeOrder(returnOrderIdParam, loadedCust.id);
+        }
       } catch (err) {
         console.error("Error fetching customer:", err);
         setFetchError("సర్వర్ కనెక్షన్ సమస్య. దయచేసి కాసేపటి తర్వాత మళ్ళీ ప్రయత్నించండి.");
@@ -128,18 +187,7 @@ function PayContent() {
     }
 
     loadCustomer();
-  }, [customerParam, initialAmtParam]);
-
-  const initAmount = (cust: CustomerRecord, initialAmt: string) => {
-    const parsedInitial = parseFloat(initialAmt);
-    if (!isNaN(parsedInitial) && parsedInitial >= MIN_AMOUNT && parsedInitial <= MAX_AMOUNT) {
-      setAmountStr(parsedInitial.toFixed(0));
-    } else if (cust.balanceAmount > 0) {
-      setAmountStr(cust.balanceAmount.toFixed(0));
-    } else {
-      setAmountStr("300");
-    }
-  };
+  }, [customerParam, initialAmtParam, returnOrderIdParam, verifyCashfreeOrder]);
 
   const validAmount = useMemo(() => {
     const num = parseFloat(amountStr);
@@ -159,13 +207,7 @@ function PayContent() {
     setIsProcessing(true);
 
     try {
-      const loaded = await loadRazorpayScript();
-      if (!loaded) {
-        throw new Error("Could not load Razorpay Checkout. Please check your internet connection.");
-      }
-
-      // 1. Create verified order on our server
-      const orderRes = await fetch("/api/razorpay/create-order", {
+      const orderRes = await fetch("/api/payments/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -178,7 +220,47 @@ function PayContent() {
         throw new Error(orderData?.error || "Failed to start payment.");
       }
 
-      // 2. Open Razorpay Checkout
+      if (orderData.provider === "cashfree") {
+        const loaded = await loadScript(
+          "https://sdk.cashfree.com/js/v3/cashfree.js",
+          () => Boolean(window.Cashfree)
+        );
+        if (!loaded) {
+          throw new Error("Could not load Cashfree Checkout. Please check your internet connection.");
+        }
+
+        const cashfree = window.Cashfree({
+          mode: orderData.environment === "production" ? "production" : "sandbox",
+        });
+
+        const result = await cashfree.checkout({
+          paymentSessionId: orderData.paymentSessionId,
+          redirectTarget: "_modal",
+        });
+
+        if (result?.error) {
+          setPayError(result.error.message || "Payment was cancelled or failed.");
+          setIsProcessing(false);
+          return;
+        }
+
+        if (result?.paymentDetails) {
+          await verifyCashfreeOrder(orderData.orderId, customer.id);
+        } else {
+          setIsProcessing(false);
+        }
+        return;
+      }
+
+      // Razorpay Checkout (OOPS fallback / switchable via PAYMENT_GATEWAY)
+      const loaded = await loadScript(
+        "https://checkout.razorpay.com/v1/checkout.js",
+        () => Boolean(window.Razorpay)
+      );
+      if (!loaded) {
+        throw new Error("Could not load Razorpay Checkout. Please check your internet connection.");
+      }
+
       const options = {
         key: orderData.keyId,
         amount: orderData.amount,
@@ -190,28 +272,28 @@ function PayContent() {
           name: customer.name,
           contact: customer.mobile.replace(/[^0-9]/g, "").slice(-10),
         },
-        theme: {
-          color: "#EA580C",
-        },
+        theme: { color: "#EA580C" },
         handler: async (response: {
           razorpay_order_id: string;
           razorpay_payment_id: string;
           razorpay_signature: string;
         }) => {
           try {
-            const verifyRes = await fetch("/api/razorpay/verify", {
+            const verifyRes = await fetch("/api/payments/verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                ...response,
+                provider: "razorpay",
+                orderId: response.razorpay_order_id,
+                paymentId: response.razorpay_payment_id,
+                signature: response.razorpay_signature,
                 customerDocId: customer.id,
               }),
             });
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok || !verifyData?.success) {
               setPayError(
-                verifyData?.error ||
-                  "Payment captured, balance will update automatically within a few seconds."
+                verifyData?.error || "Payment captured, balance will update automatically shortly."
               );
             } else {
               setCustomer((prev) =>
@@ -229,11 +311,7 @@ function PayContent() {
             setIsProcessing(false);
           }
         },
-        modal: {
-          ondismiss: () => {
-            setIsProcessing(false);
-          },
-        },
+        modal: { ondismiss: () => setIsProcessing(false) },
       };
 
       const rzp = new window.Razorpay(options);
@@ -289,7 +367,7 @@ function PayContent() {
           </div>
           <div>
             <h2 className="text-xl font-extrabold text-slate-900">చెల్లింపు విజయవంతమైంది!</h2>
-            <p className="text-xs text-slate-500 mt-1">Payment Successful & Balance Updated</p>
+            <p className="text-xs text-slate-500 mt-1">Payment Successful &amp; Balance Updated</p>
           </div>
 
           <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 text-left space-y-2 text-sm">
@@ -339,7 +417,6 @@ function PayContent() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-orange-50 via-slate-50 to-slate-100 py-6 px-4 sm:px-6">
       <div className="max-w-lg mx-auto space-y-5">
-        {/* Header */}
         <header className="bg-white rounded-2xl shadow-sm border border-orange-100 p-4 sm:p-5 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 text-white font-black text-xl flex items-center justify-center shadow-md shadow-orange-500/20">
@@ -359,7 +436,6 @@ function PayContent() {
           </div>
         </header>
 
-        {/* Customer Info & Editable Amount Card */}
         <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
           <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white p-4 sm:p-5 flex items-center justify-between">
             <div>
@@ -514,7 +590,7 @@ function PayContent() {
         <footer className="text-center text-xs text-slate-500 space-y-1 py-2">
           <div className="flex items-center justify-center gap-1.5 text-slate-600 font-semibold">
             <Lock className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Secured by Razorpay • Instant Balance Update</span>
+            <span>256-bit Encrypted Online Checkout • Instant Balance Update</span>
           </div>
           <PolicyFooter />
         </footer>
