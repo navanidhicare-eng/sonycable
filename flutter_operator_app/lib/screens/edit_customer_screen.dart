@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
+import '../models/ap_locations.dart';
 import '../theme/app_theme.dart';
 import '../widgets/barcode_scanner_modal.dart';
 
@@ -24,11 +25,33 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
   late TextEditingController _gtplIdController;
   late TextEditingController _areaController;
   late TextEditingController _balanceController;
+  late TextEditingController _landmarkController;
+  late TextEditingController _customVillageController;
 
   DateTime? _selectedExpiryDate;
   bool _isSubmitting = false;
   List<String> _availableAreas = [];
   bool _isLoadingAreas = true;
+  List<DistrictLocationData> _dthLocations = [];
+  String? _selectedDistrict;
+  String? _selectedMandal;
+  String? _selectedVillage;
+  bool _isCustomVillage = false;
+
+  bool get _isDthCustomer {
+    final c = widget.customer;
+    final type = (c.customerType ?? '').toUpperCase();
+    final area = c.area.toLowerCase();
+    final id = c.customerId.toUpperCase();
+    return type.contains('DTH') ||
+        type.contains('DISH') ||
+        area.contains('dish') ||
+        area.contains('dth') ||
+        RegExp(r'^D\d+').hasMatch(id) ||
+        (c.district ?? '').trim().isNotEmpty ||
+        (c.mandal ?? '').trim().isNotEmpty ||
+        (c.village ?? '').trim().isNotEmpty;
+  }
 
   @override
   void initState() {
@@ -41,8 +64,48 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
     _gtplIdController = TextEditingController(text: c.gtplId ?? "");
     _areaController = TextEditingController(text: c.area);
     _balanceController = TextEditingController(text: c.balanceAmount.toInt().toString());
+    _landmarkController = TextEditingController(text: c.landmark ?? "");
+    _customVillageController = TextEditingController();
     _selectedExpiryDate = c.expiryDate;
     _loadAreas();
+  }
+
+  void _initDthLocationState(List<DistrictLocationData> locs) {
+    _dthLocations = locs;
+    if (locs.isEmpty) return;
+
+    final c = widget.customer;
+    final existingDist = (c.district ?? '').trim();
+    final existingMandal = (c.mandal ?? '').trim();
+    final existingVillage = (c.village ?? '').trim();
+
+    final distList = locs.map((d) => d.district).toList();
+    _selectedDistrict = distList.contains(existingDist) ? existingDist : distList.first;
+
+    final mList = ApLocations.getMandalsFrom(locs, _selectedDistrict!);
+    if (existingMandal.isNotEmpty && mList.contains(existingMandal)) {
+      _selectedMandal = existingMandal;
+    } else {
+      _selectedMandal = mList.isNotEmpty ? mList.first : null;
+    }
+
+    final vList = _selectedMandal != null
+        ? ApLocations.getVillagesFrom(locs, _selectedDistrict!, _selectedMandal!)
+        : <String>[];
+
+    if (existingVillage.isNotEmpty) {
+      if (vList.contains(existingVillage)) {
+        _selectedVillage = existingVillage;
+        _isCustomVillage = false;
+      } else {
+        _isCustomVillage = true;
+        _customVillageController.text = existingVillage;
+        _selectedVillage = vList.isNotEmpty ? vList.first : null;
+      }
+    } else {
+      _selectedVillage = vList.isNotEmpty ? vList.first : null;
+      _isCustomVillage = false;
+    }
   }
 
   Future<void> _loadAreas() async {
@@ -58,12 +121,24 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
         areaSet.add(currentArea);
       }
       final list = areaSet.toList()..sort();
+
+      List<DistrictLocationData> liveDthLocs = [];
+      if (_isDthCustomer) {
+        final dthLocSnap = await FirebaseFirestore.instance.collection('dth_locations').get();
+        liveDthLocs = ApLocations.buildFromDocs(
+          dthLocSnap.docs.map((d) => d.data()).toList(),
+        );
+      }
+
       if (mounted) {
         setState(() {
           _availableAreas = list;
           _isLoadingAreas = false;
           if (_areaController.text.trim().isEmpty && list.isNotEmpty) {
             _areaController.text = list.first;
+          }
+          if (_isDthCustomer) {
+            _initDthLocationState(liveDthLocs);
           }
         });
       }
@@ -84,6 +159,8 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
     _gtplIdController.dispose();
     _areaController.dispose();
     _balanceController.dispose();
+    _landmarkController.dispose();
+    _customVillageController.dispose();
     super.dispose();
   }
 
@@ -142,6 +219,36 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
 
       if (_selectedExpiryDate != null) {
         updateData['expiryDate'] = Timestamp.fromDate(_selectedExpiryDate!);
+      }
+
+      if (_isDthCustomer) {
+        final district = (_selectedDistrict ?? '').trim();
+        final mandal = (_selectedMandal ?? '').trim();
+        final village = _isCustomVillage
+            ? _customVillageController.text.trim()
+            : (_selectedVillage ?? '').trim();
+        final landmark = _landmarkController.text.trim();
+
+        updateData['district'] = district.isNotEmpty ? district : null;
+        updateData['mandal'] = mandal.isNotEmpty ? mandal : null;
+        updateData['village'] = village.isNotEmpty ? village : null;
+        updateData['landmark'] = landmark.isNotEmpty ? landmark : null;
+
+        if (_isCustomVillage && district.isNotEmpty && mandal.isNotEmpty && village.isNotEmpty) {
+          final existingVillages = ApLocations.getVillagesFrom(_dthLocations, district, mandal);
+          if (!existingVillages.any((v) => v.toLowerCase() == village.toLowerCase())) {
+            try {
+              await FirebaseFirestore.instance.collection('dth_locations').add({
+                'district': district,
+                'mandal': mandal,
+                'village': village,
+                'createdAt': FieldValue.serverTimestamp(),
+              });
+            } catch (e) {
+              debugPrint("Error saving custom DTH location: $e");
+            }
+          }
+        }
       }
 
       await FirebaseFirestore.instance
@@ -371,6 +478,10 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
                   ),
                 ],
               ),
+              if (_isDthCustomer) ...[
+                const SizedBox(height: 18),
+                _buildDthLocationSection(),
+              ],
               const SizedBox(height: 18),
 
               // Section 3: Billing & Subscription
@@ -592,6 +703,226 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
                   });
                 }
               },
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDthLocationSection() {
+    final districts = _dthLocations.map((d) => d.district).toList();
+    final mandals = _selectedDistrict != null
+        ? ApLocations.getMandalsFrom(_dthLocations, _selectedDistrict!)
+        : <String>[];
+    final villages = (_selectedDistrict != null && _selectedMandal != null)
+        ? ApLocations.getVillagesFrom(_dthLocations, _selectedDistrict!, _selectedMandal!)
+        : <String>[];
+
+    return _buildSectionCard(
+      title: "DTH Location Details",
+      icon: Icons.location_on_rounded,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: _buildLocationDropdown(
+                label: "District",
+                value: districts.contains(_selectedDistrict) ? _selectedDistrict : null,
+                items: districts,
+                icon: Icons.map_outlined,
+                onChanged: (val) {
+                  if (val == null) return;
+                  setState(() {
+                    _selectedDistrict = val;
+                    final mList = ApLocations.getMandalsFrom(_dthLocations, val);
+                    _selectedMandal = mList.isNotEmpty ? mList.first : null;
+                    final vList = _selectedMandal != null
+                        ? ApLocations.getVillagesFrom(_dthLocations, val, _selectedMandal!)
+                        : <String>[];
+                    _selectedVillage = vList.isNotEmpty ? vList.first : null;
+                  });
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildLocationDropdown(
+                label: "Mandal",
+                value: mandals.contains(_selectedMandal) ? _selectedMandal : null,
+                items: mandals,
+                icon: Icons.domain_outlined,
+                onChanged: (val) {
+                  if (val == null) return;
+                  setState(() {
+                    _selectedMandal = val;
+                    final vList = _selectedDistrict != null
+                        ? ApLocations.getVillagesFrom(_dthLocations, _selectedDistrict!, val)
+                        : <String>[];
+                    _selectedVillage = vList.isNotEmpty ? vList.first : null;
+                  });
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (_isCustomVillage)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "Custom Village / Area",
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _isCustomVillage = false),
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      "Select from list",
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.primary),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                controller: _customVillageController,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 15,
+                ),
+                decoration: InputDecoration(
+                  hintText: "Enter village name",
+                  hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  prefixIcon: const Icon(Icons.location_city_outlined, color: AppColors.textMuted, size: 20),
+                  filled: true,
+                  fillColor: AppColors.surfaceSecondary,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: AppColors.border),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          )
+        else ...[
+          _buildLocationDropdown(
+            label: "Village / Area",
+            value: villages.contains(_selectedVillage) ? _selectedVillage : null,
+            items: villages,
+            icon: Icons.location_city_outlined,
+            onChanged: (val) => setState(() => _selectedVillage = val),
+          ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _isCustomVillage = true),
+              icon: const Icon(Icons.add, size: 14, color: AppColors.primary),
+              label: const Text(
+                "Enter Custom Village",
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.primary),
+              ),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 10),
+        _buildTextField(
+          label: "Landmark (Optional)",
+          controller: _landmarkController,
+          icon: Icons.near_me_outlined,
+          hint: "e.g. Near Water Tank, Beside Temple",
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLocationDropdown({
+    required String label,
+    required String? value,
+    required List<String> items,
+    required IconData icon,
+    required ValueChanged<String?> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          height: 52,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceSecondary,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          alignment: Alignment.center,
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: value,
+              isExpanded: true,
+              hint: Text(
+                _isLoadingAreas ? "Loading..." : "Select",
+                style: const TextStyle(fontSize: 13, color: AppColors.textMuted),
+              ),
+              icon: const Icon(Icons.arrow_drop_down_rounded, color: AppColors.primary, size: 26),
+              items: items.map((item) {
+                return DropdownMenuItem<String>(
+                  value: item,
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 16, color: AppColors.textMuted),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          item,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }).toList(),
+              onChanged: onChanged,
             ),
           ),
         ),
