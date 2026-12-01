@@ -8,13 +8,12 @@ import {
   ShieldCheck,
   CheckCircle2,
   AlertCircle,
-  ExternalLink,
-  MessageCircle,
-  Wallet,
-  ArrowRight,
-  Info,
-  Loader2,
+  ArrowUpRight,
   Lock,
+  Loader2,
+  ArrowRight,
+  Phone,
+  Tv,
 } from "lucide-react";
 import { PolicyFooter } from "@/components/policy-footer";
 
@@ -105,7 +104,7 @@ function PayContent() {
       });
       const verifyData = await verifyRes.json();
       if (!verifyRes.ok || !verifyData?.success) {
-        setPayError(verifyData?.error || "Payment verification pending. Please check your passbook.");
+        setPayError(verifyData?.error || "Payment verification is pending. Please check your passbook.");
       } else {
         setCustomer((prev) =>
           prev ? { ...prev, balanceAmount: verifyData.newBalance } : prev
@@ -117,7 +116,7 @@ function PayContent() {
         });
       }
     } catch (e: any) {
-      setPayError(e?.message || "Verification error. Check your passbook in a moment.");
+      setPayError(e?.message || "Unable to verify payment right now. Please check your passbook.");
     } finally {
       setIsProcessing(false);
     }
@@ -126,7 +125,7 @@ function PayContent() {
   useEffect(() => {
     async function loadCustomer() {
       if (!customerParam) {
-        setFetchError("కస్టమర్ లింక్ చెల్లదు (Invalid Link). దయచేసి సరైన చెల్లింపు లింక్ తెరవండి.");
+        setFetchError("This payment link is invalid or incomplete.");
         setLoading(false);
         return;
       }
@@ -142,7 +141,7 @@ function PayContent() {
           const data = docSnap.data();
           loadedCust = {
             id: docSnap.id,
-            name: data.name || "Customer",
+            name: data.name || "Subscriber",
             customerId: data.customerId || customerParam,
             mobile: data.mobile || "",
             balanceAmount: Number(data.balanceAmount ?? 0),
@@ -158,7 +157,7 @@ function PayContent() {
             const data = foundDoc.data();
             loadedCust = {
               id: foundDoc.id,
-              name: data.name || "Customer",
+              name: data.name || "Subscriber",
               customerId: data.customerId || customerParam,
               mobile: data.mobile || "",
               balanceAmount: Number(data.balanceAmount ?? 0),
@@ -167,20 +166,19 @@ function PayContent() {
         }
 
         if (!loadedCust) {
-          setFetchError("ఖాతా కనుగొనబడలేదు (Customer not found). దయచేసి కేబుల్ ఆపరేటర్‌ను సంప్రదించండి.");
+          setFetchError("Subscriber account not found. Please contact support for an updated link.");
           return;
         }
 
         setCustomer(loadedCust);
         initAmount(loadedCust, initialAmtParam);
 
-        // If redirected back from Cashfree UPI/app flow with order_id, verify automatically
         if (returnOrderIdParam) {
           await verifyCashfreeOrder(returnOrderIdParam, loadedCust.id);
         }
       } catch (err) {
         console.error("Error fetching customer:", err);
-        setFetchError("సర్వర్ కనెక్షన్ సమస్య. దయచేసి కాసేపటి తర్వాత మళ్ళీ ప్రయత్నించండి.");
+        setFetchError("Unable to reach billing servers. Please try again in a moment.");
       } finally {
         setLoading(false);
       }
@@ -217,7 +215,7 @@ function PayContent() {
       });
       const orderData = await orderRes.json();
       if (!orderRes.ok || !orderData?.orderId) {
-        throw new Error(orderData?.error || "Failed to start payment.");
+        throw new Error(orderData?.error || "Unable to initialize payment session.");
       }
 
       if (orderData.provider === "cashfree") {
@@ -226,7 +224,7 @@ function PayContent() {
           () => Boolean(window.Cashfree)
         );
         if (!loaded) {
-          throw new Error("Could not load Cashfree Checkout. Please check your internet connection.");
+          throw new Error("Payment gateway failed to load. Please check your connection.");
         }
 
         const cashfree = window.Cashfree({
@@ -239,7 +237,7 @@ function PayContent() {
         });
 
         if (result?.error) {
-          setPayError(result.error.message || "Payment was cancelled or failed.");
+          setPayError(result.error.message || "Payment was cancelled.");
           setIsProcessing(false);
           return;
         }
@@ -252,13 +250,12 @@ function PayContent() {
         return;
       }
 
-      // Razorpay Checkout (OOPS fallback / switchable via PAYMENT_GATEWAY)
       const loaded = await loadScript(
         "https://checkout.razorpay.com/v1/checkout.js",
         () => Boolean(window.Razorpay)
       );
       if (!loaded) {
-        throw new Error("Could not load Razorpay Checkout. Please check your internet connection.");
+        throw new Error("Payment gateway failed to load. Please check your connection.");
       }
 
       const options = {
@@ -266,13 +263,13 @@ function PayContent() {
         amount: orderData.amount,
         currency: orderData.currency || "INR",
         name: BUSINESS_NAME,
-        description: `Bill Payment • ID: ${customer.customerId}`,
+        description: `Account #${customer.customerId}`,
         order_id: orderData.orderId,
         prefill: {
           name: customer.name,
           contact: customer.mobile.replace(/[^0-9]/g, "").slice(-10),
         },
-        theme: { color: "#EA580C" },
+        theme: { color: "#0F172A" },
         handler: async (response: {
           razorpay_order_id: string;
           razorpay_payment_id: string;
@@ -292,9 +289,7 @@ function PayContent() {
             });
             const verifyData = await verifyRes.json();
             if (!verifyRes.ok || !verifyData?.success) {
-              setPayError(
-                verifyData?.error || "Payment captured, balance will update automatically shortly."
-              );
+              setPayError(verifyData?.error || "Payment captured; balance will sync shortly.");
             } else {
               setCustomer((prev) =>
                 prev ? { ...prev, balanceAmount: verifyData.newBalance } : prev
@@ -306,7 +301,7 @@ function PayContent() {
               });
             }
           } catch (e: any) {
-            setPayError(e?.message || "Verification error. Check your passbook in a moment.");
+            setPayError(e?.message || "Verification error. Please check your passbook.");
           } finally {
             setIsProcessing(false);
           }
@@ -321,74 +316,87 @@ function PayContent() {
       });
       rzp.open();
     } catch (err: any) {
-      setPayError(err?.message || "Something went wrong.");
+      setPayError(err?.message || "Something went wrong. Please try again.");
       setIsProcessing(false);
     }
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-4">
-        <Loader2 className="w-10 h-10 text-orange-600 animate-spin mb-3" />
-        <p className="text-slate-700 font-medium text-sm">సురక్షిత చెల్లింపు పేజీ లోడ్ అవుతోంది...</p>
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6">
+        <div className="flex items-center gap-3 text-slate-600 text-sm font-medium">
+          <Loader2 className="w-5 h-5 text-slate-900 animate-spin" />
+          <span>Loading secure billing portal...</span>
+        </div>
       </div>
     );
   }
 
   if (fetchError || !customer) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-red-100 p-6 text-center space-y-4">
-          <div className="w-14 h-14 bg-red-50 text-red-600 rounded-full flex items-center justify-center mx-auto">
-            <AlertCircle className="w-8 h-8" />
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-between p-6">
+        <div />
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center space-y-5">
+          <div className="w-12 h-12 bg-red-50 text-red-600 rounded-full flex items-center justify-center mx-auto">
+            <AlertCircle className="w-6 h-6" />
           </div>
-          <h2 className="text-xl font-bold text-slate-900">చెల్లింపు లింక్ లోపం</h2>
-          <p className="text-slate-600 text-sm">{fetchError || "Customer record not found."}</p>
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-semibold text-slate-900">Unable to Open Payment Link</h2>
+            <p className="text-slate-500 text-sm leading-relaxed">{fetchError}</p>
+          </div>
           <a
-            href={`https://wa.me/91${HELPLINE}?text=${encodeURIComponent("నమస్కారం, నాకు చెల్లింపు లింక్ పనిచేయడం లేదు.")}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-xl transition"
+            href={`tel:+91${HELPLINE}`}
+            className="w-full inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium py-3 px-4 rounded-xl transition"
           >
-            <MessageCircle className="w-5 h-5" />
-            వాట్సాప్ సపోర్ట్ ({HELPLINE})
+            <Phone className="w-4 h-4" />
+            Contact Support (+91 {HELPLINE})
           </a>
         </div>
+        <PolicyFooter />
       </div>
     );
   }
 
   if (paymentSuccess) {
     return (
-      <div className="min-h-screen bg-gradient-to-b from-emerald-50 to-slate-100 flex items-center justify-center p-4">
-        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl border border-emerald-200 p-6 text-center space-y-5">
-          <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
-            <CheckCircle2 className="w-10 h-10" />
-          </div>
-          <div>
-            <h2 className="text-xl font-extrabold text-slate-900">చెల్లింపు విజయవంతమైంది!</h2>
-            <p className="text-xs text-slate-500 mt-1">Payment Successful &amp; Balance Updated</p>
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-between py-10 px-4">
+        <div />
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-[0_8px_30px_rgb(15,23,42,0.06)] border border-slate-200/80 p-7 space-y-6">
+          <div className="text-center space-y-2.5">
+            <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-full flex items-center justify-center mx-auto border border-emerald-100">
+              <CheckCircle2 className="w-6 h-6" />
+            </div>
+            <h2 className="text-xl font-semibold tracking-tight text-slate-900">
+              Payment Confirmed
+            </h2>
+            <p className="text-xs text-slate-500">
+              Your subscriber ledger has been updated automatically.
+            </p>
           </div>
 
-          <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 text-left space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span className="text-slate-500">కస్టమర్ పేరు:</span>
-              <span className="font-bold text-slate-900">{customer.name} ({customer.customerId})</span>
+          <div className="bg-slate-50/80 rounded-xl p-4 border border-slate-200/80 space-y-3 text-sm">
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">Subscriber</span>
+              <span className="font-medium text-slate-900">
+                {customer.name} (#{customer.customerId})
+              </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">చెల్లించిన మొత్తం:</span>
-              <span className="font-black text-emerald-600">₹{paymentSuccess.amountPaid.toLocaleString("en-IN")}</span>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">Amount Paid</span>
+              <span className="font-semibold text-emerald-600 tabular-nums">
+                ₹{paymentSuccess.amountPaid.toLocaleString("en-IN")}
+              </span>
             </div>
-            <div className="flex justify-between">
-              <span className="text-slate-500">మిగిలిన బాకీ:</span>
-              <span className="font-bold text-slate-900">
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">Updated Balance</span>
+              <span className="font-semibold text-slate-900 tabular-nums">
                 {paymentSuccess.newBalance < 0
                   ? `-₹${Math.abs(paymentSuccess.newBalance).toLocaleString("en-IN")} (Advance)`
                   : `₹${paymentSuccess.newBalance.toLocaleString("en-IN")}`}
               </span>
             </div>
-            <div className="flex justify-between text-xs pt-1 border-t border-slate-200">
-              <span className="text-slate-400">Transaction ID:</span>
+            <div className="flex justify-between items-center text-xs pt-2.5 border-t border-slate-200/80">
+              <span className="text-slate-400">Reference ID</span>
               <span className="font-mono text-slate-600">{paymentSuccess.paymentId}</span>
             </div>
           </div>
@@ -396,162 +404,138 @@ function PayContent() {
           <div className="space-y-2.5">
             <a
               href={`/passbook?id=${customer.id}`}
-              className="w-full inline-flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white font-bold py-3 px-4 rounded-xl transition"
+              className="w-full inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white text-sm font-medium py-3.5 px-4 rounded-xl transition"
             >
-              పాస్‌బుక్ రసీదు చూడండి (View Passbook)
-              <ExternalLink className="w-4 h-4" />
+              View Digital Passbook
+              <ArrowUpRight className="w-4 h-4" />
             </a>
             <button
               type="button"
               onClick={() => setPaymentSuccess(null)}
-              className="w-full py-2.5 text-xs font-semibold text-slate-500 hover:text-slate-800"
+              className="w-full py-2 text-xs font-medium text-slate-500 hover:text-slate-900 transition"
             >
-              మరొక చెల్లింపు చేయండి (Make Another Payment)
+              Make another payment
             </button>
           </div>
         </div>
+        <PolicyFooter />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-orange-50 via-slate-50 to-slate-100 py-6 px-4 sm:px-6">
-      <div className="max-w-lg mx-auto space-y-5">
-        <header className="bg-white rounded-2xl shadow-sm border border-orange-100 p-4 sm:p-5 flex items-center justify-between">
+    <div className="min-h-screen bg-[#F8FAFC] flex flex-col justify-between py-8 px-4 sm:px-6 antialiased">
+      <div className="max-w-[440px] w-full mx-auto space-y-6 my-auto">
+        {/* Minimal Enterprise Header */}
+        <header className="flex items-center justify-between px-1">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 text-white font-black text-xl flex items-center justify-center shadow-md shadow-orange-500/20">
-              S
+            <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-sm">
+              <Tv className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h1 className="font-extrabold text-slate-900 text-base sm:text-lg leading-tight">
+                <h1 className="font-semibold text-slate-900 text-sm tracking-tight">
                   {BUSINESS_NAME}
                 </h1>
                 <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
               </div>
-              <p className="text-xs text-slate-500 font-medium">
-                ఆన్‌లైన్ బిల్ పేమెంట్ పోర్టల్ (PhonePe / GPay / UPI)
-              </p>
+              <p className="text-[11px] text-slate-500">Billing &amp; Subscriber Portal</p>
             </div>
           </div>
+
+          <a
+            href={`tel:+91${HELPLINE}`}
+            className="text-[11px] font-medium text-slate-500 hover:text-slate-900 transition"
+          >
+            Support
+          </a>
         </header>
 
-        <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
-          <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white p-4 sm:p-5 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-slate-300 uppercase tracking-wider font-semibold">ఖాతాదారుని వివరాలు</p>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight mt-0.5">{customer.name}</h2>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="bg-white/10 text-white font-mono text-xs px-2 py-0.5 rounded">
-                  ID: {customer.customerId}
-                </span>
-                {customer.mobile && <span className="text-xs text-slate-300">• {customer.mobile}</span>}
-              </div>
+        {/* Main Checkout Card */}
+        <main className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(15,23,42,0.05)] border border-slate-200/90 overflow-hidden">
+          {/* Account Summary Bar */}
+          <div className="px-6 py-5 bg-slate-50/70 border-b border-slate-200/80 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                Subscriber Account
+              </p>
+              <h2 className="text-base font-semibold text-slate-900 truncate mt-0.5">
+                {customer.name}
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5 font-mono">
+                ID: {customer.customerId}
+                {customer.mobile ? ` • ${customer.mobile}` : ""}
+              </p>
             </div>
-            <div className="text-right">
-              <p className="text-xs text-slate-300 uppercase tracking-wider font-semibold">ప్రస్తుత బకాయి</p>
-              <p className={`text-2xl sm:text-3xl font-black mt-0.5 ${customer.balanceAmount > 0 ? "text-rose-400" : "text-emerald-400"}`}>
+
+            <div className="text-right shrink-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                Total Due
+              </p>
+              <p
+                className={`text-xl font-bold tabular-nums mt-0.5 ${
+                  customer.balanceAmount > 0 ? "text-slate-900" : "text-emerald-600"
+                }`}
+              >
                 ₹{customer.balanceAmount.toLocaleString("en-IN")}
               </p>
-              <span className="text-[11px] text-slate-300">
-                {customer.balanceAmount > 0 ? "Pending Due" : customer.balanceAmount < 0 ? "Advance" : "All Clear"}
-              </span>
             </div>
           </div>
 
-          <div className="p-5 sm:p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <label htmlFor="amount-input" className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-                <Wallet className="w-4 h-4 text-orange-600" />
-                చెల్లించదలచిన మొత్తం (Amount):
-              </label>
-              <span className="text-xs text-slate-500 font-medium">మార్చుకోవచ్చు (Editable)</span>
-            </div>
-
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-2xl font-black text-slate-500">
-                ₹
-              </div>
-              <input
-                id="amount-input"
-                type="number"
-                inputMode="decimal"
-                min={MIN_AMOUNT}
-                max={MAX_AMOUNT}
-                value={amountStr}
-                onChange={(e) => setAmountStr(e.target.value.replace(/[^0-9.]/g, ""))}
-                placeholder="Enter amount..."
-                className="w-full pl-10 pr-24 py-3.5 text-2xl font-black text-slate-900 bg-slate-50 border-2 border-orange-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-orange-500/10 focus:border-orange-500 transition"
-              />
-              {customer.balanceAmount > 0 && (
-                <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
+          {/* Payment Input & CTA */}
+          <div className="p-6 space-y-5">
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label
+                  htmlFor="amount-input"
+                  className="text-xs font-medium text-slate-600"
+                >
+                  Payment Amount
+                </label>
+                {customer.balanceAmount > 0 && validAmount !== customer.balanceAmount && (
                   <button
                     type="button"
                     onClick={() => setAmountStr(customer.balanceAmount.toFixed(0))}
-                    className="text-xs bg-orange-100 hover:bg-orange-200 text-orange-800 font-bold px-2.5 py-1.5 rounded-lg transition"
+                    className="text-xs font-medium text-slate-500 hover:text-slate-900 underline underline-offset-2 transition"
                   >
-                    Full Due
+                    Reset to ₹{customer.balanceAmount.toLocaleString("en-IN")}
                   </button>
+                )}
+              </div>
+
+              <div className="relative group">
+                <span className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-2xl font-medium text-slate-400 group-focus-within:text-slate-900 transition-colors">
+                  ₹
+                </span>
+                <input
+                  id="amount-input"
+                  type="number"
+                  inputMode="decimal"
+                  min={MIN_AMOUNT}
+                  max={MAX_AMOUNT}
+                  value={amountStr}
+                  onChange={(e) => setAmountStr(e.target.value.replace(/[^0-9.]/g, ""))}
+                  placeholder="0"
+                  className="w-full pl-10 pr-4 py-3.5 text-3xl font-semibold tracking-tight tabular-nums text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-900 transition"
+                />
+              </div>
+
+              {validAmount !== null && remainingDue !== null && (
+                <div className="flex items-center justify-between text-xs text-slate-500 pt-0.5">
+                  <span>
+                    {remainingDue === 0
+                      ? "Settles full outstanding balance"
+                      : remainingDue < 0
+                      ? `Includes ₹${Math.abs(remainingDue).toLocaleString("en-IN")} advance credit`
+                      : `Remaining due after payment: ₹${remainingDue.toLocaleString("en-IN")}`}
+                  </span>
                 </div>
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              {[
-                { label: "పూర్తి బాకీ", val: customer.balanceAmount > 0 ? customer.balanceAmount : null },
-                { label: "₹500", val: 500 },
-                { label: "₹300", val: 300 },
-                { label: "₹200", val: 200 },
-                { label: "₹100", val: 100 },
-              ]
-                .filter((c) => c.val !== null && c.val > 0)
-                .map((chip, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setAmountStr(chip.val!.toString())}
-                    className={`text-xs font-bold px-3 py-1.5 rounded-lg border transition ${
-                      validAmount === chip.val
-                        ? "bg-orange-600 text-white border-orange-600 shadow-sm"
-                        : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
-                    }`}
-                  >
-                    {chip.label}
-                  </button>
-                ))}
-            </div>
-
-            {validAmount !== null && remainingDue !== null && (
-              <div
-                className={`p-3 rounded-xl border flex items-center justify-between text-xs font-semibold ${
-                  remainingDue <= 0
-                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                    : "bg-amber-50 text-amber-900 border-amber-200"
-                }`}
-              >
-                <div className="flex items-center gap-2">
-                  {remainingDue <= 0 ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-                  ) : (
-                    <Info className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                  )}
-                  <span>
-                    {remainingDue === 0
-                      ? "పూర్తి బాకీ క్లియర్ అవుతుంది (Balance Cleared)"
-                      : remainingDue < 0
-                      ? `అడ్వాన్స్ క్రెడిట్: ₹${Math.abs(remainingDue).toLocaleString("en-IN")}`
-                      : `చెల్లింపు తర్వాత మిగిలే బాకీ: ₹${remainingDue.toLocaleString("en-IN")}`}
-                  </span>
-                </div>
-                <span className="font-mono bg-white/60 px-2 py-0.5 rounded">
-                  Paying ₹{validAmount.toLocaleString("en-IN")}
-                </span>
-              </div>
-            )}
-
             {payError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <div className="p-3 rounded-xl bg-red-50/80 border border-red-200/80 text-red-700 text-xs font-medium flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{payError}</span>
               </div>
             )}
@@ -560,40 +544,45 @@ function PayContent() {
               type="button"
               disabled={!validAmount || isProcessing}
               onClick={handlePayNow}
-              className="w-full flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:bg-slate-300 text-white font-bold py-4 px-5 rounded-xl shadow-md transition text-base"
+              className="w-full flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 active:scale-[0.99] disabled:bg-slate-200 disabled:text-slate-400 text-white font-medium py-3.5 px-5 rounded-xl shadow-sm transition-all text-sm cursor-pointer"
             >
               {isProcessing ? (
                 <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>చెల్లింపు ప్రారంభమవుతోంది...</span>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Processing securely...</span>
                 </>
               ) : (
                 <>
-                  <span>Pay ₹{validAmount ? validAmount.toLocaleString("en-IN") : 0} Now (PhonePe / GPay / UPI)</span>
-                  <ArrowRight className="w-5 h-5" />
+                  <Lock className="w-3.5 h-3.5 opacity-80" />
+                  <span className="tabular-nums">
+                    Pay ₹{validAmount ? validAmount.toLocaleString("en-IN") : 0}
+                  </span>
+                  <ArrowRight className="w-4 h-4 opacity-80" />
                 </>
               )}
             </button>
 
-            <div className="flex items-center justify-center gap-4 text-xs text-slate-500 pt-1">
+            <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+              <span>UPI • PhonePe • GPay • Paytm • Cards</span>
               <a
                 href={`/passbook?id=${customer.id}`}
-                className="hover:text-slate-800 underline inline-flex items-center gap-1"
+                className="text-slate-600 hover:text-slate-900 font-medium inline-flex items-center gap-0.5 transition"
               >
-                పాస్‌బుక్ చూడండి (View Passbook)
-                <ExternalLink className="w-3 h-3" />
+                Passbook
+                <ArrowUpRight className="w-3 h-3" />
               </a>
             </div>
           </div>
-        </div>
+        </main>
 
-        <footer className="text-center text-xs text-slate-500 space-y-1 py-2">
-          <div className="flex items-center justify-center gap-1.5 text-slate-600 font-semibold">
-            <Lock className="w-3.5 h-3.5 text-emerald-600" />
-            <span>256-bit Encrypted Online Checkout • Instant Balance Update</span>
-          </div>
+        {/* Subtle Security & Policy Footer */}
+        <div className="space-y-1 text-center">
+          <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            <span>256-bit TLS Encrypted • Instant Ledger Reconciliation</span>
+          </p>
           <PolicyFooter />
-        </footer>
+        </div>
       </div>
     </div>
   );
@@ -603,8 +592,8 @@ export default function PayPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-          <Loader2 className="w-10 h-10 text-orange-600 animate-spin" />
+        <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
+          <Loader2 className="w-6 h-6 text-slate-900 animate-spin" />
         </div>
       }
     >
