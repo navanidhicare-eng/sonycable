@@ -58,12 +58,12 @@ export default function Home() {
 
           <div className="space-y-1.5">
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-              Navanidhi Digital System
+              SONY CABLE &amp; DTH SERVICE
             </h1>
             <div className="flex items-center justify-center gap-1.5 text-xs font-bold tracking-wider">
-              <span className="text-slate-400">Official</span>
-              <span className="text-orange-400 font-extrabold text-xs">dish<span className="text-red-500">tv</span></span>
-              <span className="text-amber-400 font-extrabold">Partner</span>
+              <span className="text-slate-400">Subscriber</span>
+              <span className="text-orange-400 font-extrabold text-xs">Billing</span>
+              <span className="text-amber-400 font-extrabold">&amp; Collection</span>
             </div>
           </div>
 

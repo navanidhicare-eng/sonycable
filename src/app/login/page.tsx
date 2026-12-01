@@ -386,12 +386,12 @@ export default function LoginPage() {
 
           <div className="space-y-1.5">
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-white">
-              Navanidhi Digital System
+              SONY CABLE &amp; DTH SERVICE
             </h1>
             <div className="flex items-center justify-center gap-1.5 text-xs font-bold tracking-wider">
-              <span className="text-slate-400">Official</span>
-              <span className="text-orange-400 font-extrabold text-xs">dish<span className="text-red-500">tv</span></span>
-              <span className="text-amber-400 font-extrabold">Partner</span>
+              <span className="text-slate-400">Subscriber</span>
+              <span className="text-orange-400 font-extrabold text-xs">Billing</span>
+              <span className="text-amber-400 font-extrabold">&amp; Collection</span>
             </div>
           </div>
 
@@ -423,11 +423,10 @@ export default function LoginPage() {
                 <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-red-500"></span>
               </span>
             </div>
-            <h1 className="text-xl font-black tracking-tight text-white">Navanidhi Digital System</h1>
+            <h1 className="text-xl font-black tracking-tight text-white">SONY CABLE &amp; DTH SERVICE</h1>
             <div className="flex items-center gap-1 text-xs font-bold tracking-wider">
-              <span className="text-slate-400">Official</span>
-              <span className="text-orange-400 font-extrabold text-xs">dish<span className="text-red-500">tv</span></span>
-              <span className="text-amber-400 font-extrabold">Partner</span>
+              <span className="text-orange-400 font-extrabold text-xs">Billing</span>
+              <span className="text-amber-400 font-extrabold">&amp; Collection</span>
               <span className="text-slate-500">• App Login</span>
             </div>
           </div>
@@ -558,13 +557,12 @@ export default function LoginPage() {
             <div className="flex flex-col">
               <div className="flex items-center gap-2">
                 <span className="text-xl font-black tracking-tight text-white">
-                  Navanidhi Digital System
+                  SONY CABLE &amp; DTH SERVICE
                 </span>
               </div>
               <div className="flex items-center gap-1 text-[11px] font-bold tracking-wider">
-                <span className="text-slate-400">Official</span>
-                <span className="text-orange-400 font-extrabold text-xs">dish<span className="text-red-500">tv</span></span>
-                <span className="text-amber-400 font-extrabold">Partner</span>
+                <span className="text-orange-400 font-extrabold text-xs">Billing</span>
+                <span className="text-amber-400 font-extrabold">&amp; Collection</span>
                 <span className="text-slate-500">• Portal</span>
               </div>
             </div>
@@ -574,7 +572,7 @@ export default function LoginPage() {
           <div className="hidden md:flex items-center gap-4 text-xs font-semibold">
             <div className="flex items-center gap-2 bg-slate-900/90 border border-slate-800 px-3 py-1.5 rounded-full text-emerald-400">
               <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>DishTV Official Systems Active</span>
+              <span>Billing &amp; Ledger Systems Active</span>
             </div>
             <div className="flex items-center gap-2 text-slate-300 bg-slate-900/60 px-3.5 py-1.5 rounded-full border border-slate-800">
               <Headphones className="w-3.5 h-3.5 text-orange-400" />
@@ -591,22 +589,22 @@ export default function LoginPage() {
           <div className="lg:col-span-7 space-y-8">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-orange-500/10 to-red-500/10 border border-orange-500/30 text-orange-400 text-xs font-bold uppercase tracking-wider">
               <Sparkles className="w-4 h-4 text-orange-400" />
-              <span>Navanidhi Digital System — Official DishTV Partner</span>
+              <span>SONY CABLE &amp; DTH SERVICE — Billing &amp; Collection Portal</span>
             </div>
 
             <div className="space-y-4">
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight">
-                NAVANIDHI DIGITAL <br />
+                SONY CABLE &amp; DTH <br />
                 <span className="bg-gradient-to-r from-orange-400 via-amber-400 to-red-500 bg-clip-text text-transparent">
-                  OFFICIAL DISHTV PARTNER
+                  BILLING &amp; COLLECTION
                 </span>
               </h1>
               <p className="text-base sm:text-lg text-slate-300 max-w-2xl font-medium leading-relaxed">
-                Official Dealer & Customer Management Portal powered by Navanidhi Digital System. Instant DishTV VC Search, 1-3-6-12 Months Pack Offers.
+                Subscriber Ledger, Balance Collection &amp; Digital Receipt Portal for Sony Cable &amp; DTH Service. Check account due status and pay monthly bills seamlessly.
               </p>
             </div>
 
-            {/* Public DishTV Customer Quick Search Box (Dual Input Security) */}
+            {/* Public Customer Quick Search Box (Dual Input Security) */}
             <div className="bg-gradient-to-br from-slate-900/95 via-slate-900 to-slate-950 p-5 sm:p-6 rounded-3xl border border-orange-500/40 shadow-2xl space-y-4 backdrop-blur-xl">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
@@ -615,7 +613,7 @@ export default function LoginPage() {
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-white flex items-center gap-2">
-                      DishTV Customer Account Search
+                      Subscriber Account &amp; Balance Search
                     </h3>
                     <p className="text-xs text-slate-400">
                       Enter both Registered Mobile Number and VC Number for secure account verification.
@@ -647,7 +645,7 @@ export default function LoginPage() {
 
                 <div className="space-y-1">
                   <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block">
-                    💳 DishTV VC Number
+                    💳 VC / STB Number
                   </label>
                   <div className="relative">
                     <CreditCard className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
@@ -794,7 +792,7 @@ export default function LoginPage() {
               />
               <div className="absolute bottom-4 left-6 z-20 flex items-center gap-2 text-xs font-bold text-amber-300">
                 <Radio className="w-4 h-4 text-orange-400 animate-pulse" />
-                <span>Navanidhi Digital System — Official DishTV Partner Network</span>
+                <span>SONY CABLE &amp; DTH SERVICE — Subscriber Billing Network</span>
               </div>
             </div>
 
@@ -833,18 +831,18 @@ export default function LoginPage() {
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
                   <Badge className="bg-gradient-to-r from-orange-500 to-amber-500 text-white font-black text-[10px] px-2.5 py-0.5 uppercase tracking-wider shadow-md shadow-orange-500/20">
-                    Dish SMRT Hub
+                    Digital Set-Top Box
                   </Badge>
-                  <span className="text-xs font-bold text-slate-300">Official Hardware</span>
+                  <span className="text-xs font-bold text-slate-300">Local Cable &amp; DTH</span>
                 </div>
-                <span className="text-[11px] font-bold text-amber-400">Powered by WATCHO</span>
+                <span className="text-[11px] font-bold text-amber-400">Billing Portal</span>
               </div>
 
-              {/* DishTV STB, Dish & Remote Control Image */}
+              {/* STB & Remote Control Image */}
               <div className="relative w-full h-52 sm:h-60 flex items-center justify-center p-2 my-1">
                 <Image
                   src="/dishtv_stb_remote.png"
-                  alt="DishTV SMRT Hub Set-Top Box, Dish Antenna & Remote"
+                  alt="Digital Set-Top Box & Remote"
                   width={500}
                   height={300}
                   className="w-auto max-h-full object-contain filter drop-shadow-[0_15px_30px_rgba(249,115,22,0.3)] transform group-hover:scale-105 transition-transform duration-500"
@@ -853,8 +851,8 @@ export default function LoginPage() {
               </div>
 
               <div className="bg-slate-950/80 p-3 rounded-2xl border border-slate-800/80 flex items-center justify-between text-xs">
-                <span className="text-slate-300 font-medium">⚡ DishTV Smart HD Connection</span>
-                <span className="text-orange-400 font-bold">Navanidhi Digital</span>
+                <span className="text-slate-300 font-medium">⚡ Digital Cable &amp; DTH Billing</span>
+                <span className="text-orange-400 font-bold">SONY CABLE &amp; DTH SERVICE</span>
               </div>
             </div>
 
@@ -959,7 +957,7 @@ export default function LoginPage() {
               <CardFooter className="bg-slate-950/60 p-4 text-center border-t border-slate-800/80">
                 <p className="text-[11px] text-slate-400 w-full flex items-center justify-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>256-bit Encrypted Secure DishTV Portal Session</span>
+                  <span>256-bit Encrypted Secure Billing Portal Session</span>
                 </p>
               </CardFooter>
             </Card>
@@ -970,10 +968,10 @@ export default function LoginPage() {
         <section className="mt-16 sm:mt-20 pt-8 sm:pt-12 border-t border-slate-800/80">
           <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
             <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-              Powerful DishTV Operator Capabilities
+              Subscriber Billing &amp; Collection Capabilities
             </h2>
             <p className="text-xs sm:text-sm text-slate-400">
-              Built specifically for Navanidhi Digital System — Official DishTV Partner operations
+              Built specifically for SONY CABLE &amp; DTH SERVICE — Ledger &amp; Collection operations
             </p>
           </div>
 
@@ -983,9 +981,9 @@ export default function LoginPage() {
                 <div className="w-10 h-10 rounded-xl bg-orange-500/10 border border-orange-500/30 flex items-center justify-center text-orange-400">
                   <Tv className="w-5 h-5" />
                 </div>
-                <h3 className="text-base font-bold text-white">DishTV VC Management</h3>
+                <h3 className="text-base font-bold text-white">Subscriber Ledger</h3>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Manage DishTV customer accounts, STB numbers, VC details, and active status in one central hub.
+                  Manage subscriber accounts, STB numbers, VC details, and billing balance in one central hub.
                 </p>
               </CardContent>
             </Card>
