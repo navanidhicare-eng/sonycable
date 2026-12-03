@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'nxt_http_client_stub.dart'
+    if (dart.library.io) 'nxt_http_client_io.dart';
 
 class NxtLoginResult {
   final bool isSuccess;
@@ -144,38 +146,43 @@ class NxtDigitalService {
         if (headers != null) ...headers,
       };
 
-      if (method == 'POST') {
-        if (isFormData && body != null) {
-          final request = http.MultipartRequest('POST', url);
-          request.headers.addAll(reqHeaders);
-          body.forEach((key, val) => request.fields[key] = val.toString());
-          final streamed = await request.send().timeout(const Duration(seconds: 10));
-          final res = await http.Response.fromStream(streamed);
+      final client = createNxtHttpClient();
+      try {
+        if (method == 'POST') {
+          if (isFormData && body != null) {
+            final request = http.MultipartRequest('POST', url);
+            request.headers.addAll(reqHeaders);
+            body.forEach((key, val) => request.fields[key] = val.toString());
+            final streamed = await client.send(request).timeout(const Duration(seconds: 10));
+            final res = await http.Response.fromStream(streamed);
 
-          return {
-            'status': res.statusCode,
-            'cookies': [res.headers['set-cookie'] ?? ''],
-            'body': res.body,
-          };
+            return {
+              'status': res.statusCode,
+              'cookies': [res.headers['set-cookie'] ?? ''],
+              'body': res.body,
+            };
+          } else {
+            final res = await client.post(
+              url,
+              headers: reqHeaders,
+              body: body != null ? jsonEncode(body) : null,
+            ).timeout(const Duration(seconds: 10));
+            return {
+              'status': res.statusCode,
+              'cookies': [res.headers['set-cookie'] ?? ''],
+              'body': res.body,
+            };
+          }
         } else {
-          final res = await http.post(
-            url,
-            headers: reqHeaders,
-            body: body != null ? jsonEncode(body) : null,
-          ).timeout(const Duration(seconds: 10));
+          final res = await client.get(url, headers: reqHeaders).timeout(const Duration(seconds: 10));
           return {
             'status': res.statusCode,
             'cookies': [res.headers['set-cookie'] ?? ''],
             'body': res.body,
           };
         }
-      } else {
-        final res = await http.get(url, headers: reqHeaders).timeout(const Duration(seconds: 10));
-        return {
-          'status': res.statusCode,
-          'cookies': [res.headers['set-cookie'] ?? ''],
-          'body': res.body,
-        };
+      } finally {
+        client.close();
       }
     }
   }
