@@ -4,6 +4,9 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 9002",
+    "dev:local": "node scripts/run-with-env.mjs .env.local next dev -p 9002",
+    "dev:staging": "node scripts/run-with-env.mjs .env next dev -p 9002",
+    "dev:production": "node scripts/run-with-env.mjs .env.production next dev -p 9002",
     "genkit:dev": "genkit start -- tsx src/ai/dev.ts",
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
     "build": "next build",
