@@ -3837,17 +3837,18 @@ ${yesReplyLink}
           <header className="mb-3 sm:mb-10">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
               <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-                <h1 className="text-xl sm:text-4xl font-extrabold tracking-tight flex items-center gap-2">
-                  <div className="flex items-center justify-center w-7 h-7 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-red-600 text-white shadow-sm shrink-0">
+                <h1 className="text-xl sm:text-4xl font-extrabold tracking-tight flex items-center gap-2.5">
+                  <div className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-[#0F2A44] via-teal-600 to-[#00BFA5] text-white shadow-sm shrink-0">
                     <Tv className="h-4 w-4 sm:h-6 sm:w-6" />
                   </div>
-                  <span className="bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 bg-clip-text text-transparent">
-                    Sony Cable Network
+                  <span className="tracking-tight">
+                    <span className="text-[#0F2A44]">Cable</span>
+                    <span className="text-[#00BFA5]">Khata</span>
                   </span>
                 </h1>
                 {userRole && !authLoading && !firestoreLoading && (
-                  <Badge variant={userRole === "Admin" ? "default" : "secondary"} className="text-xs px-2 py-0.5 sm:text-sm font-semibold shadow-xs">
-                    <ShieldCheck className="mr-1 h-3.5 w-3.5 text-amber-500" />
+                  <Badge variant={userRole === "Admin" ? "default" : "secondary"} className="text-xs px-2.5 py-0.5 sm:text-sm font-semibold shadow-xs bg-[#0F2A44] text-white hover:bg-[#0F2A44]/90">
+                    <ShieldCheck className="mr-1 h-3.5 w-3.5 text-[#00BFA5]" />
                     {userRole}
                   </Badge>
                 )}

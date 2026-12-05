@@ -3,8 +3,8 @@ import './globals.css';
 import { Toaster } from "@/components/ui/toaster"
 
 export const metadata: Metadata = {
-  title: 'Navanidhi Digital System - Official DishTV Partner',
-  description: 'Navanidhi Digital System - Official DishTV Partner & Dealer Management Portal.',
+  title: 'CableKhata - Cable & DTH Billing Portal',
+  description: 'CableKhata - Cable TV & DTH Billing Management Portal.',
   icons: {
     icon: '/icon.png',
     apple: '/apple-touch-icon.png',

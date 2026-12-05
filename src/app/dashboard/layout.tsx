@@ -145,24 +145,24 @@ export default function DashboardLayout({
   );
 
   const SidebarContent = () => (
-    <div className="flex flex-col h-full bg-[#0d0709] text-zinc-100 overflow-hidden select-none relative">
+    <div className="flex flex-col h-full bg-[#071320] text-zinc-100 overflow-hidden select-none relative">
       {/* Ambient Glow */}
-      <div className="absolute top-0 left-0 right-0 h-32 bg-gradient-to-b from-red-600/15 to-transparent pointer-events-none" />
-      <div className="absolute -top-8 -left-8 w-28 h-28 rounded-full bg-red-600/20 blur-3xl pointer-events-none" />
+      <div className="absolute top-0 left-0 right-0 h-32 bg-gradient-to-b from-teal-500/15 to-transparent pointer-events-none" />
+      <div className="absolute -top-8 -left-8 w-28 h-28 rounded-full bg-teal-500/20 blur-3xl pointer-events-none" />
 
       {/* Header */}
-      <div className="p-3 border-b border-rose-950/40 bg-[#0e0709]/80 relative z-10">
-        <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-gradient-to-r from-red-950/40 via-neutral-900/90 to-zinc-900/90 border border-red-500/25 shadow-lg">
-          <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-tr from-red-600 via-rose-500 to-amber-500 shadow-md text-white shrink-0 ring-1 ring-white/20">
+      <div className="p-3 border-b border-teal-950/50 bg-[#081626]/90 relative z-10">
+        <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-gradient-to-r from-[#0F2A44]/90 via-slate-900/90 to-zinc-900/90 border border-teal-500/25 shadow-lg">
+          <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-tr from-[#0F2A44] via-teal-600 to-[#00BFA5] shadow-md text-white shrink-0 ring-1 ring-white/20">
             <Tv className="h-5 w-5 text-white" />
-            <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-[#0e0709] animate-pulse" />
+            <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-[#081626] animate-pulse" />
           </div>
           <div className="flex flex-col leading-tight overflow-hidden">
-            <span className="text-sm font-black tracking-tight text-white truncate" title={shopName || 'Navanidhi Digital'}>
-              {shopName || 'Navanidhi Digital'}
+            <span className="text-sm font-black tracking-tight text-white truncate" title={shopName || 'CableKhata'}>
+              {shopName || 'CableKhata'}
             </span>
-            <span className="text-[10px] font-extrabold bg-gradient-to-r from-rose-400 via-orange-400 to-amber-300 bg-clip-text text-transparent uppercase tracking-wider">
-              Sony Cable Network
+            <span className="text-[10px] font-extrabold bg-gradient-to-r from-teal-300 via-emerald-300 to-cyan-300 bg-clip-text text-transparent uppercase tracking-wider">
+              CableKhata
             </span>
           </div>
         </div>
@@ -329,10 +329,10 @@ export default function DashboardLayout({
             <Menu className="h-5 w-5" />
           </button>
           <div className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-tr from-red-600 to-amber-500 text-white">
+            <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-tr from-[#0F2A44] to-[#00BFA5] text-white">
               <Tv className="h-4 w-4" />
             </div>
-            <span className="text-sm font-black text-white truncate">{shopName || 'Navanidhi Digital'}</span>
+            <span className="text-sm font-black text-white truncate">{shopName || 'CableKhata'}</span>
           </div>
         </div>
 
