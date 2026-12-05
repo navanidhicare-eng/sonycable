@@ -116,7 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 20),
                 const Text(
-                  "Sony Cable Network",
+                  "CableKhata",
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 26,
@@ -310,7 +310,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 24),
                 const Text(
-                  "Sony Cable Network • Official Mobile App",
+                  "CableKhata • Official Mobile App",
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.textMuted, fontSize: 11),
                 ),
