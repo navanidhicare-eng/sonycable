@@ -66,7 +66,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ],
         ),
         content: const Text(
-          "Are you sure you want to sign out from Sony Cable Operator app?",
+          "Are you sure you want to sign out from CableKhata app?",
           style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
         ),
         actions: [

@@ -30,7 +30,7 @@ class _SonyCableOperatorAppState extends State<SonyCableOperatorApp> {
       listenable: _authService,
       builder: (context, _) {
         return MaterialApp(
-          title: 'Sony Cable Operator',
+          title: 'CableKhata',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           home: _authService.isLoading
