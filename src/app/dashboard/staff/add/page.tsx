@@ -36,9 +36,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 const formSchema = z.object({
   staffName: z.string().min(1, "Staff name is required."),
   mobileNumber: z.string().min(10, "Please enter a valid mobile number."),
-  area: z.array(z.string()).refine((value) => value.some((item) => item), {
-    message: "You have to select at least one area.",
-  }),
+  area: z.array(z.string()).default([]),
   role: z.string({ required_error: "Please select a role." }),
   commission: z.string().optional(),
   enrollmentCommission: z.any().optional(),
@@ -230,9 +228,9 @@ export default function AddStaffPage() {
                   render={() => (
                     <FormItem>
                       <div className="mb-4">
-                        <FormLabel className="text-base">Assign Area</FormLabel>
+                        <FormLabel className="text-base">Assign Area (Optional)</FormLabel>
                         <FormDescriptionComponent>
-                          Select the areas this staff member will be assigned to.
+                          Optional — Operators can add their own lines in the Mobile App.
                         </FormDescriptionComponent>
                       </div>
                       <div className="space-y-2">
