@@ -448,16 +448,11 @@ class ActionModals {
     required String operatorUid,
     Customer? preSelectedCustomer,
   }) async {
-    final effectivePackages = packages.isNotEmpty
-        ? packages
-        : [
-            CablePackage(id: "pkg-1", name: "Sambaralu Telugu", price: 350.0, threeMonthPrice: 1050.0, sixMonthPrice: 2100.0, twelveMonthPrice: 4200.0),
-            CablePackage(id: "pkg-2", name: "Sambaralu Telugu HD", price: 450.0, threeMonthPrice: 1350.0, sixMonthPrice: 2700.0, twelveMonthPrice: 5400.0),
-            CablePackage(id: "pkg-3", name: "Basic Cable Pack", price: 250.0, threeMonthPrice: 750.0, sixMonthPrice: 1500.0, twelveMonthPrice: 3000.0),
-          ];
+    final effectivePackages = packages;
 
     Customer? selectedCustomer = preSelectedCustomer;
-    CablePackage? selectedPackage = effectivePackages.first;
+    CablePackage? selectedPackage =
+        effectivePackages.isNotEmpty ? effectivePackages.first : null;
     int selectedMonths = 1;
     bool isSubmitting = false;
     final idSearchController = TextEditingController(
@@ -547,37 +542,56 @@ class ActionModals {
                     // Package Selection
                     const Text("Package", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceSecondary,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<CablePackage>(
-                          value: selectedPackage,
-                          dropdownColor: Colors.white,
-                          isExpanded: true,
-                          items: effectivePackages.map((pkg) {
-                            return DropdownMenuItem<CablePackage>(
-                              value: pkg,
-                              child: Text(
-                                "${pkg.name} — ₹${pkg.price.toInt()}/month",
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                    if (effectivePackages.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.warningBg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.warningBorder),
+                        ),
+                        child: const Text(
+                          "No packages created yet. Please add your plans in Side Menu → My Packages.",
+                          style: TextStyle(
+                            color: Color(0xFF92400E),
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSecondary,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<CablePackage>(
+                            value: selectedPackage,
+                            dropdownColor: Colors.white,
+                            isExpanded: true,
+                            items: effectivePackages.map((pkg) {
+                              return DropdownMenuItem<CablePackage>(
+                                value: pkg,
+                                child: Text(
+                                  "${pkg.name} — ₹${pkg.price.toInt()}/month",
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (pkg) {
-                            if (pkg != null) setModalState(() => selectedPackage = pkg);
-                          },
+                              );
+                            }).toList(),
+                            onChanged: (pkg) {
+                              if (pkg != null) setModalState(() => selectedPackage = pkg);
+                            },
+                          ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: 16),
 
                     // Months validity
@@ -752,7 +766,7 @@ class ActionModals {
                           disabledForegroundColor: const Color(0xFF94A3B8),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
-                        onPressed: (isSubmitting || selectedCustomer == null)
+                        onPressed: (isSubmitting || selectedCustomer == null || selectedPackage == null)
                             ? null
                             : () async {
                                 setModalState(() => isSubmitting = true);

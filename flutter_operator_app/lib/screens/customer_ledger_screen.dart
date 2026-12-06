@@ -89,9 +89,11 @@ class _CustomerLedgerScreenState extends State<CustomerLedgerScreen>
 
     setState(() => _isLoadingCustomer = true);
     try {
-      // 1. Try by document ID
+      final adminId = TenantQueries.resolveAdminId();
+
+      // 1. Try by document ID (verify tenant ownership)
       final docSnap = await FirebaseFirestore.instance.collection('customers').doc(q).get();
-      if (docSnap.exists) {
+      if (docSnap.exists && (docSnap.data()?['adminId'] ?? '').toString() == adminId) {
         setState(() {
           _selectedCustomer = Customer.fromFirestore(docSnap);
           _isLoadingCustomer = false;
@@ -99,32 +101,19 @@ class _CustomerLedgerScreenState extends State<CustomerLedgerScreen>
         return;
       }
 
-      // 2. Try by customerId field
-      final snap1 = await FirebaseFirestore.instance
-          .collection('customers')
-          .where('customerId', isEqualTo: q)
-          .limit(1)
-          .get();
-      if (snap1.docs.isNotEmpty) {
-        setState(() {
-          _selectedCustomer = Customer.fromFirestore(snap1.docs.first);
-          _isLoadingCustomer = false;
-        });
-        return;
-      }
-
-      // 3. Try integer format or mobile
-      final snap2 = await FirebaseFirestore.instance
-          .collection('customers')
-          .where('mobile', isEqualTo: q)
-          .limit(1)
-          .get();
-      if (snap2.docs.isNotEmpty) {
-        setState(() {
-          _selectedCustomer = Customer.fromFirestore(snap2.docs.first);
-          _isLoadingCustomer = false;
-        });
-        return;
+      // 2. Fetch tenant customers once & match customerId or mobile
+      final tenantSnap = await TenantQueries.customersGet(adminId);
+      for (final d in tenantSnap.docs) {
+        final data = d.data() as Map<String, dynamic>;
+        final cid = (data['customerId'] ?? '').toString().trim();
+        final mob = (data['mobile'] ?? '').toString().trim();
+        if (cid == q || mob == q) {
+          setState(() {
+            _selectedCustomer = Customer.fromFirestore(d);
+            _isLoadingCustomer = false;
+          });
+          return;
+        }
       }
 
       // If not found directly, show message

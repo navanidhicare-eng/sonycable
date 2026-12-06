@@ -467,115 +467,121 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   ),
                   child: Row(
                     children: [
-                      Icon(
-                        !hasRecharge
-                            ? Icons.hourglass_empty_rounded
-                            : (isExpired ? Icons.cancel_outlined : Icons.check_circle_outline),
-                        size: 13,
-                        color: !hasRecharge
-                            ? const Color(0xFF64748B)
-                            : (isExpired ? AppColors.danger : AppColors.success),
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Text(
-                          expStr,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: !hasRecharge
-                                ? const Color(0xFF475569)
-                                : (isExpired ? AppColors.danger : AppColors.textSecondary),
-                            fontWeight: (isExpired || !hasRecharge) ? FontWeight.bold : FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                        decoration: BoxDecoration(
-                          color: !hasRecharge
-                              ? const Color(0xFFE2E8F0)
-                              : (isExpired ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7)),
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          !hasRecharge ? "NEW" : (isExpired ? "EXPIRED" : "ACTIVE"),
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w900,
-                            color: !hasRecharge
-                                ? const Color(0xFF334155)
-                                : (isExpired ? AppColors.danger : const Color(0xFF16A34A)),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      InkWell(
-                        onTap: () {
-                          OpticalPowerModal.show(
-                            context,
-                            customer: cust,
-                            operatorName: widget.operatorName,
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(4),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                          decoration: BoxDecoration(
-                            color: cust.opticalPower != null
-                                ? OpticalPowerConfig.getStatusBgColor(cust.opticalPower!)
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(
-                              color: cust.opticalPower != null
-                                  ? OpticalPowerConfig.getStatusBorderColor(cust.opticalPower!)
-                                  : const Color(0xFFCBD5E1),
+                      Expanded(
+                        child: Row(
+                          children: [
+                            Icon(
+                              !hasRecharge
+                                  ? Icons.hourglass_empty_rounded
+                                  : (isExpired ? Icons.cancel_outlined : Icons.check_circle_outline),
+                              size: 13,
+                              color: !hasRecharge
+                                  ? const Color(0xFF64748B)
+                                  : (isExpired ? AppColors.danger : AppColors.success),
                             ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.settings_input_antenna_rounded,
-                                size: 10,
-                                color: cust.opticalPower != null
-                                    ? OpticalPowerConfig.getStatusColor(cust.opticalPower!)
-                                    : const Color(0xFF475569),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                expStr,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: !hasRecharge
+                                      ? const Color(0xFF475569)
+                                      : (isExpired ? AppColors.danger : AppColors.textSecondary),
+                                  fontWeight: (isExpired || !hasRecharge) ? FontWeight.bold : FontWeight.w600,
+                                ),
                               ),
-                              if (cust.opticalPower != null) ...[
-                                const SizedBox(width: 2),
-                                Text(
-                                  "${cust.opticalPower!.toStringAsFixed(1)}",
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                    color: OpticalPowerConfig.getStatusColor(cust.opticalPower!),
+                            ),
+                            const SizedBox(width: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                              decoration: BoxDecoration(
+                                color: !hasRecharge
+                                    ? const Color(0xFFE2E8F0)
+                                    : (isExpired ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7)),
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                !hasRecharge ? "NEW" : (isExpired ? "EXPIRED" : "ACTIVE"),
+                                style: TextStyle(
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w900,
+                                  color: !hasRecharge
+                                      ? const Color(0xFF334155)
+                                      : (isExpired ? AppColors.danger : const Color(0xFF16A34A)),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            InkWell(
+                              onTap: () {
+                                OpticalPowerModal.show(
+                                  context,
+                                  customer: cust,
+                                  operatorName: widget.operatorName,
+                                );
+                              },
+                              borderRadius: BorderRadius.circular(4),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                                decoration: BoxDecoration(
+                                  color: cust.opticalPower != null
+                                      ? OpticalPowerConfig.getStatusBgColor(cust.opticalPower!)
+                                      : Colors.white,
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: cust.opticalPower != null
+                                        ? OpticalPowerConfig.getStatusBorderColor(cust.opticalPower!)
+                                        : const Color(0xFFCBD5E1),
                                   ),
                                 ),
-                              ],
-                            ],
-                          ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.settings_input_antenna_rounded,
+                                      size: 10,
+                                      color: cust.opticalPower != null
+                                          ? OpticalPowerConfig.getStatusColor(cust.opticalPower!)
+                                          : const Color(0xFF475569),
+                                    ),
+                                    if (cust.opticalPower != null) ...[
+                                      const SizedBox(width: 2),
+                                      Text(
+                                        cust.opticalPower!.toStringAsFixed(1),
+                                        style: TextStyle(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.bold,
+                                          color: OpticalPowerConfig.getStatusColor(cust.opticalPower!),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       // 1-Tap Quick Call
                       InkWell(
                         onTap: () => WhatsAppService.makeCall(cust.mobile),
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(18),
                         child: Container(
-                          width: 28,
-                          height: 28,
+                          width: 34,
+                          height: 34,
                           decoration: BoxDecoration(
                             color: Colors.white,
                             shape: BoxShape.circle,
                             border: Border.all(color: AppColors.border),
                           ),
-                          child: const Icon(Icons.call_outlined, size: 14, color: AppColors.textPrimary),
+                          child: const Icon(Icons.call_outlined, size: 17, color: AppColors.textPrimary),
                         ),
                       ),
-                      const SizedBox(width: 5),
+                      const SizedBox(width: 6),
                       // 1-Tap WhatsApp
                       InkWell(
                         onTap: () {
@@ -588,20 +594,20 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           );
                           WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
                         },
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(18),
                         child: Container(
-                          width: 28,
-                          height: 28,
+                          width: 34,
+                          height: 34,
                           decoration: BoxDecoration(
                             color: const Color(0xFFF0FDF4),
                             shape: BoxShape.circle,
                             border: Border.all(color: const Color(0xFFBBF7D0)),
                           ),
-                          child: const Icon(Icons.chat_bubble_rounded, size: 13, color: Color(0xFF16A34A)),
+                          child: const Icon(Icons.chat_bubble_rounded, size: 16, color: Color(0xFF16A34A)),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      // 1-Tap Collect or Recharge
+                      const SizedBox(width: 7),
+                      // 1-Tap Collect or Recharge (aligned at far right)
                       InkWell(
                         onTap: () {
                           if (hasDue) {
@@ -623,12 +629,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
                             );
                           }
                         },
-                        borderRadius: BorderRadius.circular(7),
+                        borderRadius: BorderRadius.circular(8),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
                           decoration: BoxDecoration(
                             color: hasDue ? AppColors.primary : AppColors.primaryBg,
-                            borderRadius: BorderRadius.circular(7),
+                            borderRadius: BorderRadius.circular(8),
                             border: Border.all(
                               color: hasDue ? AppColors.primary : AppColors.primaryBorder,
                             ),
@@ -638,14 +644,14 @@ class _CustomersScreenState extends State<CustomersScreen> {
                             children: [
                               Icon(
                                 hasDue ? Icons.currency_rupee_rounded : Icons.bolt_rounded,
-                                size: 13,
+                                size: 14,
                                 color: hasDue ? Colors.white : AppColors.primaryDark,
                               ),
-                              const SizedBox(width: 2),
+                              const SizedBox(width: 3),
                               Text(
                                 hasDue ? "Collect" : "Recharge",
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w800,
                                   color: hasDue ? Colors.white : AppColors.primaryDark,
                                 ),
