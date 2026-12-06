@@ -36,17 +36,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
   bool _onlyWithDue = false;
   String _typeFilter = "ALL"; // "ALL", "CABLE", "DTH"
 
-  bool _isDth(Customer c) {
-    final type = (c.customerType ?? '').toUpperCase();
-    if (type == 'DTH' || type.contains('DTH') || type.contains('DISH')) return true;
-    final area = c.area.toUpperCase();
-    if (area.contains('DISH TV') || area.contains('DISHTV')) return true;
-    return false;
-  }
+  bool _isDth(Customer c) => c.isDthCustomer;
 
-  bool _isCable(Customer c) {
-    return !_isDth(c);
-  }
+  bool _isCable(Customer c) => !c.isDthCustomer;
 
   Widget _buildSegmentItem(String type, String label, int count, {IconData? icon}) {
     final isSelected = _typeFilter == type;

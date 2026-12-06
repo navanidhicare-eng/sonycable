@@ -174,15 +174,21 @@ async function run() {
 
     if (!isDryRun && missing.length > 0) {
       let updated = 0;
+      let failed = 0;
       for (const d of missing) {
         const data = d.data();
         const patch = { updatedAt: serverTimestamp() };
         if (!(data.adminId || '').toString().trim()) patch.adminId = adminUid;
         if ((data.userId || '').toString().trim() !== adminUid) patch.userId = adminUid;
-        await updateDoc(doc(db, colName, d.id), patch);
-        updated++;
+        try {
+          await updateDoc(doc(db, colName, d.id), patch);
+          updated++;
+        } catch (err) {
+          failed++;
+          console.log(`  ! Skipped ${colName}/${d.id}: ${err.code || err.message}`);
+        }
       }
-      console.log(`  -> Updated ${updated} docs in ${colName}`);
+      console.log(`  -> Updated ${updated} docs in ${colName}${failed ? ` (${failed} skipped)` : ''}`);
     }
   }
 

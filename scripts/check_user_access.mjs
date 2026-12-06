@@ -45,6 +45,8 @@ async function run() {
     ['staff (adminId)', query(collection(db, 'staff'), where('adminId', '==', uid))],
     ['staff (uid)', query(collection(db, 'staff'), where('uid', '==', uid))],
     ['payments (adminId)', query(collection(db, 'payments'), where('adminId', '==', uid))],
+    ['payments (userId)', query(collection(db, 'payments'), where('userId', '==', uid))],
+    ['payments (collectedBy)', query(collection(db, 'payments'), where('collectedBy', '==', uid))],
     ['complaints (adminId)', query(collection(db, 'complaints'), where('adminId', '==', uid))],
     ['settlements (adminId)', query(collection(db, 'settlements'), where('adminId', '==', uid))],
     ['dishtv_customers (all)', query(collection(db, 'dishtv_customers'))],
