@@ -59,7 +59,7 @@ class _MyCollectionsScreenState extends State<MyCollectionsScreen> {
             labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
             tabs: [
               Tab(text: "My Collections"),
-              Tab(text: "Online (Cashfree)"),
+              Tab(text: "Online Payments"),
             ],
           ),
         ),
@@ -146,7 +146,10 @@ class _MyCollectionsScreenState extends State<MyCollectionsScreen> {
       builder: (context, snapshot) {
         final allCashfree = snapshot.hasData
             ? snapshot.data!.docs
-                .where((d) => (d.data() as Map<String, dynamic>)['collectedBy'] == 'online_cashfree')
+                .where((d) {
+                  final cb = ((d.data() as Map<String, dynamic>)['collectedBy'] ?? '').toString();
+                  return cb.startsWith('online_');
+                })
                 .map((d) => PaymentModel.fromFirestore(d))
                 .toList()
             : <PaymentModel>[];
