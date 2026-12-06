@@ -191,6 +191,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  Widget _buildDrawerSectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 11,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.1,
+              color: AppColors.textMuted,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDrawerItem({
     required IconData icon,
     required String label,
@@ -199,6 +227,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     Color? iconColor,
     Widget? trailing,
   }) {
+    final resolvedColor = iconColor ?? AppColors.primary;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       decoration: BoxDecoration(
@@ -210,25 +239,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
       child: ListTile(
         dense: true,
+        visualDensity: const VisualDensity(vertical: -1),
         leading: Container(
-          padding: const EdgeInsets.all(7),
+          width: 34,
+          height: 34,
           decoration: BoxDecoration(
             color: isActive
                 ? AppColors.primary
-                : (iconColor != null ? iconColor.withOpacity(0.12) : AppColors.surfaceSecondary),
+                : resolvedColor.withOpacity(0.11),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(
             icon,
             size: 18,
-            color: isActive ? Colors.white : (iconColor ?? AppColors.textSecondary),
+            color: isActive ? Colors.white : resolvedColor,
           ),
         ),
         title: Text(
           label,
           style: TextStyle(
             color: isActive ? AppColors.primaryDark : AppColors.textPrimary,
-            fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
+            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
             fontSize: 13.5,
           ),
         ),
@@ -240,90 +271,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildSidebarDrawer(BuildContext context, OperatorModel? operator) {
-    final operatorName = operator?.name ?? "Prasad";
+    final operatorName = operator?.name ?? "Operator";
     final operatorMobile = operator?.mobile.isNotEmpty == true ? operator!.mobile : "9010737882";
     final areasCount = operator?.areas.length ?? 0;
+    final sub = widget.authService.subscription;
+    final daysLeft = sub?.daysRemaining ?? 0;
+    final isTrial = sub?.status == 'trial' || sub?.plan == 'trial';
 
     return Drawer(
       backgroundColor: Colors.white,
-      child: SafeArea(
-        child: Column(
-          children: [
-            // Header
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
-              decoration: const BoxDecoration(
-                color: AppColors.primaryBg,
-                border: Border(bottom: BorderSide(color: AppColors.primaryBorder)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          operator?.businessName ?? "Sony Cable Network",
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 17,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          "Operator Dashboard",
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary, size: 20),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
+      child: Column(
+        children: [
+          // CableKhata Branded Navy-Teal Header + Profile Card
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              MediaQuery.of(context).padding.top + 14,
+              12,
+              16,
+            ),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [AppColors.primaryDark, AppColors.primary],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
             ),
-
-            // Operator Profile Box (Clickable Profile & Network Settings)
-            InkWell(
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => OperatorProfileScreen(
-                      operator: operator,
-                      operatorUid: widget.authService.currentUser?.uid ?? "",
-                    ),
-                  ),
-                ).then((_) => setState(() {}));
-              },
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                margin: const EdgeInsets.all(12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
-                  boxShadow: AppColors.cardShadow,
-                ),
-                child: Row(
+            child: Column(
+              children: [
+                Row(
                   children: [
-                    CircleAvatar(
-                      radius: 20,
-                      backgroundColor: AppColors.primary,
-                      child: Text(
-                        operatorName.isNotEmpty ? operatorName[0].toUpperCase() : "P",
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                    Container(
+                      width: 38,
+                      height: 38,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Image.asset(
+                        'assets/images/app_icon.png',
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.tv_rounded,
+                          color: AppColors.primaryDark,
+                          size: 22,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -331,407 +324,445 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Text(
+                            operator?.businessName.isNotEmpty == true
+                                ? operator!.businessName
+                                : "CableKhata",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const Text(
+                            "CableKhata Operator Portal",
+                            style: TextStyle(
+                              color: Color(0xFF99F6E4),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                // Clickable Operator Profile Card
+                InkWell(
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => OperatorProfileScreen(
+                          operator: operator,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    ).then((_) => setState(() {}));
+                  },
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.12),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white.withOpacity(0.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 19,
+                          backgroundColor: Colors.white,
+                          child: Text(
+                            operatorName.isNotEmpty ? operatorName[0].toUpperCase() : "O",
+                            style: const TextStyle(
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  operatorName,
-                                  style: const TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      operatorName,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13.5,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF10B981).withOpacity(0.25),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: const Color(0xFF6EE7B7).withOpacity(0.5)),
+                                    ),
+                                    child: Text(
+                                      isTrial ? "TRIAL" : "ACTIVE",
+                                      style: const TextStyle(
+                                        color: Color(0xFFA7F3D0),
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981).withOpacity(0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Text(
-                                  "ACTIVE",
-                                  style: TextStyle(
-                                    color: Color(0xFF059669),
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                              const SizedBox(height: 2),
+                              Text(
+                                "$operatorMobile${areasCount > 0 ? ' • $areasCount Lines' : ''}",
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 11,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            "📱 $operatorMobile",
-                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 18, color: Colors.white70),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Scrollable Grouped Menu Items
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.only(top: 4, bottom: 16),
+              children: [
+                _buildDrawerSectionHeader("DAILY OPERATIONS"),
+                _buildDrawerItem(
+                  icon: Icons.dashboard_rounded,
+                  label: "Dashboard",
+                  isActive: _currentTabIndex == 0,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 0);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.people_alt_rounded,
+                  label: "Customers Directory",
+                  isActive: _currentTabIndex == 1,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 1);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.notifications_active_rounded,
+                  label: "Recharge Reminders",
+                  isActive: _currentTabIndex == 2,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 2);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.message_rounded,
+                  label: "Customer Complaints",
+                  isActive: _currentTabIndex == 3,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 3);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.history_rounded,
+                  label: "My Collections History",
+                  isActive: _currentTabIndex == 4,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 4);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.menu_book_rounded,
+                  label: "Customer Ledger / Passbook",
+                  iconColor: const Color(0xFF0284C7),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CustomerLedgerScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                          businessName: operator?.businessName,
+                          helpline: operator?.helpline,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+                _buildDrawerSectionHeader("FINANCE & REPORTS"),
+                _buildDrawerItem(
+                  icon: Icons.query_stats_rounded,
+                  label: "Recharge Expenses & Profit",
+                  iconColor: const Color(0xFFD97706),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RechargeExpensesScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.picture_as_pdf_rounded,
+                  label: "Customer Reports",
+                  iconColor: const Color(0xFFE11D48),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ReportsScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+                _buildDrawerSectionHeader("NETWORK & TOOLS"),
+                _buildDrawerItem(
+                  icon: Icons.alt_route_rounded,
+                  label: "My Lines (Locations)",
+                  iconColor: AppColors.primary,
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => MyLinesScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.account_tree_rounded,
+                  label: "Line Design (Fiber Map)",
+                  iconColor: const Color(0xFF0284C7),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LineDesignScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.calculate_rounded,
+                  label: "Optical Power Calculator",
+                  iconColor: const Color(0xFFF59E0B),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const OpticalPowerCalculatorScreen(),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.layers_rounded,
+                  label: "My Packages (Recharge Plans)",
+                  iconColor: const Color(0xFF16A34A),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => MyPackagesScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.satellite_alt_rounded,
+                  label: "NXT Digital Portal Login",
+                  iconColor: const Color(0xFF0284C7),
+                  onTap: () {
+                    Navigator.pop(context);
+                    NxtDigitalModals.showSettingsModal(context);
+                  },
+                ),
+
+                _buildDrawerSectionHeader("ACCOUNT & PLAN"),
+                _buildDrawerItem(
+                  icon: Icons.workspace_premium_rounded,
+                  label: "My Plan / Renew Subscription",
+                  iconColor: AppColors.primary,
+                  trailing: sub != null
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: daysLeft <= 3 ? AppColors.dangerBg : AppColors.primaryBg,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: daysLeft <= 3 ? AppColors.dangerBorder : AppColors.primaryBorder,
+                            ),
                           ),
-                          if (areasCount > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                "📍 $areasCount Assigned Lines",
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          child: Text(
+                            daysLeft > 0 ? "${daysLeft}d" : "Renew",
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: daysLeft <= 3 ? AppColors.danger : AppColors.primary,
+                            ),
+                          ),
+                        )
+                      : null,
+                  onTap: () {
+                    Navigator.pop(context);
+                    final adminId = operator?.adminId.isNotEmpty == true
+                        ? operator!.adminId
+                        : (widget.authService.currentUser?.uid ?? '');
+                    if (adminId.isNotEmpty) {
+                      const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+                      final baseUrl = definedBaseUrl.isNotEmpty
+                          ? definedBaseUrl
+                          : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+                              ? 'http://localhost:9002'
+                              : WhatsAppService.publicBaseUrl);
+                      launchUrl(
+                        Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    }
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.system_update_rounded,
+                  label: "Check for Updates",
+                  iconColor: const Color(0xFF10B981),
+                  onTap: () {
+                    Navigator.pop(context);
+                    UpdateService.checkManually(context);
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          // Footer Logout
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              14,
+              10,
+              14,
+              MediaQuery.of(context).padding.bottom + 12,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  onTap: () => _confirmLogout(context),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.logout_rounded, color: Color(0xFFDC2626), size: 18),
+                            SizedBox(width: 10),
+                            Text(
+                              "Logout",
+                              style: TextStyle(
+                                color: Color(0xFF991B1B),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13.5,
                               ),
                             ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.textMuted),
-                  ],
-                ),
-              ),
-            ),
-
-            // Scrollable Menu Items
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                children: [
-                  // Overview Section
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                    child: Row(
-                      children: [
+                          ],
+                        ),
                         Container(
-                          width: 4,
-                          height: 12,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(2),
+                            color: const Color(0xFFDC2626),
+                            borderRadius: BorderRadius.circular(6),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "OVERVIEW",
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.dashboard_rounded,
-                    label: "Dashboard",
-                    isActive: _currentTabIndex == 0,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 0);
-                    },
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Operations & Services
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 4,
-                          height: 12,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "OPERATIONS & SERVICES",
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.people_alt_rounded,
-                    label: "Customers Directory",
-                    isActive: _currentTabIndex == 1,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 1);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.notifications_active_rounded,
-                    label: "Recharge Reminders",
-                    isActive: _currentTabIndex == 2,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 2);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.message_rounded,
-                    label: "Customer Complaints",
-                    isActive: _currentTabIndex == 3,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 3);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.history_rounded,
-                    label: "My Collections History",
-                    isActive: _currentTabIndex == 4,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 4);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.menu_book_rounded,
-                    label: "Customer Ledger / Passbook",
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => CustomerLedgerScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                            businessName: operator?.businessName,
-                            helpline: operator?.helpline,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.query_stats_rounded,
-                    label: "Recharge Expenses & Profit",
-                    iconColor: const Color(0xFFD97706),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => RechargeExpensesScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.picture_as_pdf_rounded,
-                    label: "Customer Reports",
-                    iconColor: const Color(0xFFE11D48),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ReportsScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-
-                  // MY NETWORK SETUP (MY LINES & PACKAGES)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.tune_rounded, size: 12, color: AppColors.textMuted),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "MY NETWORK SETUP",
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.alt_route_rounded,
-                    label: "My Lines (Locations)",
-                    iconColor: AppColors.primary,
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => MyLinesScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.account_tree_rounded,
-                    label: "Line Design (Fiber Map)",
-                    iconColor: const Color(0xFF0284C7),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => LineDesignScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.calculate_rounded,
-                    label: "Optical Power Calculator",
-                    iconColor: const Color(0xFFF59E0B),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const OpticalPowerCalculatorScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.layers_rounded,
-                    label: "My Packages (Recharge Plans)",
-                    iconColor: const Color(0xFF16A34A),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => MyPackagesScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.satellite_alt_rounded,
-                    label: "NXT Digital Portal Login",
-                    iconColor: const Color(0xFF0284C7),
-                    onTap: () {
-                      Navigator.pop(context);
-                      NxtDigitalModals.showSettingsModal(context);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.workspace_premium_rounded,
-                    label: "My Plan / Renew Subscription",
-                    iconColor: AppColors.primary,
-                    onTap: () {
-                      Navigator.pop(context);
-                      final adminId = operator?.adminId.isNotEmpty == true
-                          ? operator!.adminId
-                          : (widget.authService.currentUser?.uid ?? '');
-                      if (adminId.isNotEmpty) {
-                        const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
-                        final baseUrl = definedBaseUrl.isNotEmpty
-                            ? definedBaseUrl
-                            : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
-                                ? 'http://localhost:9002'
-                                : WhatsAppService.publicBaseUrl);
-                        launchUrl(
-                          Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
-                          mode: LaunchMode.externalApplication,
-                        );
-                      }
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.system_update_rounded,
-                    label: "Check for Updates",
-                    iconColor: const Color(0xFF10B981),
-                    onTap: () {
-                      Navigator.pop(context);
-                      UpdateService.checkManually(context);
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-            // Footer Logout
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: AppColors.border)),
-              ),
-              child: InkWell(
-                onTap: () => _confirmLogout(context),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFECACA)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.logout_rounded, color: Color(0xFFDC2626), size: 18),
-                          SizedBox(width: 10),
-                          Text(
-                            "Logout",
+                          child: const Text(
+                            "EXIT",
                             style: TextStyle(
-                              color: Color(0xFF991B1B),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5,
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
                             ),
                           ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDC2626),
-                          borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Text(
-                          "EXIT",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                const Text(
+                  "CableKhata • Support: 9010737882",
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: AppColors.textMuted,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
