@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class AppColors {
-  // Brand Orange Palette
-  static const primary = Color(0xFFEA580C); // Vibrant Orange (Orange 600)
-  static const primaryDark = Color(0xFFC2410C); // Dark Orange (Orange 700)
-  static const primaryLight = Color(0xFFFB923C); // Bright Orange (Orange 400)
-  static const primaryBg = Color(0xFFFFF7ED); // Orange 50 (Soft tint)
-  static const primaryBorder = Color(0xFFFFEDD5); // Orange 100
+  // CableKhata Brand Navy & Teal Palette
+  static const primary = Color(0xFF0D9488); // CableKhata Teal (Teal 600)
+  static const primaryDark = Color(0xFF0F2A44); // CableKhata Deep Navy
+  static const primaryLight = Color(0xFF00BFA5); // Bright Teal Accent
+  static const primaryBg = Color(0xFFF0FDFA); // Soft Teal 50
+  static const primaryBorder = Color(0xFFCCFBF1); // Soft Teal 100
 
   // Backgrounds & Surfaces (White & Light Gray)
   static const background = Color(0xFFF8FAFC); // Clean light background

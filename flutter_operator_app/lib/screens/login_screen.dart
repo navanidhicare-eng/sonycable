@@ -331,7 +331,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         keyboardType: TextInputType.emailAddress,
                         style: const TextStyle(color: AppColors.textPrimary),
                         decoration: InputDecoration(
-                          hintText: "operator@sonycable.com",
+                          hintText: "operator@cablekhata.in",
                           hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
                           prefixIcon: const Icon(Icons.email_outlined, color: AppColors.textMuted, size: 20),
                           filled: true,
