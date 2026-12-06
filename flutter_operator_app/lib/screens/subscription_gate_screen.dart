@@ -83,12 +83,13 @@ class _SubscriptionGateScreenState extends State<SubscriptionGateScreen> {
   Future<void> _contactWhatsApp() async {
     final op = widget.authService.currentOperator;
     final sub = widget.authService.subscription;
+    final phone = op?.mobile.trim() ?? '';
     final msg =
         "Hello CableKhata Support,\n"
         "Please renew my CableKhata subscription.\n"
         "• Business: ${sub?.businessName ?? op?.businessName ?? 'Operator'}\n"
-        "• Email: ${op?.email ?? ''}\n"
-        "• Admin ID: ${op?.adminId ?? ''}";
+        "• Email: ${op?.email ?? ''}"
+        "${phone.isNotEmpty ? '\n• Phone: $phone' : ''}";
     await WhatsAppService.sendWhatsApp(mobile: _supportPhone, message: msg);
   }
 
