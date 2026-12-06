@@ -18,15 +18,15 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.26',
-    latestVersion: '1.0.26',
-    buildNumber: 2028,
+    version: '1.0.30',
+    latestVersion: '1.0.30',
+    buildNumber: 2032,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• Included customer online Payment Link in Recharge & Service Charge WhatsApp notifications\n• Personal Customer Online Payment Link via WhatsApp (Razorpay + Auto Balance Update)\n• Updated SMS & WhatsApp business name to SONY CABLE & DTH SERVICE',
+    releaseNotes: '• CableKhata Navy-Teal redesign across Login, Sidebar, Dashboard & Customer Profile\n• New 2-step Operator Signup & Interactive Feature Spotlight Tour\n• Operator Profile & Password Reset options\n• Multi-tenant SaaS data isolation & performance improvements',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.26+2028 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.30+2032 successfully!');
   process.exit(0);
 }
 
