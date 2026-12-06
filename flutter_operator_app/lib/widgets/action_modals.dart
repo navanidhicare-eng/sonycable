@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
@@ -7,6 +8,7 @@ import '../services/sound_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../screens/edit_customer_screen.dart';
+import '../screens/my_packages_screen.dart';
 import 'success_dialog.dart';
 
 class ActionModals {
@@ -448,16 +450,11 @@ class ActionModals {
     required String operatorUid,
     Customer? preSelectedCustomer,
   }) async {
-    final effectivePackages = packages.isNotEmpty
-        ? packages
-        : [
-            CablePackage(id: "pkg-1", name: "Sambaralu Telugu", price: 350.0, threeMonthPrice: 1050.0, sixMonthPrice: 2100.0, twelveMonthPrice: 4200.0),
-            CablePackage(id: "pkg-2", name: "Sambaralu Telugu HD", price: 450.0, threeMonthPrice: 1350.0, sixMonthPrice: 2700.0, twelveMonthPrice: 5400.0),
-            CablePackage(id: "pkg-3", name: "Basic Cable Pack", price: 250.0, threeMonthPrice: 750.0, sixMonthPrice: 1500.0, twelveMonthPrice: 3000.0),
-          ];
+    final effectivePackages = packages;
 
     Customer? selectedCustomer = preSelectedCustomer;
-    CablePackage? selectedPackage = effectivePackages.first;
+    CablePackage? selectedPackage =
+        effectivePackages.isNotEmpty ? effectivePackages.first : null;
     int selectedMonths = 1;
     bool isSubmitting = false;
     final idSearchController = TextEditingController(
@@ -487,7 +484,7 @@ class ActionModals {
                 totalAmount = selectedPackage!.price * selectedMonths;
               }
             } else {
-              totalAmount = 250.0 * selectedMonths;
+              totalAmount = 0.0;
             }
 
             return Padding(
@@ -547,41 +544,97 @@ class ActionModals {
                     // Package Selection
                     const Text("Package", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: AppColors.surfaceSecondary,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<CablePackage>(
-                          value: selectedPackage,
-                          dropdownColor: Colors.white,
-                          isExpanded: true,
-                          items: effectivePackages.map((pkg) {
-                            return DropdownMenuItem<CablePackage>(
-                              value: pkg,
-                              child: Text(
-                                "${pkg.name} — ₹${pkg.price.toInt()}/month",
-                                style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                    if (effectivePackages.isEmpty)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.warningBg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.warningBorder),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              "No packages created yet. Please add your plans in My Packages to recharge.",
+                              style: TextStyle(
+                                color: Color(0xFF92400E),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
                               ),
-                            );
-                          }).toList(),
-                          onChanged: (pkg) {
-                            if (pkg != null) setModalState(() => selectedPackage = pkg);
-                          },
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              height: 36,
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  elevation: 0,
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 16),
+                                label: const Text(
+                                  "Add Package",
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => MyPackagesScreen(
+                                        operatorName: operatorName,
+                                        operatorUid: operatorUid,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSecondary,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<CablePackage>(
+                            value: selectedPackage,
+                            dropdownColor: Colors.white,
+                            isExpanded: true,
+                            items: effectivePackages.map((pkg) {
+                              return DropdownMenuItem<CablePackage>(
+                                value: pkg,
+                                child: Text(
+                                  "${pkg.name} — ₹${pkg.price.toInt()}/month",
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (pkg) {
+                              if (pkg != null) setModalState(() => selectedPackage = pkg);
+                            },
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(height: 16),
+                    if (selectedPackage != null) ...[
+                      const SizedBox(height: 16),
 
-                    // Months validity
-                    const Text("Validity Period", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
+                      // Months validity
+                      const Text("Validity Period", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     Row(
                       children: [1, 3, 6, 12].map((m) {
@@ -647,9 +700,9 @@ class ActionModals {
                               ],
                             ),
 
-                            // MSO Cost & Margin Row
-                            Builder(builder: (_) {
-                              final msoPerMo = selectedPackage?.effectiveMsoAmount ?? (totalAmount / selectedMonths * 0.70);
+                              // MSO Cost & Margin Row
+                              Builder(builder: (_) {
+                                final msoPerMo = selectedPackage!.effectiveMsoAmount;
                               final msoTotal = (msoPerMo * selectedMonths).roundToDouble();
                               final margin = totalAmount - msoTotal;
 
@@ -734,6 +787,7 @@ class ActionModals {
                         ),
                       );
                     }),
+                    ],
                     const SizedBox(height: 20),
 
                     // Submit & WhatsApp Button
@@ -752,7 +806,7 @@ class ActionModals {
                           disabledForegroundColor: const Color(0xFF94A3B8),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
-                        onPressed: (isSubmitting || selectedCustomer == null)
+                        onPressed: (isSubmitting || selectedCustomer == null || selectedPackage == null)
                             ? null
                             : () async {
                                 setModalState(() => isSubmitting = true);
@@ -773,7 +827,7 @@ class ActionModals {
                                     'balanceAmount': newBalance,
                                   });
 
-                                  final double msoPerMo = selectedPackage?.effectiveMsoAmount ?? (totalAmount / selectedMonths * 0.70);
+                                  final double msoPerMo = selectedPackage!.effectiveMsoAmount;
                                   final double msoTotal = (msoPerMo * selectedMonths).roundToDouble();
                                   final double profitMargin = totalAmount - msoTotal;
 
@@ -799,6 +853,7 @@ class ActionModals {
                                     Navigator.pop(context);
 
                                     // Play PhonePe success chime
+                                    HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
                                     // Show PhonePe-style Success Popup
@@ -1104,6 +1159,7 @@ class ActionModals {
                                     Navigator.pop(context);
 
                                     // Play PhonePe success chime
+                                    HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
                                     // Show PhonePe-style Success Popup
@@ -1322,6 +1378,7 @@ class ActionModals {
                                     Navigator.pop(context);
 
                                     // Play success chime
+                                    HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
                                     // Show PhonePe-style Success Popup
@@ -1588,6 +1645,7 @@ class ActionModals {
                                     Navigator.pop(context);
 
                                     // Play PhonePe success chime
+                                    HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
                                     ScaffoldMessenger.of(context).showSnackBar(

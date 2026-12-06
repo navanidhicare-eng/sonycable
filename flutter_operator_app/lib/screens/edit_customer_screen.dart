@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../models/ap_locations.dart';
+import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
 import '../widgets/barcode_scanner_modal.dart';
 
@@ -97,7 +98,10 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
 
   Future<void> _loadAreas() async {
     try {
-      final snap = await FirebaseFirestore.instance.collection('areas').get();
+      final snap = await FirebaseFirestore.instance
+          .collection('areas')
+          .where('operatorUid', isEqualTo: TenantQueries.resolveAdminId(widget.customer.adminId))
+          .get();
       final Set<String> areaSet = {};
       for (var d in snap.docs) {
         final name = (d.data()['name'] ?? d.data()['areaName'] ?? d.id).toString().trim();

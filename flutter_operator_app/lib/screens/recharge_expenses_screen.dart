@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../models/customer.dart';
 import '../theme/app_theme.dart';
 import '../services/sound_service.dart';
+import '../services/tenant_queries.dart';
 
 class RechargeExpensesScreen extends StatefulWidget {
   final String operatorName;
@@ -277,7 +278,7 @@ class _RechargeExpensesScreenState extends State<RechargeExpensesScreen> with Si
     final monthName = DateFormat('MMMM yyyy').format(_selectedMonth);
     final currency = NumberFormat('#,##,###');
 
-    final msg = "*Sony Cable Network - Monthly Statement*\n"
+    final msg = "*CableKhata - Monthly Statement*\n"
         "*Month*: $monthName\n"
         "----------------------------------\n"
         "• *Total Recharges*: $rechargeCount\n"
@@ -341,39 +342,39 @@ class _RechargeExpensesScreenState extends State<RechargeExpensesScreen> with Si
           final packageMap = {for (final p in packages) p.id: p};
 
           return StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('recharges')
-                .where('rechargeDate', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfMonth))
-                .where('rechargeDate', isLessThanOrEqualTo: Timestamp.fromDate(endOfMonth))
-                .snapshots(),
+            stream: TenantQueries.rechargesStream(),
             builder: (context, rechargeSnap) {
               return StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('payments')
-                    .where('collectionDate', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfMonth))
-                    .where('collectionDate', isLessThanOrEqualTo: Timestamp.fromDate(endOfMonth))
-                    .snapshots(),
+                stream: TenantQueries.paymentsStream(),
                 builder: (context, paymentSnap) {
                   return StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+                    stream: TenantQueries.customersStream(),
                     builder: (context, custSnap) {
                       final allCustomers = custSnap.hasData
                           ? custSnap.data!.docs.map((d) => Customer.fromFirestore(d)).toList()
                           : <Customer>[];
                       final customerMap = {for (final c in allCustomers) c.id: c};
 
-                      // Parse Recharges
+                      // Parse Recharges for selected month
                       final recharges = rechargeSnap.hasData
                           ? rechargeSnap.data!.docs
                               .map((d) => RechargeRecord.fromFirestore(d, packageMap: packageMap))
+                              .where((r) =>
+                                  !r.rechargeDate.isBefore(startOfMonth) &&
+                                  !r.rechargeDate.isAfter(endOfMonth))
                               .toList()
                           : <RechargeRecord>[];
 
                       recharges.sort((a, b) => b.rechargeDate.compareTo(a.rechargeDate));
 
-                      // Parse Payments
+                      // Parse Payments for selected month
                       final payments = paymentSnap.hasData
-                          ? paymentSnap.data!.docs.map((d) => PaymentModel.fromFirestore(d)).toList()
+                          ? paymentSnap.data!.docs
+                              .map((d) => PaymentModel.fromFirestore(d))
+                              .where((p) =>
+                                  !p.collectionDate.isBefore(startOfMonth) &&
+                                  !p.collectionDate.isAfter(endOfMonth))
+                              .toList()
                           : <PaymentModel>[];
 
                       payments.sort((a, b) => b.collectionDate.compareTo(a.collectionDate));

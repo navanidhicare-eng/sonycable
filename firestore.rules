@@ -1,10 +1,155 @@
-
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return hasUserProfile() && userData().role == "SuperAdmin";
+    }
+
+    function userAdminId() {
+      return hasUserProfile()
+        ? (userData().adminId != null ? userData().adminId : request.auth.uid)
+        : request.auth.uid;
+    }
+
+    function belongsToTenant(data) {
+      return isSignedIn() && (
+        data.adminId == userAdminId() ||
+        data.userId == userAdminId() ||
+        data.operatorUid == request.auth.uid
+      );
+    }
+
+    // Server-only encrypted payment gateway configs (never readable by clients)
+    match /tenant_payment_configs/{tenantId} {
+      allow read, write: if false;
+    }
+
+    // User session & role profiles
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
+      allow create: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == uid &&
+        request.resource.data.role == "Admin" &&
+        request.resource.data.adminId == uid
+      );
+      allow update: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == uid &&
+        request.resource.data.get('role', null) == resource.data.get('role', null) &&
+        request.resource.data.get('adminId', null) == resource.data.get('adminId', null) &&
+        request.resource.data.get('status', null) == resource.data.get('status', null)
+      );
+      allow delete: if isSuperAdmin();
+    }
+
+    // Tenant subscription & branding metadata
+    match /tenants/{tenantId} {
+      allow get: if true;
+      allow list: if isSuperAdmin();
+      allow create: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == tenantId &&
+        request.resource.data.adminId == tenantId &&
+        request.resource.data.plan == "trial" &&
+        request.resource.data.status == "trial"
+      );
+      allow update: if isSuperAdmin() || (
+        isSignedIn() &&
+        (request.auth.uid == tenantId || userAdminId() == tenantId) &&
+        request.resource.data.get('adminId', null) == resource.data.get('adminId', null) &&
+        request.resource.data.get('plan', null) == resource.data.get('plan', null) &&
+        request.resource.data.get('status', null) == resource.data.get('status', null) &&
+        request.resource.data.get('trialEndsAt', null) == resource.data.get('trialEndsAt', null) &&
+        request.resource.data.get('expiresAt', null) == resource.data.get('expiresAt', null)
+      );
+      allow delete: if isSuperAdmin();
+    }
+
+    // Public app update metadata
+    match /app_config/{docId} {
+      allow read: if true;
+      allow write: if isSuperAdmin();
+    }
+
+    // DTH location reference list
+    match /dth_locations/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isSuperAdmin();
+    }
+
+    // Tenant-isolated business collections
+    match /customers/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+
+      match /optical_power_history/{logId} {
+        allow read, write: if isSuperAdmin() ||
+          belongsToTenant(get(/databases/$(database)/documents/customers/$(docId)).data);
+      }
+    }
+
+    match /fiber_boxes/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /wdm_ports/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /payments/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /recharges/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /complaints/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /packages/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /areas/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /staff/{docId} {
+      allow read: if isSuperAdmin() || (isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        resource.data.adminId == userAdminId()
+      ));
+      allow create: if isSuperAdmin() || (isSignedIn() && request.resource.data.adminId == userAdminId());
+      allow update, delete: if isSuperAdmin() || (isSignedIn() && resource.data.adminId == userAdminId());
+    }
+
+    match /roles/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
   }
 }

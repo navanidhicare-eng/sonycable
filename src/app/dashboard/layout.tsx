@@ -15,11 +15,11 @@ import {
   Shield,
   Wallet,
   History,
-  Tv,
   Send,
   Loader2,
   Menu,
   X,
+  Crown,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -82,8 +82,17 @@ export default function DashboardLayout({
     const isAdminRoute = adminOnlyRoutes.some(
       (route) => pathname === route || pathname?.startsWith(route + '/')
     );
-    if (isAdminRoute && userRole && userRole !== 'Admin') {
+    const isAdminOrSuper = userRole === 'Admin' || userRole === 'SuperAdmin';
+    if (isAdminRoute && userRole && !isAdminOrSuper) {
       toast({ variant: 'destructive', title: 'Access Denied', description: 'You do not have permission.' });
+      router.push('/dashboard');
+      return;
+    }
+    const isSuperAdminRoute =
+      pathname === '/dashboard/saas-operators' ||
+      pathname?.startsWith('/dashboard/saas-operators/');
+    if (isSuperAdminRoute && userRole && userRole !== 'SuperAdmin') {
+      toast({ variant: 'destructive', title: 'Access Denied', description: 'SuperAdmin access only.' });
       router.push('/dashboard');
     }
   }, [user, userRole, userStatus, authLoading, pathname, router, toast]);
@@ -153,9 +162,12 @@ export default function DashboardLayout({
       {/* Header */}
       <div className="p-3 border-b border-teal-950/50 bg-[#081626]/90 relative z-10">
         <div className="flex items-center gap-3 p-2.5 rounded-2xl bg-gradient-to-r from-[#0F2A44]/90 via-slate-900/90 to-zinc-900/90 border border-teal-500/25 shadow-lg">
-          <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-tr from-[#0F2A44] via-teal-600 to-[#00BFA5] shadow-md text-white shrink-0 ring-1 ring-white/20">
-            <Tv className="h-5 w-5 text-white" />
-            <span className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 border-2 border-[#081626] animate-pulse" />
+          <div className="relative flex items-center justify-center w-10 h-10 rounded-xl bg-white p-0.5 shadow-md shrink-0 ring-1 ring-teal-400/40 overflow-hidden">
+            <img
+              src="/cablekhata-logo.jpg"
+              alt="CableKhata"
+              className="w-full h-full object-contain rounded-lg"
+            />
           </div>
           <div className="flex flex-col leading-tight overflow-hidden">
             <span className="text-sm font-black tracking-tight text-white truncate" title={shopName || 'CableKhata'}>
@@ -180,7 +192,7 @@ export default function DashboardLayout({
         </div>
 
         {/* Staff Operations */}
-        {!authLoading && userRole && userRole !== 'Admin' && userStatus !== 'inactive' && (
+        {!authLoading && userRole && userRole !== 'Admin' && userRole !== 'SuperAdmin' && userStatus !== 'inactive' && (
           <div>
             <p className="px-3 text-[10px] font-black uppercase tracking-widest text-rose-300/60 mb-1 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-orange-500/70" />
@@ -194,6 +206,19 @@ export default function DashboardLayout({
               <NavItem href="/dashboard/my-collection-history" icon={<History className="h-4 w-4" />} label="My Collection History" />
               <NavItem href="/dashboard/reminders-staff" icon={<BellRing className="h-4 w-4" />} label="Reminders" />
               <NavItem href="/dashboard/complaints-staff" icon={<MessageSquareWarning className="h-4 w-4" />} label="Complaints" />
+            </div>
+          </div>
+        )}
+
+        {/* SuperAdmin SaaS Management */}
+        {!authLoading && userRole === 'SuperAdmin' && (
+          <div>
+            <p className="px-3 text-[10px] font-black uppercase tracking-widest text-teal-300/70 mb-1 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
+              SaaS Management
+            </p>
+            <div className="space-y-0.5">
+              <NavItem href="/dashboard/saas-operators" icon={<Crown className="h-4 w-4 text-teal-400" />} label="SaaS Operators" />
             </div>
           </div>
         )}
@@ -329,8 +354,12 @@ export default function DashboardLayout({
             <Menu className="h-5 w-5" />
           </button>
           <div className="flex items-center gap-2">
-            <div className="flex items-center justify-center w-7 h-7 rounded-lg bg-gradient-to-tr from-[#0F2A44] to-[#00BFA5] text-white">
-              <Tv className="h-4 w-4" />
+            <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-white p-0.5 overflow-hidden shrink-0">
+              <img
+                src="/cablekhata-logo.jpg"
+                alt="CableKhata"
+                className="w-full h-full object-contain rounded"
+              />
             </div>
             <span className="text-sm font-black text-white truncate">{shopName || 'CableKhata'}</span>
           </div>

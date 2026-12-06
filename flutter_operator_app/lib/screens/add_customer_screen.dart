@@ -263,14 +263,16 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
           ? widget.adminId!
           : widget.operatorUid;
 
-      // Duplicate Check
-      final dupCheck = await FirebaseFirestore.instance
+      // Duplicate Check (scoped to current operator tenant)
+      final dupSnap = await FirebaseFirestore.instance
           .collection('customers')
-          .where('customerId', isEqualTo: customerId)
-          .limit(1)
+          .where('adminId', isEqualTo: targetAdminId)
           .get();
+      final hasDup = dupSnap.docs.any(
+        (d) => (d.data()['customerId'] ?? '').toString().trim() == customerId,
+      );
 
-      if (dupCheck.docs.isNotEmpty) {
+      if (hasDup) {
         if (mounted) {
           setState(() => _isSubmitting = false);
           ScaffoldMessenger.of(context).showSnackBar(

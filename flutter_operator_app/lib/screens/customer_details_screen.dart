@@ -66,145 +66,290 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
             ),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.call_outlined, color: AppColors.textPrimary),
-                tooltip: "Call Customer",
-                onPressed: () => WhatsAppService.makeCall(cust.mobile),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Center(
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      WhatsAppService.makeCall(cust.mobile);
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFCBD5E1)),
+                      ),
+                      child: const Icon(Icons.call_rounded, size: 18, color: AppColors.primaryDark),
+                    ),
+                  ),
+                ),
               ),
-              IconButton(
-                icon: const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFF16A34A)),
-                tooltip: "WhatsApp",
-                onPressed: () {
-                  final msg = WhatsAppService.getReminderMessage(
-                    customerName: cust.name,
-                    customerId: cust.displayId,
-                    customerDocId: cust.id,
-                    expiryDate: cust.expiryDate,
-                    balanceAmount: cust.balanceAmount,
-                  );
-                  WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
-                },
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Center(
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      final msg = WhatsAppService.getReminderMessage(
+                        customerName: cust.name,
+                        customerId: cust.displayId,
+                        customerDocId: cust.id,
+                        expiryDate: cust.expiryDate,
+                        balanceAmount: cust.balanceAmount,
+                      );
+                      WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                      ),
+                      child: const Icon(Icons.chat_bubble_rounded, size: 17, color: Color(0xFF16A34A)),
+                    ),
+                  ),
+                ),
               ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, color: AppColors.primary),
-                tooltip: "Edit Info",
-                onPressed: () => ActionModals.showEditCustomerModal(context, customer: cust),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Center(
+                  child: InkWell(
+                    onTap: () => ActionModals.showEditCustomerModal(context, customer: cust),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.primaryBorder),
+                      ),
+                      child: const Icon(Icons.edit_rounded, size: 18, color: AppColors.primary),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
           body: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 1. Customer Hero Identity Card
+                // 1. CableKhata Navy-Teal Subscriber Hero Card (Identity + Due + Expiry)
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.border),
-                    boxShadow: AppColors.cardShadow,
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF0B192C), Color(0xFF0F2A44), Color(0xFF0D9488)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(22),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primaryDark.withValues(alpha: 0.24),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
                           CircleAvatar(
-                            radius: 28,
-                            backgroundColor: cust.balanceAmount > 0 ? const Color(0xFFFEF2F2) : const Color(0xFFF0FDF4),
+                            radius: 24,
+                            backgroundColor: Colors.white,
                             child: Text(
                               cust.name.isNotEmpty ? cust.name[0].toUpperCase() : 'C',
-                              style: TextStyle(
-                                color: cust.balanceAmount > 0 ? AppColors.danger : const Color(0xFF16A34A),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 24,
+                              style: const TextStyle(
+                                color: AppColors.primaryDark,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 20,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  cust.name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 18,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
                                 Row(
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surfaceSecondary,
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(color: AppColors.border),
-                                      ),
+                                    Flexible(
                                       child: Text(
-                                        "ID: ${cust.displayId}",
+                                        cust.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12,
-                                          color: AppColors.textPrimary,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 17.5,
+                                          color: Colors.white,
                                         ),
                                       ),
                                     ),
                                     const SizedBox(width: 8),
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                       decoration: BoxDecoration(
                                         color: !hasRecharge
-                                            ? const Color(0xFFF1F5F9)
-                                            : (isExpired ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7)),
+                                            ? Colors.white.withValues(alpha: 0.16)
+                                            : (isExpired
+                                                ? const Color(0xFFFEE2E2)
+                                                : const Color(0xFFA7F3D0)),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: Text(
                                         !hasRecharge
-                                            ? "NO RECHARGE"
+                                            ? "NEW"
                                             : (isExpired ? "EXPIRED" : "ACTIVE"),
                                         style: TextStyle(
-                                          fontSize: 11,
+                                          fontSize: 10,
                                           fontWeight: FontWeight.w900,
                                           color: !hasRecharge
-                                              ? const Color(0xFF64748B)
-                                              : (isExpired ? AppColors.danger : const Color(0xFF16A34A)),
+                                              ? Colors.white
+                                              : (isExpired ? AppColors.danger : const Color(0xFF065F46)),
                                         ),
                                       ),
                                     ),
                                   ],
                                 ),
-                                const SizedBox(height: 6),
-                                Row(
-                                  children: [
-                                    const Icon(Icons.phone_outlined, size: 14, color: AppColors.textSecondary),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      cust.mobile,
-                                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, fontWeight: FontWeight.w600),
-                                    ),
-                                  ],
+                                const SizedBox(height: 4),
+                                Text(
+                                  [
+                                    "ID: ${cust.displayId}",
+                                    if (cust.mobile.isNotEmpty) cust.mobile,
+                                    if (cust.area.isNotEmpty) cust.area,
+                                  ].join(" • "),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    fontFeatures: [FontFeature.tabularFigures()],
+                                  ),
                                 ),
-                                if (cust.area.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      // Glassmorphic Due & Expiry Split
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.11),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                                   Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
-                                      const Icon(Icons.location_on_outlined, size: 14, color: AppColors.textMuted),
-                                      const SizedBox(width: 4),
                                       Text(
-                                        cust.area,
-                                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                                        cust.balanceAmount > 0 ? "Due Balance" : "Balance",
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.currency_rupee_rounded,
+                                        size: 14,
+                                        color: cust.balanceAmount > 0
+                                            ? const Color(0xFFFDA4AF)
+                                            : const Color(0xFF6EE7B7),
                                       ),
                                     ],
                                   ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    "₹${currency.format(cust.balanceAmount.toInt())}",
+                                    style: TextStyle(
+                                      fontSize: 21,
+                                      fontWeight: FontWeight.w900,
+                                      color: cust.balanceAmount > 0
+                                          ? const Color(0xFFFECDD3)
+                                          : const Color(0xFFA7F3D0),
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    cust.balanceAmount > 0 ? "Pending Payment" : "All Clear",
+                                    style: const TextStyle(fontSize: 10.5, color: Colors.white70),
+                                  ),
                                 ],
-                              ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.11),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        "Expiry Date",
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white70,
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.calendar_today_rounded,
+                                        size: 13,
+                                        color: Color(0xFF99F6E4),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 5),
+                                  Text(
+                                    expStr,
+                                    style: TextStyle(
+                                      fontSize: 15.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: isExpired ? const Color(0xFFFECDD3) : Colors.white,
+                                      fontFeatures: const [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    !hasRecharge
+                                        ? "No Active Pack"
+                                        : (isExpired ? "Package Expired" : "Valid Subscription"),
+                                    style: const TextStyle(fontSize: 10.5, color: Colors.white70),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         ],
@@ -212,136 +357,77 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
 
-                // 2. Financial Overview: Due Balance & Expiry
+                // 2. Primary 3-Button Quick Action Bar (Recharge, Collect, Ledger)
                 Row(
                   children: [
-                    // Due Balance Card
                     Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: cust.balanceAmount > 0 ? const Color(0xFFFFF1F2) : const Color(0xFFF0FDF4),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: cust.balanceAmount > 0 ? const Color(0xFFFECDD3) : const Color(0xFFBBF7D0),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  cust.balanceAmount > 0 ? "Due Balance" : "Account Status",
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: cust.balanceAmount > 0 ? const Color(0xFF9F1239) : const Color(0xFF166534),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.currency_rupee_rounded,
-                                  size: 16,
-                                  color: cust.balanceAmount > 0 ? const Color(0xFF9F1239) : const Color(0xFF166534),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              "₹${currency.format(cust.balanceAmount.toInt())}",
-                              style: TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                                color: cust.balanceAmount > 0 ? AppColors.danger : const Color(0xFF166534),
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              cust.balanceAmount > 0 ? "Pending Payment" : "All Clear",
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: cust.balanceAmount > 0 ? const Color(0xFFBE123C) : const Color(0xFF15803D),
-                              ),
-                            ),
-                          ],
-                        ),
+                      child: _buildPrimaryTile(
+                        label: "Recharge",
+                        icon: Icons.bolt_rounded,
+                        gradient: const [Color(0xFF0D9488), Color(0xFF10B981)],
+                        bgColor: const Color(0xFFF0FDFA),
+                        borderColor: const Color(0xFF99F6E4),
+                        textColor: const Color(0xFF0F766E),
+                        onTap: () {
+                          ActionModals.showRechargeModal(
+                            context,
+                            allCustomers: widget.allCustomers,
+                            packages: widget.packages,
+                            operatorName: widget.operatorName,
+                            operatorUid: widget.operatorUid,
+                            preSelectedCustomer: cust,
+                          );
+                        },
                       ),
                     ),
-                    const SizedBox(width: 12),
-
-                    // Expiry Date Card
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: !hasRecharge
-                              ? const Color(0xFFF8FAFC)
-                              : (isExpired ? const Color(0xFFFEF2F2) : const Color(0xFFEFF6FF)),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: !hasRecharge
-                                ? const Color(0xFFE2E8F0)
-                                : (isExpired ? const Color(0xFFFECACA) : const Color(0xFFBFDBFE)),
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  "Expiry Date",
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                    color: !hasRecharge
-                                        ? const Color(0xFF64748B)
-                                        : (isExpired ? AppColors.danger : const Color(0xFF1E40AF)),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.calendar_today_rounded,
-                                  size: 15,
-                                  color: !hasRecharge
-                                      ? const Color(0xFF64748B)
-                                      : (isExpired ? AppColors.danger : const Color(0xFF1E40AF)),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              expStr,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                                color: !hasRecharge
-                                    ? const Color(0xFF475569)
-                                    : (isExpired ? AppColors.danger : const Color(0xFF1E40AF)),
+                      child: _buildPrimaryTile(
+                        label: "Collect",
+                        icon: Icons.currency_rupee_rounded,
+                        gradient: const [Color(0xFF0F2A44), Color(0xFF1E40AF)],
+                        bgColor: const Color(0xFFF1F5F9),
+                        borderColor: const Color(0xFFCBD5E1),
+                        textColor: AppColors.primaryDark,
+                        onTap: () {
+                          ActionModals.showCollectModal(
+                            context,
+                            allCustomers: widget.allCustomers,
+                            operatorName: widget.operatorName,
+                            operatorUid: widget.operatorUid,
+                            preSelectedCustomer: cust,
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _buildPrimaryTile(
+                        label: "Ledger",
+                        icon: Icons.menu_book_rounded,
+                        gradient: const [Color(0xFF0284C7), Color(0xFF0D9488)],
+                        bgColor: const Color(0xFFF0F9FF),
+                        borderColor: const Color(0xFFBAE6FD),
+                        textColor: const Color(0xFF0369A1),
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CustomerLedgerScreen(
+                                initialCustomer: cust,
+                                operatorName: widget.operatorName,
+                                operatorUid: widget.operatorUid,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              !hasRecharge
-                                  ? "No Active Pack"
-                                  : (isExpired ? "Package Expired" : "Valid Subscription"),
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: !hasRecharge
-                                    ? const Color(0xFF94A3B8)
-                                    : (isExpired ? AppColors.danger : const Color(0xFF3B82F6)),
-                              ),
-                            ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
 
                 // 3. Box & Technical Info Card
                 Container(
@@ -458,100 +544,41 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 ],
                 const SizedBox(height: 20),
 
-                // 4. Quick Action Hub (Full Buttons)
+                // 4. Secondary Actions & Services
                 const Text(
-                  "ACTIONS & SERVICES",
+                  "MORE ACTIONS & SERVICES",
                   style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
                     letterSpacing: 1.1,
-                    color: AppColors.textMuted,
+                    color: AppColors.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
 
-                _buildActionButton(
-                  title: "Recharge Package",
-                  subtitle: "Renew subscription & extend expiry date",
-                  icon: Icons.credit_card_rounded,
-                  iconColor: const Color(0xFF16A34A),
-                  bgColor: const Color(0xFFF0FDF4),
-                  borderColor: const Color(0xFFBBF7D0),
-                  onTap: () {
-                    ActionModals.showRechargeModal(
-                      context,
-                      allCustomers: widget.allCustomers,
-                      packages: widget.packages,
-                      operatorName: widget.operatorName,
-                      operatorUid: widget.operatorUid,
-                      preSelectedCustomer: cust,
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-
-                _buildActionButton(
-                  title: "Send Payment Link (WhatsApp)",
-                  subtitle: "Share customer's personal Razorpay online pay link",
-                  icon: Icons.send_to_mobile_rounded,
-                  iconColor: const Color(0xFF16A34A),
-                  bgColor: const Color(0xFFF0FDF4),
-                  borderColor: const Color(0xFFBBF7D0),
-                  onTap: () async {
-                    final msg = WhatsAppService.getPayLinkMessage(
-                      customerName: cust.name,
-                      customerId: cust.displayId,
-                      customerDocId: cust.id,
-                      balanceAmount: cust.balanceAmount,
-                    );
-                    await WhatsAppService.sendWhatsApp(
-                      mobile: cust.mobile,
-                      message: msg,
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-
-                _buildActionButton(
-                  title: "Collect Due Payment",
-                  subtitle: "Record cash / PhonePe payment & generate receipt",
-                  icon: Icons.currency_rupee_rounded,
-                  iconColor: AppColors.primary,
-                  bgColor: AppColors.primaryBg,
-                  borderColor: AppColors.primaryBorder,
-                  onTap: () {
-                    ActionModals.showCollectModal(
-                      context,
-                      allCustomers: widget.allCustomers,
-                      operatorName: widget.operatorName,
-                      operatorUid: widget.operatorUid,
-                      preSelectedCustomer: cust,
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
-
-                _buildActionButton(
-                  title: "Customer Ledger / Passbook",
-                  subtitle: "View complete payment & recharge statement history",
-                  icon: Icons.menu_book_rounded,
-                  iconColor: const Color(0xFF2563EB),
-                  bgColor: const Color(0xFFEFF6FF),
-                  borderColor: const Color(0xFFBFDBFE),
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => CustomerLedgerScreen(
-                          initialCustomer: cust,
-                          operatorName: widget.operatorName,
-                          operatorUid: widget.operatorUid,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                const SizedBox(height: 10),
+                if (WhatsAppService.isCustomerPayLinkEnabled()) ...[
+                  _buildActionButton(
+                    title: "Send Payment Link (WhatsApp)",
+                    subtitle: "Share customer's personal online pay link",
+                    icon: Icons.send_to_mobile_rounded,
+                    iconColor: const Color(0xFF16A34A),
+                    bgColor: const Color(0xFFF0FDF4),
+                    borderColor: const Color(0xFFBBF7D0),
+                    onTap: () async {
+                      final msg = WhatsAppService.getPayLinkMessage(
+                        customerName: cust.name,
+                        customerId: cust.displayId,
+                        customerDocId: cust.id,
+                        balanceAmount: cust.balanceAmount,
+                      );
+                      await WhatsAppService.sendWhatsApp(
+                        mobile: cust.mobile,
+                        message: msg,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                ],
 
                 _buildActionButton(
                   title: "Monthly Bill PDF",
@@ -660,59 +687,111 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     );
                   },
                 ),
-              ],
-            ),
-          ),
-          bottomSheet: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  offset: const Offset(0, -3),
-                  blurRadius: 10,
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
+                const SizedBox(height: 18),
+                Row(
+                  children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => WhatsAppService.makeCall(cust.mobile),
-                    icon: const Icon(Icons.call_rounded, size: 18),
-                    label: const Text("Call Customer", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF334155),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        WhatsAppService.makeCall(cust.mobile);
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Ink(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF0F2A44), Color(0xFF1E3A5F)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF0F2A44).withValues(alpha: 0.28),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.call_rounded, size: 18, color: Colors.white),
+                            SizedBox(width: 7),
+                            Text(
+                              "Call Customer",
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      final msg = WhatsAppService.getReminderMessage(
-                        customerName: cust.name,
-                        customerId: cust.displayId,
-                        customerDocId: cust.id,
-                        expiryDate: cust.expiryDate,
-                        balanceAmount: cust.balanceAmount,
-                      );
-                      WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
-                    },
-                    icon: const Icon(Icons.chat_bubble_rounded, size: 18),
-                    label: const Text("WhatsApp", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF16A34A),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        final msg = WhatsAppService.getReminderMessage(
+                          customerName: cust.name,
+                          customerId: cust.displayId,
+                          customerDocId: cust.id,
+                          expiryDate: cust.expiryDate,
+                          balanceAmount: cust.balanceAmount,
+                        );
+                        WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Ink(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF15803D), Color(0xFF22C55E)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF16A34A).withValues(alpha: 0.3),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.chat_bubble_rounded, size: 17, color: Colors.white),
+                            SizedBox(width: 7),
+                            Text(
+                              "WhatsApp",
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
+              ],
+            ),
               ],
             ),
           ),
@@ -749,6 +828,7 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     fontSize: 13,
                     fontWeight: FontWeight.bold,
                     color: AppColors.textPrimary,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
@@ -757,39 +837,99 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 InkWell(
                   onTap: onCopy,
                   borderRadius: BorderRadius.circular(6),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.copy_rounded,
-                          size: 13,
-                          color: Color(0xFF2563EB),
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          "Copy",
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF2563EB),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBg,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(color: AppColors.primaryBorder),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.copy_rounded,
+                            size: 13,
+                            color: AppColors.primary,
                           ),
-                        ),
-                      ],
+                          SizedBox(width: 4),
+                          Text(
+                            "Copy",
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                 ),
               ],
             ],
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildPrimaryTile({
+    required String label,
+    required IconData icon,
+    required List<Color> gradient,
+    required Color bgColor,
+    required Color borderColor,
+    required Color textColor,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: bgColor,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: gradient,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: [
+                    BoxShadow(
+                      color: gradient.first.withValues(alpha: 0.25),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Icon(icon, color: Colors.white, size: 19),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: textColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -804,50 +944,54 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: borderColor),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: AppColors.border),
+          boxShadow: AppColors.cardShadow,
         ),
         child: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(10),
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
+                color: bgColor,
+                borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: borderColor),
               ),
-              child: Icon(icon, color: iconColor, size: 22),
+              child: Icon(icon, color: iconColor, size: 20),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                      color: iconColor,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
                   Text(
                     subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 11.5,
+                      fontSize: 11,
                       color: AppColors.textSecondary,
                     ),
                   ),
                 ],
               ),
             ),
-            Icon(Icons.arrow_forward_ios_rounded, color: iconColor.withValues(alpha: 0.6), size: 14),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted, size: 18),
           ],
         ),
       ),

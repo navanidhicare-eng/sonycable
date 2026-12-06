@@ -1,6 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../firebase_options.dart';
 import '../models/models.dart';
 import '../services/sms_service.dart';
 import '../services/whatsapp_service.dart';
@@ -25,20 +31,68 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   late TextEditingController _nameController;
   late TextEditingController _businessNameController;
   late TextEditingController _helplineController;
+  final _stateController = TextEditingController();
+  final _districtController = TextEditingController();
+  final _mandalController = TextEditingController();
+  final _villageController = TextEditingController();
+
   bool _isSaving = false;
+  bool _isSendingReset = false;
+  String _planName = '';
+  String _subStatus = '';
+  DateTime? _expiresAt;
+
+  String get _tenantAdminId =>
+      (widget.operator?.adminId.isNotEmpty == true)
+          ? widget.operator!.adminId
+          : widget.operatorUid;
+
+  String get _resolvedEmail {
+    final opEmail = widget.operator?.email.trim() ?? '';
+    if (opEmail.isNotEmpty) return opEmail;
+    return FirebaseAuth.instance.currentUser?.email?.trim() ?? '';
+  }
 
   @override
   void initState() {
     super.initState();
     _nameController = TextEditingController(
-      text: widget.operator?.name ?? 'Prasad',
+      text: widget.operator?.name ?? 'Operator',
     );
     _businessNameController = TextEditingController(
-      text: widget.operator?.businessName ?? 'Sony Cable Network',
+      text: widget.operator?.businessName ?? 'CableKhata',
     );
     _helplineController = TextEditingController(
       text: widget.operator?.helpline ?? widget.operator?.mobile ?? '9010737882',
     );
+    _loadTenantDetails();
+  }
+
+  Future<void> _loadTenantDetails() async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('tenants')
+          .doc(_tenantAdminId)
+          .get();
+      if (!doc.exists || !mounted) return;
+      final d = doc.data() ?? {};
+      final rawExp = d['validUntil'] ?? d['trialEndsAt'];
+      DateTime? parsedExp;
+      if (rawExp is Timestamp) {
+        parsedExp = rawExp.toDate();
+      } else if (rawExp is String) {
+        parsedExp = DateTime.tryParse(rawExp);
+      }
+      setState(() {
+        _stateController.text = (d['state'] ?? '').toString();
+        _districtController.text = (d['district'] ?? '').toString();
+        _mandalController.text = (d['mandal'] ?? '').toString();
+        _villageController.text = (d['village'] ?? '').toString();
+        _planName = (d['plan'] ?? 'trial').toString();
+        _subStatus = (d['status'] ?? 'trial').toString();
+        _expiresAt = parsedExp;
+      });
+    } catch (_) {}
   }
 
   @override
@@ -46,6 +100,10 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     _nameController.dispose();
     _businessNameController.dispose();
     _helplineController.dispose();
+    _stateController.dispose();
+    _districtController.dispose();
+    _mandalController.dispose();
+    _villageController.dispose();
     super.dispose();
   }
 
@@ -55,11 +113,14 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     final newName = _nameController.text.trim();
     final newBusinessName = _businessNameController.text.trim();
     final newHelpline = _helplineController.text.trim();
+    final state = _stateController.text.trim();
+    final district = _districtController.text.trim();
+    final mandal = _mandalController.text.trim();
+    final village = _villageController.text.trim();
 
     setState(() => _isSaving = true);
 
     try {
-      // 1. Update in Firestore 'staff' collection
       final staffQuery = await FirebaseFirestore.instance
           .collection('staff')
           .where('uid', isEqualTo: widget.operatorUid)
@@ -75,7 +136,28 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
         });
       }
 
-      // 2. Update local services and SharedPreferences cache
+      await FirebaseFirestore.instance.collection('tenants').doc(_tenantAdminId).set({
+        'businessName': newBusinessName,
+        'helpline': newHelpline,
+        'ownerName': newName,
+        'state': state,
+        'district': district,
+        'mandal': mandal,
+        'village': village,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      await FirebaseFirestore.instance.collection('users').doc(widget.operatorUid).set({
+        'name': newName,
+        'businessName': newBusinessName,
+        'mobile': newHelpline,
+        'state': state,
+        'district': district,
+        'mandal': mandal,
+        'village': village,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
       final resolvedName = (newBusinessName.trim().isEmpty ||
               newBusinessName.trim() == 'Sony Cable Network')
           ? 'SONY CABLE & DTH SERVICE'
@@ -89,15 +171,17 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
       await prefs.setString('operator_business_name', newBusinessName);
       await prefs.setString('operator_helpline', newHelpline);
 
+      HapticFeedback.lightImpact();
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
+          const SnackBar(
             content: Row(
-              children: const [
+              children: [
                 Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
                 SizedBox(width: 8),
                 Expanded(
-                  child: Text("Profile & Network Info saved successfully! ✅"),
+                  child: Text("Profile & Network Info saved successfully!"),
                 ),
               ],
             ),
@@ -121,16 +205,125 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     }
   }
 
+  Future<void> _sendPasswordReset() async {
+    final email = _resolvedEmail;
+    if (email.isEmpty || !email.contains('@')) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text("No valid registered email found for this account."),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isSendingReset = true);
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      HapticFeedback.lightImpact();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text("Password reset link sent to $email (check Inbox/Spam)."),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message ?? "Could not send password reset email."),
+            backgroundColor: AppColors.danger,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSendingReset = false);
+    }
+  }
+
+  void _openRenewPage() {
+    if (_tenantAdminId.isEmpty) return;
+    const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+    final baseUrl = definedBaseUrl.isNotEmpty
+        ? definedBaseUrl
+        : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+            ? 'http://localhost:9002'
+            : WhatsAppService.publicBaseUrl);
+    launchUrl(
+      Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(_tenantAdminId)}&plan=monthly'),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  Widget _buildSectionHeading(String title) {
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 14,
+          decoration: BoxDecoration(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+            letterSpacing: 1.1,
+            color: AppColors.textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+
+  InputDecoration _fieldDecoration({
+    required String label,
+    required String hint,
+    required IconData icon,
+    Color iconColor = AppColors.primary,
+  }) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      prefixIcon: Icon(icon, color: iconColor, size: 19),
+      filled: true,
+      fillColor: AppColors.inputBg,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final operatorName = _nameController.text.isNotEmpty ? _nameController.text : (widget.operator?.name ?? "Operator");
-    final initialLetter = operatorName.isNotEmpty ? operatorName[0].toUpperCase() : "P";
+    final operatorName = _nameController.text.isNotEmpty
+        ? _nameController.text
+        : (widget.operator?.name ?? "Operator");
+    final initialLetter = operatorName.isNotEmpty ? operatorName[0].toUpperCase() : "O";
+    final email = _resolvedEmail;
+    final role = widget.operator?.role.isNotEmpty == true ? widget.operator!.role : "Admin";
+    final daysLeft = _expiresAt?.difference(DateTime.now()).inDays;
+    final expStr = _expiresAt != null ? DateFormat('dd MMM yyyy').format(_expiresAt!) : 'Not Set';
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text(
-          "Operator Profile & Settings",
+          "Operator Profile & Security",
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
         ),
         backgroundColor: Colors.white,
@@ -147,119 +340,164 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Top Profile Card
+              // 1. CableKhata Navy-Teal Profile Hero Card
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [Color(0xFFFFF7ED), Color(0xFFFFFBEB)],
+                    colors: [Color(0xFF0B192C), Color(0xFF0F2A44), Color(0xFF0D9488)],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFFED7AA)),
-                  boxShadow: AppColors.cardShadow,
-                ),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 30,
-                      backgroundColor: AppColors.primary,
-                      child: Text(
-                        initialLetter,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 26,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  operatorName,
-                                  style: const TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 17,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981).withOpacity(0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Text(
-                                  "ACTIVE",
-                                  style: TextStyle(
-                                    color: Color(0xFF059669),
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            "📱 ${widget.operator?.mobile ?? 'N/A'}",
-                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            "🏢 ${_businessNameController.text.isNotEmpty ? _businessNameController.text : 'Sony Cable Network'}",
-                            style: const TextStyle(
-                              color: AppColors.primary,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primaryDark.withValues(alpha: 0.24),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
                     ),
                   ],
                 ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 26,
+                          backgroundColor: Colors.white,
+                          child: Text(
+                            initialLetter,
+                            style: const TextStyle(
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 22,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      operatorName,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 17.5,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFA7F3D0),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      role.toUpperCase(),
+                                      style: const TextStyle(
+                                        color: Color(0xFF065F46),
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                _businessNameController.text.isNotEmpty
+                                    ? _businessNameController.text
+                                    : 'CableKhata',
+                                style: const TextStyle(
+                                  color: Color(0xFF99F6E4),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (email.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  email,
+                                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (_expiresAt != null) ...[
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.11),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.workspace_premium_rounded, color: Color(0xFF99F6E4), size: 18),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    "${_planName.toUpperCase()} • ${_subStatus.toUpperCase()}",
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    "Valid until $expStr${daysLeft != null ? ' (${daysLeft >= 0 ? "$daysLeft days left" : "Expired"})' : ''}",
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 11,
+                                      fontFeatures: [FontFeature.tabularFigures()],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _openRenewPage,
+                              style: TextButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: AppColors.primaryDark,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                minimumSize: Size.zero,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              ),
+                              child: const Text(
+                                "Renew",
+                                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
-
               const SizedBox(height: 20),
 
-              // Network Setup Heading
-              Row(
-                children: [
-                  Container(
-                    width: 4,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    "NETWORK & HELPLINE DETAILS",
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 1.1,
-                      color: AppColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-
-              // Form Card
+              // 2. Network, Helpline & Location Details
+              _buildSectionHeading("NETWORK, HELPLINE & LOCATION DETAILS"),
+              const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
@@ -269,62 +507,38 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                   boxShadow: AppColors.cardShadow,
                 ),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Operator Name
-                    const Text(
-                      "Operator Name",
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                    ),
-                    const SizedBox(height: 6),
                     TextFormField(
                       controller: _nameController,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.person_outline_rounded, color: AppColors.primary),
-                        hintText: "e.g. Prasad",
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: _fieldDecoration(
+                        label: "Operator Name *",
+                        hint: "e.g. Prasad",
+                        icon: Icons.person_outline_rounded,
                       ),
                       validator: (val) => (val == null || val.trim().isEmpty) ? "Please enter your name" : null,
                       onChanged: (_) => setState(() {}),
                     ),
-
-                    const SizedBox(height: 16),
-
-                    // Cable Network / Business Name
-                    const Text(
-                      "Cable Network Name (Shown in Receipts & App)",
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                    ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 14),
                     TextFormField(
                       controller: _businessNameController,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.tv_rounded, color: Color(0xFFD97706)),
-                        hintText: "e.g. Sony Cable Network",
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: _fieldDecoration(
+                        label: "Network Name (Shown in Receipts & App) *",
+                        hint: "e.g. Sri Sai Cable Network",
+                        icon: Icons.tv_rounded,
+                        iconColor: AppColors.primaryDark,
                       ),
-                      validator: (val) => (val == null || val.trim().isEmpty) ? "Please enter your cable network name" : null,
+                      validator: (val) => (val == null || val.trim().isEmpty) ? "Please enter your network name" : null,
                       onChanged: (_) => setState(() {}),
                     ),
-
-                    const SizedBox(height: 16),
-
-                    // Helpline Number
-                    const Text(
-                      "Helpline Phone Number (Shown in Receipts)",
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                    ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 14),
                     TextFormField(
                       controller: _helplineController,
                       keyboardType: TextInputType.phone,
-                      decoration: InputDecoration(
-                        prefixIcon: const Icon(Icons.phone_in_talk_rounded, color: Color(0xFF059669)),
-                        hintText: "e.g. 9010737882",
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      decoration: _fieldDecoration(
+                        label: "Mobile / Helpline Number *",
+                        hint: "e.g. 9010737882",
+                        icon: Icons.phone_in_talk_rounded,
+                        iconColor: const Color(0xFF059669),
                       ),
                       validator: (val) {
                         if (val == null || val.trim().isEmpty) return "Please enter helpline number";
@@ -333,10 +547,59 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                       },
                       onChanged: (_) => setState(() {}),
                     ),
-
-                    const SizedBox(height: 20),
-
-                    // Save Button
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _stateController,
+                            decoration: _fieldDecoration(
+                              label: "State",
+                              hint: "Andhra Pradesh",
+                              icon: Icons.map_outlined,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _districtController,
+                            decoration: _fieldDecoration(
+                              label: "District",
+                              hint: "District",
+                              icon: Icons.location_city_outlined,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            controller: _mandalController,
+                            decoration: _fieldDecoration(
+                              label: "Mandal",
+                              hint: "Mandal",
+                              icon: Icons.account_balance_outlined,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            controller: _villageController,
+                            decoration: _fieldDecoration(
+                              label: "Village / Town",
+                              hint: "Village",
+                              icon: Icons.home_work_outlined,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
                     SizedBox(
                       width: double.infinity,
                       height: 48,
@@ -356,19 +619,90 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
                           elevation: 0,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-
               const SizedBox(height: 20),
 
+              // 3. Account & Password Security
+              _buildSectionHeading("ACCOUNT & PASSWORD SECURITY"),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.border),
+                  boxShadow: AppColors.cardShadow,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryBg,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.lock_reset_rounded, color: AppColors.primary, size: 20),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                "Reset Login Password",
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimary),
+                              ),
+                              Text(
+                                email.isNotEmpty
+                                    ? "Send a password reset link to $email"
+                                    : "Registered email not available",
+                                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton.icon(
+                        onPressed: (_isSendingReset || email.isEmpty) ? null : _sendPasswordReset,
+                        icon: _isSendingReset
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                              )
+                            : const Icon(Icons.mark_email_read_outlined, size: 18),
+                        label: Text(
+                          _isSendingReset ? "Sending Reset Link..." : "Send Password Reset Email",
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primaryDark,
+                          side: const BorderSide(color: AppColors.primaryBorder, width: 1.3),
+                          backgroundColor: AppColors.primaryBg,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 20),
 
-
-              // Message Preview Box
+              // 4. Live Customer Message Preview
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -379,8 +713,8 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: const [
+                    const Row(
+                      children: [
                         Icon(Icons.mark_chat_read_rounded, color: Color(0xFF16A34A), size: 18),
                         SizedBox(width: 8),
                         Text(
@@ -391,6 +725,7 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                     ),
                     const SizedBox(height: 8),
                     Container(
+                      width: double.infinity,
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
                         color: Colors.white,
@@ -409,7 +744,6 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 30),
             ],
           ),

@@ -14,6 +14,7 @@ export interface CreateOrderInput {
   customerMobile: string;
   amountInRupees: number;
   returnBaseUrl: string;
+  returnPath?: string;
 }
 
 export interface CreateOrderOutput {

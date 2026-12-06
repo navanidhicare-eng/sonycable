@@ -4,17 +4,62 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
+import 'tenant_queries.dart';
+
+class TenantSubscription {
+  final String plan;
+  final String status;
+  final DateTime? expiresAt;
+  final String businessName;
+
+  const TenantSubscription({
+    required this.plan,
+    required this.status,
+    required this.expiresAt,
+    required this.businessName,
+  });
+
+  bool get isExpired =>
+      expiresAt != null && expiresAt!.isBefore(DateTime.now());
+
+  bool get isSuspended => status == 'suspended';
+
+  bool get isBlocked =>
+      isSuspended || status == 'expired' || isExpired;
+
+  int get daysRemaining {
+    if (expiresAt == null) return 999;
+    final diff = expiresAt!.difference(DateTime.now()).inDays;
+    return diff < 0 ? 0 : diff;
+  }
+}
 
 class AuthService extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  User? get currentUser => _auth.currentUser;
+  bool _isRegistering = false;
+
+  User? get currentUser => _isRegistering ? null : _auth.currentUser;
   OperatorModel? _currentOperator;
   OperatorModel? get currentOperator => _currentOperator;
 
+  TenantSubscription? _subscription;
+  TenantSubscription? get subscription => _subscription;
+
   bool _isLoading = true;
   bool get isLoading => _isLoading;
+
+  Future<String?> sendPasswordReset(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return e.message ?? "Could not send password reset email.";
+    } catch (e) {
+      return e.toString();
+    }
+  }
 
   AuthService() {
     _init();
@@ -30,6 +75,7 @@ class AuthService extends ChangeNotifier {
     });
 
     _auth.authStateChanges().listen((user) async {
+      if (_isRegistering) return;
       if (user != null) {
         try {
           await fetchOperatorProfile(user.uid).timeout(
@@ -39,6 +85,7 @@ class AuthService extends ChangeNotifier {
         } catch (_) {}
       } else {
         _currentOperator = null;
+        _subscription = null;
       }
       _isLoading = false;
       notifyListeners();
@@ -60,6 +107,7 @@ class AuthService extends ChangeNotifier {
 
       if (snap.docs.isNotEmpty) {
         _currentOperator = OperatorModel.fromFirestore(snap.docs.first);
+        await TenantQueries.setAdminId(_currentOperator!.adminId);
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('operator_name', _currentOperator!.name);
         await prefs.setString('operator_role', _currentOperator!.role);
@@ -68,6 +116,62 @@ class AuthService extends ChangeNotifier {
         await prefs.setString('operator_helpline', _currentOperator!.helpline);
         await prefs.setString('operator_mobile', _currentOperator!.mobile);
         notifyListeners();
+        await _loadTenantSubscription(_currentOperator!.adminId);
+        return _currentOperator;
+      }
+
+      // Check users/{uid} + tenants/{uid} for Tenant Admin / Owner accounts
+      final userDoc = await _firestore
+          .collection('users')
+          .doc(uid)
+          .get()
+          .timeout(const Duration(seconds: 4));
+      if (userDoc.exists) {
+        final uData = userDoc.data() ?? {};
+        final resolvedAdminId = (uData['adminId'] ?? uid).toString().trim();
+        String businessName = (uData['businessName'] ?? uData['name'] ?? '').toString().trim();
+        String helpline = (uData['mobile'] ?? '').toString().trim();
+
+        if (businessName.isEmpty || helpline.isEmpty) {
+          final tenantDoc = await _firestore
+              .collection('tenants')
+              .doc(resolvedAdminId)
+              .get()
+              .timeout(const Duration(seconds: 4));
+          if (tenantDoc.exists) {
+            final tData = tenantDoc.data() ?? {};
+            if (businessName.isEmpty) {
+              businessName = (tData['businessName'] ?? '').toString().trim();
+            }
+            if (helpline.isEmpty) {
+              helpline = (tData['helpline'] ?? tData['mobile'] ?? '').toString().trim();
+            }
+          }
+        }
+
+        _currentOperator = OperatorModel(
+          id: uid,
+          uid: uid,
+          name: (uData['name'] ?? _auth.currentUser?.email?.split('@').first ?? 'Admin').toString(),
+          email: (uData['email'] ?? _auth.currentUser?.email ?? '').toString(),
+          mobile: helpline,
+          role: (uData['role'] ?? 'Admin').toString(),
+          adminId: resolvedAdminId.isNotEmpty ? resolvedAdminId : uid,
+          areas: [],
+          status: (uData['status'] ?? 'active').toString(),
+          businessName: businessName.isNotEmpty ? businessName : 'CableKhata',
+          helpline: helpline,
+        );
+        await TenantQueries.setAdminId(_currentOperator!.adminId);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('operator_name', _currentOperator!.name);
+        await prefs.setString('operator_role', _currentOperator!.role);
+        await prefs.setString('admin_id', _currentOperator!.adminId);
+        await prefs.setString('operator_business_name', _currentOperator!.businessName);
+        await prefs.setString('operator_helpline', _currentOperator!.helpline);
+        await prefs.setString('operator_mobile', _currentOperator!.mobile);
+        notifyListeners();
+        await _loadTenantSubscription(_currentOperator!.adminId);
         return _currentOperator;
       }
     } catch (e) {
@@ -77,12 +181,12 @@ class AuthService extends ChangeNotifier {
     // Offline / fallback cache so operator is NEVER blocked
     try {
       final prefs = await SharedPreferences.getInstance();
-      final cachedName = prefs.getString('operator_name') ?? 'Prasad';
+      final cachedName = prefs.getString('operator_name') ?? 'Operator';
       final cachedRole = prefs.getString('operator_role') ?? 'Cable Operator';
-      final cachedAdmin = prefs.getString('admin_id') ?? 'yElLWtpRRWdcHNRwu4aKbwR5AzU2';
-      final cachedBusiness = prefs.getString('operator_business_name') ?? 'Sony Cable Network';
-      final cachedHelpline = prefs.getString('operator_helpline') ?? '9010737882';
-      final cachedMobile = prefs.getString('operator_mobile') ?? '9010737882';
+      final cachedAdmin = prefs.getString('admin_id') ?? uid;
+      final cachedBusiness = prefs.getString('operator_business_name') ?? 'CableKhata';
+      final cachedHelpline = prefs.getString('operator_helpline') ?? '';
+      final cachedMobile = prefs.getString('operator_mobile') ?? '';
       _currentOperator = OperatorModel(
         id: uid,
         uid: uid,
@@ -144,11 +248,154 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  Future<String?> registerTenantOperator({
+    required String ownerName,
+    required String businessName,
+    required String mobile,
+    required String email,
+    required String password,
+    String state = '',
+    String district = '',
+    String mandal = '',
+    String village = '',
+  }) async {
+    _isRegistering = true;
+    try {
+      final credential = await _auth
+          .createUserWithEmailAndPassword(
+            email: email.trim(),
+            password: password.trim(),
+          )
+          .timeout(const Duration(seconds: 12));
+
+      final user = credential.user;
+      if (user == null) {
+        _isRegistering = false;
+        return "Signup failed: Could not create user.";
+      }
+
+      final uid = user.uid;
+      int trialDays = 14;
+      try {
+        final plansDoc = await _firestore
+            .collection('app_config')
+            .doc('saas_plans')
+            .get()
+            .timeout(const Duration(seconds: 3));
+        if (plansDoc.exists) {
+          final rawTrial = plansDoc.data()?['trialDays'];
+          if (rawTrial is int && rawTrial > 0) {
+            trialDays = rawTrial;
+          } else if (rawTrial != null) {
+            trialDays = int.tryParse(rawTrial.toString()) ?? 14;
+          }
+        }
+      } catch (_) {}
+
+      final now = DateTime.now();
+      final trialEndsAt = now.add(Duration(days: trialDays));
+
+      await _firestore.collection('users').doc(uid).set({
+        'uid': uid,
+        'email': email.trim(),
+        'name': ownerName.trim(),
+        'businessName': businessName.trim(),
+        'mobile': mobile.trim(),
+        'state': state.trim(),
+        'district': district.trim(),
+        'mandal': mandal.trim(),
+        'village': village.trim(),
+        'role': 'Admin',
+        'adminId': uid,
+        'status': 'active',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      await _firestore.collection('tenants').doc(uid).set({
+        'adminId': uid,
+        'ownerName': ownerName.trim(),
+        'ownerEmail': email.trim(),
+        'businessName': businessName.trim(),
+        'helpline': mobile.trim(),
+        'state': state.trim(),
+        'district': district.trim(),
+        'mandal': mandal.trim(),
+        'village': village.trim(),
+        'plan': 'trial',
+        'status': 'trial',
+        'trialEndsAt': Timestamp.fromDate(trialEndsAt),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      await fetchOperatorProfile(uid);
+      _isRegistering = false;
+      Future.microtask(notifyListeners);
+      return null;
+    } on FirebaseAuthException catch (e) {
+      _isRegistering = false;
+      if (e.code == 'email-already-in-use') {
+        return "This email is already registered. Please sign in.";
+      }
+      if (e.code == 'weak-password') {
+        return "Password must be at least 6 characters.";
+      }
+      return e.message ?? "Signup failed.";
+    } catch (e) {
+      _isRegistering = false;
+      return "Signup error: ${e.toString()}";
+    }
+  }
+
+  Future<void> _loadTenantSubscription(String adminId) async {
+    if (adminId.trim().isEmpty) return;
+    try {
+      final doc = await _firestore
+          .collection('tenants')
+          .doc(adminId)
+          .get()
+          .timeout(const Duration(seconds: 4));
+
+      if (!doc.exists) {
+        _subscription = null;
+        notifyListeners();
+        return;
+      }
+
+      final data = doc.data() ?? {};
+      DateTime? parseTs(dynamic val) {
+        if (val is Timestamp) return val.toDate();
+        if (val is String) return DateTime.tryParse(val);
+        return null;
+      }
+
+      final validUntil = parseTs(data['validUntil']);
+      final trialEndsAt = parseTs(data['trialEndsAt']);
+
+      _subscription = TenantSubscription(
+        plan: (data['plan'] ?? 'trial').toString(),
+        status: (data['status'] ?? 'trial').toString(),
+        expiresAt: validUntil ?? trialEndsAt,
+        businessName: (data['businessName'] ?? 'CableKhata').toString(),
+      );
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error loading tenant subscription: $e');
+    }
+  }
+
+  Future<void> refreshSubscription() async {
+    final adminId = _currentOperator?.adminId ?? _auth.currentUser?.uid ?? '';
+    await _loadTenantSubscription(adminId);
+  }
+
   Future<void> logout() async {
     await _auth.signOut();
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     _currentOperator = null;
+    _subscription = null;
     notifyListeners();
   }
 }

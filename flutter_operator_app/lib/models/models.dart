@@ -84,11 +84,8 @@ class CablePackage {
     this.operatorUid,
   });
 
-  /// Effective MSO cost: if set, use it; otherwise fallback to 70% of price
-  double get effectiveMsoAmount {
-    if (msoAmount > 0) return msoAmount;
-    return (price * 0.70).roundToDouble();
-  }
+  /// Effective MSO cost configured on the package (0 if not set, never hardcoded).
+  double get effectiveMsoAmount => msoAmount > 0 ? msoAmount : 0.0;
 
   /// Expected profit per recharge
   double get profitMargin => price - effectiveMsoAmount;
@@ -176,15 +173,11 @@ class RechargeRecord {
     final months = (data['months'] is int) ? (data['months'] as int) : 1;
 
     // Determine MSO cost:
-    // 1. Explicitly recorded in transaction (best)
+    // 1. Explicitly recorded in transaction
     // 2. Or from package definition
-    // 3. Or fallback to 70% of amount
     double mso = parseDouble(data['msoCost'] ?? data['msoAmount']);
     if (mso <= 0 && packageMap != null && packageMap.containsKey(packageId)) {
       mso = packageMap[packageId]!.effectiveMsoAmount * months;
-    }
-    if (mso <= 0) {
-      mso = (amount * 0.70).roundToDouble();
     }
 
     return RechargeRecord(

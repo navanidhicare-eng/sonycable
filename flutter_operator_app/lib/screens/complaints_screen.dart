@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
+import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_modals.dart';
+import '../widgets/primary_add_button.dart';
 
 class ComplaintsScreen extends StatefulWidget {
   final String operatorName;
@@ -39,7 +41,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> with SingleTickerPr
   }
 
   Future<void> _openNewComplaint() async {
-    final custSnap = await FirebaseFirestore.instance.collection('customers').get();
+    final custSnap = await TenantQueries.customersGet();
     final allCustomers = custSnap.docs.map((d) => Customer.fromFirestore(d)).toList();
 
     if (mounted) {
@@ -70,12 +72,10 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> with SingleTickerPr
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primary, size: 24),
-            tooltip: "New Complaint",
-            onPressed: _openNewComplaint,
+          PrimaryAddButton(
+            label: "Complaint",
+            onTap: _openNewComplaint,
           ),
-          const SizedBox(width: 6),
         ],
         bottom: TabBar(
           controller: _tabController,
@@ -90,14 +90,12 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> with SingleTickerPr
         ),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('complaints')
-            .orderBy('createdAt', descending: true)
-            .snapshots(),
+        stream: TenantQueries.complaintsStream(),
         builder: (context, snapshot) {
           final allComplaints = snapshot.hasData
               ? snapshot.data!.docs.map((d) => ComplaintModel.fromFirestore(d)).toList()
               : <ComplaintModel>[];
+          allComplaints.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
           final pending = allComplaints.where((c) => c.status.toLowerCase() == 'pending').toList();
           final resolved = allComplaints.where((c) => c.status.toLowerCase() == 'resolved').toList();

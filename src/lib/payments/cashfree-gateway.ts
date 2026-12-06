@@ -49,7 +49,11 @@ export class CashfreeGateway extends BasePaymentGateway {
 
     const safeDocId = input.customerDocId.replace(/[^a-zA-Z0-9_-]/g, "");
     const orderId = `cf_sony_${safeDocId.slice(0, 12)}_${Date.now()}`.slice(0, 48);
-    const returnUrl = `${input.returnBaseUrl}/pay?id=${encodeURIComponent(input.customerDocId)}&order_id=${encodeURIComponent(orderId)}`;
+    const defaultPath = `/pay?id=${encodeURIComponent(input.customerDocId)}&order_id=${encodeURIComponent(orderId)}`;
+    const customPath = input.returnPath
+      ? `${input.returnPath}${input.returnPath.includes("?") ? "&" : "?"}order_id=${encodeURIComponent(orderId)}`
+      : defaultPath;
+    const returnUrl = `${input.returnBaseUrl}${customPath}`;
 
     const res = await fetch(`${baseUrl}/orders`, {
       method: "POST",

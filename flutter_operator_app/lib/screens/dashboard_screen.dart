@@ -1,14 +1,21 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../firebase_options.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
+import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../services/nxt_digital_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_modals.dart';
+import '../widgets/feature_spotlight_tour.dart';
 import '../widgets/nxt_digital_modals.dart';
 import '../widgets/barcode_scanner_modal.dart';
 import 'customers_screen.dart';
@@ -36,14 +43,178 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final GlobalKey _drawerMenuKey = GlobalKey();
+  final GlobalKey _kpiSectionKey = GlobalKey();
+  final GlobalKey _quickActionsKey = GlobalKey();
+  final GlobalKey _stbLocatorKey = GlobalKey();
+  final GlobalKey _bottomNavKey = GlobalKey();
   int _currentTabIndex = 0;
+  bool _shownExpiryPopup = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateService.checkOnStartup(context);
+      _maybeShowExpiryReminder();
+      _maybeStartOnboardingTour();
     });
+    widget.authService.addListener(_onAuthChanged);
+  }
+
+  Future<void> _maybeStartOnboardingTour() async {
+    final uid = widget.authService.currentUser?.uid;
+    if (uid == null || uid.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final pending = prefs.getBool('onboarding_tour_pending_$uid') ?? false;
+    if (!pending || !mounted) return;
+    await prefs.setBool('onboarding_tour_pending_$uid', false);
+    await prefs.setBool('onboarding_tour_seen_$uid', true);
+    await Future.delayed(const Duration(milliseconds: 450));
+    if (mounted) {
+      _startFeatureTour();
+    }
+  }
+
+  Future<void> _startFeatureTour() async {
+    if (_currentTabIndex != 0) {
+      setState(() => _currentTabIndex = 0);
+      await Future.delayed(const Duration(milliseconds: 120));
+    }
+    if (!mounted) return;
+    await FeatureSpotlightTour.show(
+      context: context,
+      steps: [
+        SpotlightStep(
+          targetKey: _drawerMenuKey,
+          title: "All Operator Tools & Settings",
+          description: "Open the sidebar anytime to manage your Lines, Packages, Collections, Reports, Profile, and Optical Power Calculator.",
+          icon: Icons.menu_rounded,
+          borderRadius: 12,
+        ),
+        SpotlightStep(
+          targetKey: _kpiSectionKey,
+          title: "Live Business Pulse",
+          description: "Track Total Outstanding dues, Today's Collection, Monthly Revenue, and Pending Complaints in real time.",
+          icon: Icons.analytics_rounded,
+          borderRadius: 18,
+        ),
+        SpotlightStep(
+          targetKey: _quickActionsKey,
+          title: "1-Tap Quick Actions",
+          description: "Add new subscribers, collect dues, or send instant WhatsApp & SMS expiry reminders right from here.",
+          icon: Icons.flash_on_rounded,
+          borderRadius: 16,
+        ),
+        SpotlightStep(
+          targetKey: _stbLocatorKey,
+          title: "Quick STB & Customer Locator",
+          description: "Type any STB, VC, or Mobile number to jump straight to Collect Due, Recharge, or Subscriber Ledger.",
+          icon: Icons.qr_code_scanner_rounded,
+          borderRadius: 18,
+        ),
+        SpotlightStep(
+          targetKey: _bottomNavKey,
+          title: "Fast Bottom Navigation",
+          description: "Switch between Dashboard, Customers, Reminders, Complaints, and Collections with a single tap.",
+          icon: Icons.dashboard_rounded,
+          borderRadius: 14,
+        ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    widget.authService.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowExpiryReminder());
+    }
+  }
+
+  void _openSubscribeCheckout() {
+    final op = widget.authService.currentOperator;
+    final adminId = op?.adminId.isNotEmpty == true
+        ? op!.adminId
+        : (widget.authService.currentUser?.uid ?? '');
+    if (adminId.isEmpty) return;
+    const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+    final baseUrl = definedBaseUrl.isNotEmpty
+        ? definedBaseUrl
+        : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+            ? 'http://localhost:9002'
+            : WhatsAppService.publicBaseUrl);
+    launchUrl(
+      Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  void _maybeShowExpiryReminder() {
+    if (_shownExpiryPopup || !mounted) return;
+    final sub = widget.authService.subscription;
+    if (sub == null || sub.isBlocked || sub.expiresAt == null) return;
+    if (sub.daysRemaining > 3) return;
+
+    _shownExpiryPopup = true;
+    final expStr = DateFormat('dd MMM yyyy').format(sub.expiresAt!);
+    final isTrial = sub.status == 'trial';
+    final days = sub.daysRemaining;
+    final dayLabel = days == 0 ? "today" : "in $days day${days == 1 ? '' : 's'}";
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.primaryBg,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.notifications_active_rounded, color: AppColors.primary, size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                isTrial ? "Free Trial Ending Soon" : "Plan Expiring Soon",
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          "Your CableKhata ${isTrial ? 'free trial' : '${sub.plan.toUpperCase()} plan'} expires $dayLabel ($expStr).\n\nRenew now to avoid interruption to your billing & collections.",
+          style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text("Later"),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openSubscribeCheckout();
+            },
+            icon: const Icon(Icons.lock_open_rounded, size: 16),
+            label: const Text("Renew Now", style: TextStyle(fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _confirmLogout(BuildContext context) {
@@ -91,6 +262,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  Widget _buildDrawerSectionHeader(String title) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+      child: Row(
+        children: [
+          Container(
+            width: 3.5,
+            height: 11,
+            decoration: BoxDecoration(
+              color: AppColors.primary,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            title,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.25,
+              color: const Color(0xFF64748B),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDrawerItem({
     required IconData icon,
     required String label,
@@ -99,37 +298,64 @@ class _DashboardScreenState extends State<DashboardScreen> {
     Color? iconColor,
     Widget? trailing,
   }) {
+    final resolvedColor = iconColor ?? AppColors.primary;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       decoration: BoxDecoration(
-        color: isActive ? AppColors.primaryBg : Colors.transparent,
+        gradient: isActive
+            ? const LinearGradient(
+                colors: [Color(0xFFCCFBF1), Color(0xFFF0FDFA)],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              )
+            : null,
+        color: isActive ? null : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         border: isActive
-            ? Border.all(color: AppColors.primaryBorder)
+            ? Border.all(color: const Color(0xFF99F6E4))
             : Border.all(color: Colors.transparent),
       ),
       child: ListTile(
         dense: true,
-        leading: Container(
-          padding: const EdgeInsets.all(7),
-          decoration: BoxDecoration(
-            color: isActive
-                ? AppColors.primary
-                : (iconColor != null ? iconColor.withOpacity(0.12) : AppColors.surfaceSecondary),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: isActive ? Colors.white : (iconColor ?? AppColors.textSecondary),
-          ),
+        visualDensity: const VisualDensity(vertical: -1),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 3.5,
+              height: isActive ? 22 : 0,
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: isActive
+                    ? AppColors.primary
+                    : resolvedColor.withOpacity(0.11),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: isActive ? Colors.white : resolvedColor,
+              ),
+            ),
+          ],
         ),
         title: Text(
           label,
-          style: TextStyle(
-            color: isActive ? AppColors.primaryDark : AppColors.textPrimary,
-            fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
-            fontSize: 13.5,
+          style: GoogleFonts.plusJakartaSans(
+            color: isActive ? const Color(0xFF0F2A44) : const Color(0xFF1E293B),
+            fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+            fontSize: 13,
+            letterSpacing: -0.1,
           ),
         ),
         trailing: trailing,
@@ -140,475 +366,515 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildSidebarDrawer(BuildContext context, OperatorModel? operator) {
-    final operatorName = operator?.name ?? "Prasad";
+    final operatorName = operator?.name ?? "Operator";
     final operatorMobile = operator?.mobile.isNotEmpty == true ? operator!.mobile : "9010737882";
     final areasCount = operator?.areas.length ?? 0;
+    final sub = widget.authService.subscription;
+    final daysLeft = sub?.daysRemaining ?? 0;
+    final isTrial = sub?.status == 'trial' || sub?.plan == 'trial';
 
     return Drawer(
-      backgroundColor: Colors.white,
-      child: SafeArea(
-        child: Column(
-          children: [
-            // Header
-            Container(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 16),
-              decoration: const BoxDecoration(
-                color: AppColors.primaryBg,
-                border: Border(bottom: BorderSide(color: AppColors.primaryBorder)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          operator?.businessName ?? "Sony Cable Network",
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 17,
-                            letterSpacing: -0.3,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          "Operator Dashboard",
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 11,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, color: AppColors.textSecondary, size: 20),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
+      backgroundColor: const Color(0xFFF8FAFC),
+      child: Column(
+        children: [
+          // CableKhata Branded Midnight-Navy to Teal Header + Profile Card
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              MediaQuery.of(context).padding.top + 14,
+              12,
+              16,
+            ),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFF0B192C), Color(0xFF0F2A44), Color(0xFF0D9488)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
             ),
-
-            // Operator Profile Box (Clickable Profile & Network Settings)
-            InkWell(
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => OperatorProfileScreen(
-                      operator: operator,
-                      operatorUid: widget.authService.currentUser?.uid ?? "",
-                    ),
-                  ),
-                ).then((_) => setState(() {}));
-              },
-              borderRadius: BorderRadius.circular(14),
-              child: Container(
-                margin: const EdgeInsets.all(12),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: AppColors.border),
-                  boxShadow: AppColors.cardShadow,
-                ),
-                child: Row(
+            child: Column(
+              children: [
+                Row(
                   children: [
-                    CircleAvatar(
-                      radius: 20,
-                      backgroundColor: AppColors.primary,
-                      child: Text(
-                        operatorName.isNotEmpty ? operatorName[0].toUpperCase() : "P",
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                    Container(
+                      width: 40,
+                      height: 40,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(11),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.18),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Image.asset(
+                        'assets/images/app_icon.png',
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Icon(
+                          Icons.tv_rounded,
+                          color: AppColors.primaryDark,
+                          size: 22,
+                        ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 11),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Text(
+                            operator?.businessName.isNotEmpty == true
+                                ? operator!.businessName
+                                : "CableKhata",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.plusJakartaSans(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16.5,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          Text(
+                            "CableKhata Operator Portal",
+                            style: GoogleFonts.plusJakartaSans(
+                              color: const Color(0xFF99F6E4),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close_rounded, color: Colors.white70, size: 20),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                // Clickable Operator Profile Card
+                InkWell(
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => OperatorProfileScreen(
+                          operator: operator,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    ).then((_) => setState(() {}));
+                  },
+                  borderRadius: BorderRadius.circular(14),
+                  child: Container(
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.11),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.white.withOpacity(0.2)),
+                    ),
+                    child: Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 19,
+                          backgroundColor: Colors.white,
+                          child: Text(
+                            operatorName.isNotEmpty ? operatorName[0].toUpperCase() : "O",
+                            style: GoogleFonts.plusJakartaSans(
+                              color: AppColors.primaryDark,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Flexible(
-                                child: Text(
-                                  operatorName,
-                                  style: const TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      operatorName,
+                                      style: GoogleFonts.plusJakartaSans(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                      ),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF10B981).withOpacity(0.25),
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(color: const Color(0xFF6EE7B7).withOpacity(0.5)),
+                                    ),
+                                    child: Text(
+                                      isTrial ? "TRIAL" : "ACTIVE",
+                                      style: GoogleFonts.plusJakartaSans(
+                                        color: const Color(0xFFA7F3D0),
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFF10B981).withOpacity(0.15),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Text(
-                                  "ACTIVE",
-                                  style: TextStyle(
-                                    color: Color(0xFF059669),
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                              const SizedBox(height: 2),
+                              Text(
+                                "$operatorMobile${areasCount > 0 ? ' • $areasCount Lines' : ''}",
+                                style: GoogleFonts.plusJakartaSans(
+                                  color: Colors.white70,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            "📱 $operatorMobile",
-                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                        ),
+                        const Icon(Icons.chevron_right_rounded, size: 18, color: Colors.white70),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Scrollable Grouped Menu Items
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.only(top: 4, bottom: 16),
+              children: [
+                _buildDrawerSectionHeader("DAILY OPERATIONS"),
+                _buildDrawerItem(
+                  icon: Icons.dashboard_rounded,
+                  label: "Dashboard",
+                  isActive: _currentTabIndex == 0,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 0);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.people_alt_rounded,
+                  label: "Customers Directory",
+                  isActive: _currentTabIndex == 1,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 1);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.notifications_active_rounded,
+                  label: "Recharge Reminders",
+                  isActive: _currentTabIndex == 2,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 2);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.message_rounded,
+                  label: "Customer Complaints",
+                  isActive: _currentTabIndex == 3,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 3);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.history_rounded,
+                  label: "My Collections History",
+                  isActive: _currentTabIndex == 4,
+                  onTap: () {
+                    Navigator.pop(context);
+                    setState(() => _currentTabIndex = 4);
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.menu_book_rounded,
+                  label: "Customer Ledger / Passbook",
+                  iconColor: const Color(0xFF0284C7),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CustomerLedgerScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                          businessName: operator?.businessName,
+                          helpline: operator?.helpline,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+                _buildDrawerSectionHeader("FINANCE & REPORTS"),
+                _buildDrawerItem(
+                  icon: Icons.query_stats_rounded,
+                  label: "Recharge Expenses & Profit",
+                  iconColor: const Color(0xFFD97706),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => RechargeExpensesScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.picture_as_pdf_rounded,
+                  label: "Customer Reports",
+                  iconColor: const Color(0xFFE11D48),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ReportsScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+                _buildDrawerSectionHeader("NETWORK & TOOLS"),
+                _buildDrawerItem(
+                  icon: Icons.alt_route_rounded,
+                  label: "My Lines (Locations)",
+                  iconColor: AppColors.primary,
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => MyLinesScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.account_tree_rounded,
+                  label: "Line Design (Fiber Map)",
+                  iconColor: const Color(0xFF0284C7),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LineDesignScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.calculate_rounded,
+                  label: "Optical Power Calculator",
+                  iconColor: const Color(0xFFF59E0B),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const OpticalPowerCalculatorScreen(),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.layers_rounded,
+                  label: "My Packages (Recharge Plans)",
+                  iconColor: const Color(0xFF16A34A),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => MyPackagesScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.satellite_alt_rounded,
+                  label: "NXT Digital Portal Login",
+                  iconColor: const Color(0xFF0284C7),
+                  onTap: () {
+                    Navigator.pop(context);
+                    NxtDigitalModals.showSettingsModal(context);
+                  },
+                ),
+
+                _buildDrawerSectionHeader("ACCOUNT & PLAN"),
+                _buildDrawerItem(
+                  icon: Icons.workspace_premium_rounded,
+                  label: "My Plan / Renew Subscription",
+                  iconColor: AppColors.primary,
+                  trailing: sub != null
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: daysLeft <= 3 ? AppColors.dangerBg : AppColors.primaryBg,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: daysLeft <= 3 ? AppColors.dangerBorder : AppColors.primaryBorder,
+                            ),
                           ),
-                          if (areasCount > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 2),
-                              child: Text(
-                                "📍 $areasCount Assigned Lines",
-                                style: const TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                          child: Text(
+                            daysLeft > 0 ? "${daysLeft}d" : "Renew",
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              color: daysLeft <= 3 ? AppColors.danger : AppColors.primary,
+                            ),
+                          ),
+                        )
+                      : null,
+                  onTap: () {
+                    Navigator.pop(context);
+                    final adminId = operator?.adminId.isNotEmpty == true
+                        ? operator!.adminId
+                        : (widget.authService.currentUser?.uid ?? '');
+                    if (adminId.isNotEmpty) {
+                      const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+                      final baseUrl = definedBaseUrl.isNotEmpty
+                          ? definedBaseUrl
+                          : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+                              ? 'http://localhost:9002'
+                              : WhatsAppService.publicBaseUrl);
+                      launchUrl(
+                        Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    }
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.tour_rounded,
+                  label: "Replay App Tour",
+                  iconColor: AppColors.primary,
+                  onTap: () {
+                    Navigator.pop(context);
+                    _startFeatureTour();
+                  },
+                ),
+                _buildDrawerItem(
+                  icon: Icons.system_update_rounded,
+                  label: "Check for Updates",
+                  iconColor: const Color(0xFF10B981),
+                  onTap: () {
+                    Navigator.pop(context);
+                    UpdateService.checkManually(context);
+                  },
+                ),
+              ],
+            ),
+          ),
+
+          // Footer Logout
+          Container(
+            padding: EdgeInsets.fromLTRB(
+              14,
+              10,
+              14,
+              MediaQuery.of(context).padding.bottom + 12,
+            ),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                InkWell(
+                  onTap: () => _confirmLogout(context),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.logout_rounded, color: Color(0xFFDC2626), size: 18),
+                            SizedBox(width: 10),
+                            Text(
+                              "Logout",
+                              style: TextStyle(
+                                color: Color(0xFF991B1B),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13.5,
                               ),
                             ),
-                        ],
-                      ),
-                    ),
-                    const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.textMuted),
-                  ],
-                ),
-              ),
-            ),
-
-            // Scrollable Menu Items
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                children: [
-                  // Overview Section
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                    child: Row(
-                      children: [
+                          ],
+                        ),
                         Container(
-                          width: 4,
-                          height: 12,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                           decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(2),
+                            color: const Color(0xFFDC2626),
+                            borderRadius: BorderRadius.circular(6),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "OVERVIEW",
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.dashboard_rounded,
-                    label: "Dashboard",
-                    isActive: _currentTabIndex == 0,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 0);
-                    },
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  // Operations & Services
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 4,
-                          height: 12,
-                          decoration: BoxDecoration(
-                            color: AppColors.primary,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "OPERATIONS & SERVICES",
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.people_alt_rounded,
-                    label: "Customers Directory",
-                    isActive: _currentTabIndex == 1,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 1);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.notifications_active_rounded,
-                    label: "Recharge Reminders",
-                    isActive: _currentTabIndex == 2,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 2);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.message_rounded,
-                    label: "Customer Complaints",
-                    isActive: _currentTabIndex == 3,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 3);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.history_rounded,
-                    label: "My Collections History",
-                    isActive: _currentTabIndex == 4,
-                    onTap: () {
-                      Navigator.pop(context);
-                      setState(() => _currentTabIndex = 4);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.menu_book_rounded,
-                    label: "Customer Ledger / Passbook",
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => CustomerLedgerScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                            businessName: operator?.businessName,
-                            helpline: operator?.helpline,
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.query_stats_rounded,
-                    label: "Recharge Expenses & Profit",
-                    iconColor: const Color(0xFFD97706),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => RechargeExpensesScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.picture_as_pdf_rounded,
-                    label: "Customer Reports",
-                    iconColor: const Color(0xFFE11D48),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ReportsScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-
-                  // MY NETWORK SETUP (MY LINES & PACKAGES)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.tune_rounded, size: 12, color: AppColors.textMuted),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "MY NETWORK SETUP",
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2,
-                            color: AppColors.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.alt_route_rounded,
-                    label: "My Lines (Locations)",
-                    iconColor: AppColors.primary,
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => MyLinesScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.account_tree_rounded,
-                    label: "Line Design (Fiber Map)",
-                    iconColor: const Color(0xFF0284C7),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => LineDesignScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.calculate_rounded,
-                    label: "Optical Power Calculator",
-                    iconColor: const Color(0xFFF59E0B),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const OpticalPowerCalculatorScreen(),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.layers_rounded,
-                    label: "My Packages (Recharge Plans)",
-                    iconColor: const Color(0xFF16A34A),
-                    onTap: () {
-                      Navigator.pop(context);
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => MyPackagesScreen(
-                            operatorName: operatorName,
-                            operatorUid: widget.authService.currentUser?.uid ?? "",
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.satellite_alt_rounded,
-                    label: "NXT Digital Portal Login",
-                    iconColor: const Color(0xFF0284C7),
-                    onTap: () {
-                      Navigator.pop(context);
-                      NxtDigitalModals.showSettingsModal(context);
-                    },
-                  ),
-                  _buildDrawerItem(
-                    icon: Icons.system_update_rounded,
-                    label: "Check for Updates",
-                    iconColor: const Color(0xFF10B981),
-                    onTap: () {
-                      Navigator.pop(context);
-                      UpdateService.checkManually(context);
-                    },
-                  ),
-                ],
-              ),
-            ),
-
-            // Footer Logout
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: AppColors.border)),
-              ),
-              child: InkWell(
-                onTap: () => _confirmLogout(context),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFEF2F2),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: const Color(0xFFFECACA)),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.logout_rounded, color: Color(0xFFDC2626), size: 18),
-                          SizedBox(width: 10),
-                          Text(
-                            "Logout",
+                          child: const Text(
+                            "EXIT",
                             style: TextStyle(
-                              color: Color(0xFF991B1B),
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13.5,
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
                             ),
                           ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDC2626),
-                          borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Text(
-                          "EXIT",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.5,
-                          ),
-                        ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
+                const SizedBox(height: 8),
+                const Text(
+                  "CableKhata • Support: 9010737882",
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    color: AppColors.textMuted,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -633,8 +899,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         operatorName: operatorName,
         operatorUid: operatorUid,
         operator: operator,
+        subscription: widget.authService.subscription,
         onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
         onNavigateToTab: (index) => setState(() => _currentTabIndex = index),
+        drawerMenuKey: _drawerMenuKey,
+        kpiSectionKey: _kpiSectionKey,
+        quickActionsKey: _quickActionsKey,
+        stbLocatorKey: _stbLocatorKey,
       ),
       CustomersScreen(
         operatorName: operatorName,
@@ -681,6 +952,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ];
 
     return Container(
+      key: _bottomNavKey,
       decoration: BoxDecoration(
         color: Colors.white,
         border: const Border(
@@ -748,27 +1020,37 @@ class _DashboardHomeTab extends StatelessWidget {
   final String operatorName;
   final String operatorUid;
   final OperatorModel? operator;
+  final TenantSubscription? subscription;
   final VoidCallback onOpenDrawer;
   final Function(int) onNavigateToTab;
+  final GlobalKey? drawerMenuKey;
+  final GlobalKey? kpiSectionKey;
+  final GlobalKey? quickActionsKey;
+  final GlobalKey? stbLocatorKey;
 
   const _DashboardHomeTab({
     required this.operatorName,
     required this.operatorUid,
     required this.operator,
+    this.subscription,
     required this.onOpenDrawer,
     required this.onNavigateToTab,
+    this.drawerMenuKey,
+    this.kpiSectionKey,
+    this.quickActionsKey,
+    this.stbLocatorKey,
   });
 
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+      stream: TenantQueries.customersStream(),
       builder: (context, custSnapshot) {
         return StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('payments').snapshots(),
+          stream: TenantQueries.paymentsStream(),
           builder: (context, paymentsSnapshot) {
             return StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance.collection('complaints').snapshots(),
+              stream: TenantQueries.complaintsStream(),
               builder: (context, complaintsSnapshot) {
                 return StreamBuilder<QuerySnapshot>(
                   stream: FirebaseFirestore.instance
@@ -817,6 +1099,28 @@ class _DashboardHomeTab extends StatelessWidget {
                             !p.collectionDate.isBefore(monthStart))
                         .fold<double>(0.0, (sum, p) => sum + p.amount);
 
+                    // Last 7 days daily collections & last 6 months monthly collections computed in-memory (0 extra Firestore reads)
+                    final last7Days = List<double>.filled(7, 0.0);
+                    final last6Months = List<double>.filled(6, 0.0);
+                    final sevenDaysAgo = todayStart.subtract(const Duration(days: 6));
+                    for (final p in allPayments) {
+                      if (p.collectedBy != operatorUid) continue;
+                      final pDay = DateTime(
+                        p.collectionDate.year,
+                        p.collectionDate.month,
+                        p.collectionDate.day,
+                      );
+                      final idx = pDay.difference(sevenDaysAgo).inDays;
+                      if (idx >= 0 && idx < 7) {
+                        last7Days[idx] += p.amount;
+                      }
+                      final monthDiff = (now.year - p.collectionDate.year) * 12 +
+                          (now.month - p.collectionDate.month);
+                      if (monthDiff >= 0 && monthDiff < 6) {
+                        last6Months[5 - monthDiff] += p.amount;
+                      }
+                    }
+
                     final today = DateTime(now.year, now.month, now.day);
 
                     // Expiring in next 3 days (today to next 3 days, excluding already expired)
@@ -838,8 +1142,8 @@ class _DashboardHomeTab extends StatelessWidget {
                     return SafeArea(
                       child: RefreshIndicator(
                         onRefresh: () async {},
-                        color: const Color(0xFFE11D48),
-                        backgroundColor: const Color(0xFF191217),
+                        color: AppColors.primary,
+                        backgroundColor: Colors.white,
                         child: SingleChildScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -848,79 +1152,105 @@ class _DashboardHomeTab extends StatelessWidget {
                             children: [
                               // Top App Bar
                               _buildTopBar(context),
-                              const SizedBox(height: 16),
+                              if (subscription != null && subscription!.expiresAt != null) ...[
+                                const SizedBox(height: 12),
+                                _buildSubscriptionBanner(subscription!),
+                              ],
+                              const SizedBox(height: 14),
 
                               // 4 Key Metric Cards
-                              Row(
+                              Column(
+                                key: kpiSectionKey,
                                 children: [
-                                  Expanded(
-                                    child: _buildMetricCard(
-                                      title: "Total Outstanding",
-                                      value: "₹${currency.format(totalOutstanding.toInt())}",
-                                      subtitle: "Total Due Balance",
-                                      icon: Icons.currency_rupee,
-                                      bgColor: const Color(0xFFFFF1F2),
-                                      textColor: const Color(0xFF9F1239),
-                                      borderColor: const Color(0xFFFECDD3),
-                                    ),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _buildMetricCard(
+                                          title: "Total Outstanding",
+                                          value: "₹${currency.format(totalOutstanding.toInt())}",
+                                          subtitle: "Total Due Balance",
+                                          icon: Icons.currency_rupee,
+                                          bgColor: Colors.white,
+                                          textColor: const Color(0xFF9F1239),
+                                          accentColor: const Color(0xFFE11D48),
+                                          borderColor: const Color(0xFFFECDD3),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: _buildMetricCard(
+                                          title: "Pending Complaints",
+                                          value: "$pendingComplaints",
+                                          subtitle: "Pending Complaints",
+                                          icon: Icons.warning_amber_rounded,
+                                          bgColor: Colors.white,
+                                          textColor: const Color(0xFF92400E),
+                                          accentColor: const Color(0xFFD97706),
+                                          borderColor: const Color(0xFFFDE68A),
+                                          onTap: () => onNavigateToTab(3),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _buildMetricCard(
-                                      title: "Pending Complaints",
-                                      value: "$pendingComplaints",
-                                      subtitle: "Pending Complaints",
-                                      icon: Icons.warning_amber_rounded,
-                                      bgColor: const Color(0xFFFEFCE8),
-                                      textColor: const Color(0xFF854D0E),
-                                      borderColor: const Color(0xFFFEF08A),
-                                      onTap: () => onNavigateToTab(3),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _buildMetricCard(
-                                      title: "Today's Collection",
-                                      value: "₹${currency.format(todaysCollection.toInt())}",
-                                      subtitle: "Today's Collection",
-                                      icon: Icons.currency_rupee,
-                                      bgColor: const Color(0xFFEFF6FF),
-                                      textColor: const Color(0xFF1E40AF),
-                                      borderColor: const Color(0xFFBFDBFE),
-                                      onTap: () => onNavigateToTab(4),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _buildMetricCard(
-                                      title: "This Month's Collection",
-                                      value: "₹${currency.format(thisMonthCollection.toInt())}",
-                                      subtitle: "This Month's Collection",
-                                      icon: Icons.calendar_month_rounded,
-                                      bgColor: const Color(0xFFF0FDF4),
-                                      textColor: const Color(0xFF166534),
-                                      borderColor: const Color(0xFFBBF7D0),
-                                      onTap: () => onNavigateToTab(4),
-                                    ),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _buildMetricCard(
+                                          title: "Today's Collection",
+                                          value: "₹${currency.format(todaysCollection.toInt())}",
+                                          subtitle: "7-Day Daily Pulse",
+                                          icon: Icons.account_balance_wallet_rounded,
+                                          bgColor: Colors.white,
+                                          textColor: AppColors.primaryDark,
+                                          accentColor: AppColors.primary,
+                                          borderColor: AppColors.primaryBorder,
+                                          sparklineData: last7Days,
+                                          sparklineColor: AppColors.primary,
+                                          onTap: () => onNavigateToTab(4),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: _buildMetricCard(
+                                          title: "This Month's Collection",
+                                          value: "₹${currency.format(thisMonthCollection.toInt())}",
+                                          subtitle: "6-Month Trend",
+                                          icon: Icons.calendar_month_rounded,
+                                          bgColor: AppColors.primaryDark,
+                                          textColor: Colors.white,
+                                          accentColor: Colors.white,
+                                          borderColor: AppColors.primary,
+                                          isDarkCard: true,
+                                          gradient: const LinearGradient(
+                                            colors: [AppColors.primaryDark, AppColors.primary],
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                          ),
+                                          sparklineData: last6Months,
+                                          sparklineColor: Colors.white,
+                                          onTap: () => onNavigateToTab(4),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 20),
 
                               // Quick Actions (4 Actions)
-                              _buildQuickActions(
-                                context,
-                                allCustomers: allCustomers,
-                                packages: allPackages,
+                              KeyedSubtree(
+                                key: quickActionsKey,
+                                child: _buildQuickActions(
+                                  context,
+                                  allCustomers: allCustomers,
+                                  packages: allPackages,
+                                ),
                               ),
                               const SizedBox(height: 20),
 
                               // STB Quick Locator (NXT Digital)
-                              const _StbQuickLocatorCard(),
+                              _StbQuickLocatorCard(key: stbLocatorKey),
                               const SizedBox(height: 24),
 
                               // Expiring Boxes Section
@@ -951,6 +1281,7 @@ class _DashboardHomeTab extends StatelessWidget {
       children: [
         // Hamburger Drawer Button
         InkWell(
+          key: drawerMenuKey,
           onTap: onOpenDrawer,
           borderRadius: BorderRadius.circular(12),
           child: Container(
@@ -972,12 +1303,18 @@ class _DashboardHomeTab extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    operator?.businessName ?? "Sony Cable Network",
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.textPrimary,
+                  Flexible(
+                    child: Text(
+                      operator?.businessName.isNotEmpty == true
+                          ? operator!.businessName
+                          : "CableKhata",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -1022,6 +1359,91 @@ class _DashboardHomeTab extends StatelessWidget {
     );
   }
 
+  Widget _buildSubscriptionBanner(TenantSubscription sub) {
+    final isTrial = sub.status == 'trial';
+    final days = sub.daysRemaining;
+    final expStr = sub.expiresAt != null
+        ? DateFormat('dd MMM yyyy').format(sub.expiresAt!)
+        : '';
+    final isUrgent = days <= 3;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () {
+        final adminId = operator?.adminId.isNotEmpty == true
+            ? operator!.adminId
+            : operatorUid;
+        if (adminId.isEmpty) return;
+        const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+        final baseUrl = definedBaseUrl.isNotEmpty
+            ? definedBaseUrl
+            : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+                ? 'http://localhost:9002'
+                : WhatsAppService.publicBaseUrl);
+        launchUrl(
+          Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
+          mode: LaunchMode.externalApplication,
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isUrgent ? const Color(0xFFFFF7ED) : const Color(0xFFF0F9FF),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isUrgent ? const Color(0xFFFED7AA) : const Color(0xFFBAE6FD),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.workspace_premium_rounded,
+              size: 20,
+              color: isUrgent ? AppColors.primary : const Color(0xFF0284C7),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isTrial
+                        ? "Free Trial • $days day${days == 1 ? '' : 's'} left"
+                        : "${sub.plan.toUpperCase()} Plan • $days day${days == 1 ? '' : 's'} left",
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: isUrgent ? AppColors.primaryDark : const Color(0xFF0369A1),
+                    ),
+                  ),
+                  Text(
+                    "Expires on $expStr",
+                    style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: isUrgent ? AppColors.primary : const Color(0xFF0284C7),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                isTrial ? "Upgrade" : "Renew",
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildMetricCard({
     required String title,
     required String value,
@@ -1030,60 +1452,117 @@ class _DashboardHomeTab extends StatelessWidget {
     required Color bgColor,
     required Color textColor,
     required Color borderColor,
+    Color? accentColor,
+    Gradient? gradient,
+    bool isDarkCard = false,
+    List<double>? sparklineData,
+    Color? sparklineColor,
     VoidCallback? onTap,
   }) {
+    final resolvedAccent = accentColor ?? textColor;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: borderColor),
+          color: gradient == null ? bgColor : null,
+          gradient: gradient,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: borderColor, width: isDarkCard ? 0 : 1),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+              color: (isDarkCard ? AppColors.primaryDark : Colors.black)
+                  .withOpacity(isDarkCard ? 0.22 : 0.05),
+              blurRadius: isDarkCard ? 16 : 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor.withOpacity(0.85)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(
+            children: [
+              if (sparklineData != null && sparklineData.length >= 2)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _SparklineBackgroundPainter(
+                        values: sparklineData,
+                        color: sparklineColor ?? resolvedAccent,
+                        isDarkCard: isDarkCard,
+                      ),
+                    ),
                   ),
                 ),
-                Icon(icon, size: 16, color: textColor.withOpacity(0.7)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                color: textColor,
-                letterSpacing: -0.5,
+              Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: isDarkCard
+                                  ? Colors.white.withOpacity(0.85)
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: isDarkCard
+                                ? Colors.white.withOpacity(0.16)
+                                : resolvedAccent.withOpacity(0.11),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(
+                            icon,
+                            size: 16,
+                            color: isDarkCard ? Colors.white : resolvedAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      value,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: isDarkCard ? Colors.white : textColor,
+                        letterSpacing: -0.5,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: isDarkCard
+                            ? Colors.white.withOpacity(0.78)
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10, color: textColor.withOpacity(0.7)),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1138,10 +1617,11 @@ class _DashboardHomeTab extends StatelessWidget {
               Expanded(
                 child: _buildActionBtn(
                   label: "Recharge",
-                  icon: Icons.credit_card_rounded,
-                  iconColor: const Color(0xFF16A34A),
-                  bgColor: const Color(0xFFF0FDF4),
-                  borderColor: const Color(0xFFBBF7D0),
+                  icon: Icons.bolt_rounded,
+                  iconColor: const Color(0xFF0F766E),
+                  gradientColors: const [Color(0xFF0D9488), Color(0xFF10B981)],
+                  bgColor: const Color(0xFFF0FDFA),
+                  borderColor: const Color(0xFF99F6E4),
                   onTap: () {
                     ActionModals.showRechargeModal(
                       context,
@@ -1159,10 +1639,11 @@ class _DashboardHomeTab extends StatelessWidget {
               Expanded(
                 child: _buildActionBtn(
                   label: "Collect",
-                  icon: Icons.currency_rupee,
-                  iconColor: AppColors.primary,
-                  bgColor: AppColors.primaryBg,
-                  borderColor: AppColors.primaryBorder,
+                  icon: Icons.currency_rupee_rounded,
+                  iconColor: AppColors.primaryDark,
+                  gradientColors: const [Color(0xFF0F2A44), Color(0xFF1E40AF)],
+                  bgColor: const Color(0xFFF1F5F9),
+                  borderColor: const Color(0xFFCBD5E1),
                   onTap: () {
                     ActionModals.showCollectModal(
                       context,
@@ -1180,9 +1661,10 @@ class _DashboardHomeTab extends StatelessWidget {
                 child: _buildActionBtn(
                   label: "+ Extra Due",
                   icon: Icons.add_circle_outline_rounded,
-                  iconColor: const Color(0xFFD97706),
-                  bgColor: const Color(0xFFFEFCE8),
-                  borderColor: const Color(0xFFFEF08A),
+                  iconColor: const Color(0xFFB45309),
+                  gradientColors: const [Color(0xFFD97706), Color(0xFFF59E0B)],
+                  bgColor: const Color(0xFFFFFBEB),
+                  borderColor: const Color(0xFFFCD34D),
                   onTap: () {
                     ActionModals.showExtraDueModal(
                       context,
@@ -1195,14 +1677,15 @@ class _DashboardHomeTab extends StatelessWidget {
               ),
               const SizedBox(width: 8),
 
-              // 4. Complaint Reg.
+              // 4. Complaint
               Expanded(
                 child: _buildActionBtn(
-                  label: "Complaint Reg.",
-                  icon: Icons.message_outlined,
-                  iconColor: const Color(0xFFDC2626),
-                  bgColor: const Color(0xFFFEF2F2),
-                  borderColor: const Color(0xFFFECACA),
+                  label: "Complaint",
+                  icon: Icons.support_agent_rounded,
+                  iconColor: const Color(0xFFBE123C),
+                  gradientColors: const [Color(0xFFE11D48), Color(0xFFF43F5E)],
+                  bgColor: const Color(0xFFFFF1F2),
+                  borderColor: const Color(0xFFFDA4AF),
                   onTap: () {
                     ActionModals.showComplaintModal(
                       context,
@@ -1224,37 +1707,60 @@ class _DashboardHomeTab extends StatelessWidget {
     required String label,
     required IconData icon,
     required Color iconColor,
+    required List<Color> gradientColors,
     required Color bgColor,
     required Color borderColor,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
+    return Material(
+      color: bgColor,
       borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: borderColor),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, color: iconColor, size: 24),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: iconColor,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor, width: 1.1),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: gradientColors,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(11),
+                  boxShadow: [
+                    BoxShadow(
+                      color: gradientColors.first.withOpacity(0.28),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Icon(icon, color: Colors.white, size: 20),
               ),
-            ),
-          ],
+              const SizedBox(height: 7),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: iconColor,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1274,40 +1780,60 @@ class _DashboardHomeTab extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryBg,
-                    shape: BoxShape.circle,
+            Expanded(
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBg,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(Icons.access_time_rounded, color: AppColors.primary, size: 17),
                   ),
-                  child: const Icon(Icons.access_time_rounded, color: AppColors.primary, size: 18),
-                ),
-                const SizedBox(width: 8),
-                const Text(
-                  "Expiring Boxes (Next 3 Days)",
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(20),
+                  const SizedBox(width: 8),
+                  const Flexible(
+                    child: Text(
+                      "Expiring Boxes (Next 3 Days)",
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                    ),
                   ),
-                  child: Text(
-                    "$count Boxes",
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+                  const SizedBox(width: 7),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: count > 0 ? AppColors.primary : AppColors.primaryDark,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      "$count",
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            TextButton.icon(
-              onPressed: () => onNavigateToTab(2), // go to reminders tab
-              icon: const Text("View All", style: TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.bold)),
-              label: const Icon(Icons.arrow_forward, color: AppColors.primary, size: 14),
-              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            TextButton(
+              onPressed: () => onNavigateToTab(2),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text("View All", style: TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.bold)),
+                  SizedBox(width: 3),
+                  Icon(Icons.arrow_forward_rounded, color: AppColors.primary, size: 14),
+                ],
+              ),
             ),
           ],
         ),
@@ -1316,18 +1842,39 @@ class _DashboardHomeTab extends StatelessWidget {
         if (expiringCustomers.isEmpty)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.border),
               boxShadow: AppColors.cardShadow,
             ),
-            child: const Center(
-              child: Text(
-                "No boxes expiring in the next 3 days! 🎉",
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    color: AppColors.primaryBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.verified_rounded, color: AppColors.primary, size: 18),
+                ),
+                const SizedBox(width: 10),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "No boxes expiring in the next 3 days!",
+                      style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    Text(
+                      "All subscriber boxes are up to date.",
+                      style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ],
             ),
           )
         else
@@ -1383,155 +1930,233 @@ class _DashboardHomeTab extends StatelessWidget {
     final initials = cust.name.trim().isNotEmpty
         ? cust.name.trim().split(' ').map((e) => e.isNotEmpty ? e[0] : '').take(2).join().toUpperCase()
         : "CU";
+    final currency = NumberFormat('#,##,###');
 
     return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
         boxShadow: AppColors.cardShadow,
       ),
-      child: ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-        leading: CircleAvatar(
-          radius: 20,
-          backgroundColor: AppColors.primaryBg,
-          child: Text(
-            initials,
-            style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 12),
-          ),
-        ),
-        title: Text(
-          cust.name,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-        ),
-        subtitle: Row(
-          children: [
-            Text(
-              "ID: ${cust.displayId}",
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            if (cust.area.isNotEmpty) ...[
-              const SizedBox(width: 6),
-              const Icon(Icons.location_on_outlined, size: 12, color: AppColors.textMuted),
-              Text(
-                cust.area,
-                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 17,
+                backgroundColor: AppColors.primaryBg,
+                child: Text(
+                  initials,
+                  style: const TextStyle(
+                    color: AppColors.primaryDark,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cust.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      [
+                        "ID: ${cust.displayId}",
+                        if (cust.area.isNotEmpty) cust.area,
+                      ].join(" • "),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                    decoration: BoxDecoration(
+                      color: badgeColor.withOpacity(0.11),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: badgeColor.withOpacity(0.3)),
+                    ),
+                    child: Text(
+                      badgeText,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: badgeColor,
+                      ),
+                    ),
+                  ),
+                  if (cust.balanceAmount > 0) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      "Due ₹${currency.format(cust.balanceAmount.toInt())}",
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.danger,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
-          ],
-        ),
-        trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: badgeColor.withOpacity(0.12),
-            border: Border.all(color: badgeColor.withOpacity(0.35)),
-            borderRadius: BorderRadius.circular(12),
           ),
-          child: Text(
-            badgeText,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: badgeColor),
-          ),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSecondary,
+              borderRadius: BorderRadius.circular(10),
+            ),
             child: Row(
               children: [
-                // Call
                 Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.call, size: 16),
-                    label: const Text("Call", style: TextStyle(fontSize: 12)),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.textSecondary,
-                      side: const BorderSide(color: AppColors.border),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  child: Text(
+                    cust.expiryDate != null
+                        ? "Exp: ${DateFormat('dd MMM yy').format(cust.expiryDate!)}"
+                        : "",
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
-                    onPressed: () async {
-                      if (cust.mobile.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
-                            backgroundColor: AppColors.warning,
-                          ),
-                        );
-                        return;
-                      }
-                      final ok = await WhatsAppService.makeCall(cust.mobile);
-                      if (!ok && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("Unable to open phone dialer"),
-                            backgroundColor: AppColors.danger,
-                          ),
-                        );
-                      }
-                    },
                   ),
                 ),
-                const SizedBox(width: 8),
-
-                // WhatsApp Reminder
-                Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                    label: const Text("WhatsApp", style: TextStyle(fontSize: 12)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF25D366),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () async {
-                      if (cust.mobile.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
-                            backgroundColor: AppColors.warning,
-                          ),
-                        );
-                        return;
-                      }
-                      final msg = WhatsAppService.getReminderMessage(
-                        customerName: cust.name,
-                        customerId: cust.displayId,
-                        customerDocId: cust.id,
-                        expiryDate: cust.expiryDate,
-                        balanceAmount: cust.balanceAmount,
+                InkWell(
+                  onTap: () async {
+                    if (cust.mobile.trim().isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
+                          backgroundColor: AppColors.warning,
+                        ),
                       );
-                      final ok = await WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
-                      if (!ok && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("Unable to open WhatsApp"),
-                            backgroundColor: AppColors.danger,
-                          ),
-                        );
-                      }
-                    },
+                      return;
+                    }
+                    final ok = await WhatsAppService.makeCall(cust.mobile);
+                    if (!ok && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text("Unable to open phone dialer"),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Icon(Icons.call_outlined, size: 16, color: AppColors.textPrimary),
                   ),
                 ),
-                const SizedBox(width: 8),
-
-                // Quick Recharge / Collect
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () {
-                      ActionModals.showRechargeModal(
-                        context,
-                        allCustomers: allCustomers,
-                        packages: packages,
-                        operatorName: operatorName,
-                        operatorUid: operatorUid,
-                        preSelectedCustomer: cust,
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () async {
+                    if (cust.mobile.trim().isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
+                          backgroundColor: AppColors.warning,
+                        ),
                       );
-                    },
-                    child: const Text("Recharge", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                      return;
+                    }
+                    final msg = WhatsAppService.getReminderMessage(
+                      customerName: cust.name,
+                      customerId: cust.displayId,
+                      customerDocId: cust.id,
+                      expiryDate: cust.expiryDate,
+                      balanceAmount: cust.balanceAmount,
+                    );
+                    final ok = await WhatsAppService.sendWhatsApp(
+                      mobile: cust.mobile,
+                      message: msg,
+                    );
+                    if (!ok && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text("Unable to open WhatsApp"),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: const Icon(Icons.chat_bubble_rounded, size: 15, color: Color(0xFF16A34A)),
+                  ),
+                ),
+                const SizedBox(width: 7),
+                InkWell(
+                  onTap: () {
+                    ActionModals.showRechargeModal(
+                      context,
+                      allCustomers: allCustomers,
+                      packages: packages,
+                      operatorName: operatorName,
+                      operatorUid: operatorUid,
+                      preSelectedCustomer: cust,
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.bolt_rounded, size: 14, color: Colors.white),
+                        SizedBox(width: 3),
+                        Text(
+                          "Recharge",
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1545,7 +2170,7 @@ class _DashboardHomeTab extends StatelessWidget {
 
 /// Quick STB Locator Card on Homepage
 class _StbQuickLocatorCard extends StatefulWidget {
-  const _StbQuickLocatorCard();
+  const _StbQuickLocatorCard({super.key});
 
   @override
   State<_StbQuickLocatorCard> createState() => _StbQuickLocatorCardState();
@@ -1651,8 +2276,8 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
         boxShadow: AppColors.cardShadow,
       ),
       child: Column(
@@ -1663,10 +2288,11 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
               Container(
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: AppColors.primaryBg,
                   borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: AppColors.primaryBorder),
                 ),
-                child: const Icon(Icons.satellite_alt_rounded, color: Color(0xFF2563EB), size: 18),
+                child: const Icon(Icons.satellite_alt_rounded, color: AppColors.primary, size: 18),
               ),
               const SizedBox(width: 10),
               const Expanded(
@@ -1723,7 +2349,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                   decoration: InputDecoration(
                     hintText: "Enter STB / VC Number...",
                     hintStyle: const TextStyle(fontWeight: FontWeight.normal, fontSize: 12, color: AppColors.textMuted),
-                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF2563EB), size: 20),
+                    prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary, size: 20),
                     suffixIcon: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1739,7 +2365,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                           ),
                         IconButton(
                           tooltip: "Scan Barcode from Box",
-                          icon: const Icon(Icons.qr_code_scanner_rounded, size: 20, color: Color(0xFF2563EB)),
+                          icon: const Icon(Icons.qr_code_scanner_rounded, size: 20, color: AppColors.primary),
                           onPressed: _handleScanBarcode,
                         ),
                       ],
@@ -1754,7 +2380,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                      borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
                     ),
                   ),
                   onSubmitted: (_) => _handleLocate(),
@@ -1765,7 +2391,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                 height: 42,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppColors.primaryDark,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1954,5 +2580,69 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
         ],
       ),
     );
+  }
+}
+
+class _SparklineBackgroundPainter extends CustomPainter {
+  final List<double> values;
+  final Color color;
+  final bool isDarkCard;
+
+  const _SparklineBackgroundPainter({
+    required this.values,
+    required this.color,
+    this.isDarkCard = false,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.isEmpty) return;
+
+    double maxVal = 0;
+    for (final v in values) {
+      if (v > maxVal) maxVal = v;
+    }
+    // Avoid drawing a flat horizontal line across text when all values are 0
+    if (maxVal <= 0) return;
+
+    // Draw 7 sleek rounded mini-bars in the bottom-right corner (never crosses text)
+    const double barWidth = 4.0;
+    const double gap = 3.5;
+    final int count = values.length;
+    final double totalWidth = (count * barWidth) + ((count - 1) * gap);
+    final double startX = size.width - totalWidth - 14;
+    final double bottomY = size.height - 13;
+    const double maxBarHeight = 24.0;
+
+    for (int i = 0; i < count; i++) {
+      final norm = (values[i] / maxVal).clamp(0.0, 1.0);
+      final barHeight = norm > 0 ? (4.0 + norm * (maxBarHeight - 4.0)) : 3.0;
+      final isToday = i == count - 1;
+      final barPaint = Paint()
+        ..color = color.withOpacity(
+          isDarkCard
+              ? (isToday ? 0.65 : 0.28)
+              : (isToday ? 0.55 : 0.22),
+        )
+        ..style = PaintingStyle.fill;
+
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          startX + i * (barWidth + gap),
+          bottomY - barHeight,
+          barWidth,
+          barHeight,
+        ),
+        const Radius.circular(2),
+      );
+      canvas.drawRRect(rect, barPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparklineBackgroundPainter oldDelegate) {
+    return oldDelegate.values != values ||
+        oldDelegate.color != color ||
+        oldDelegate.isDarkCard != isDarkCard;
   }
 }

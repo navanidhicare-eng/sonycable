@@ -2,7 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../models/customer.dart';
 import '../services/sound_service.dart';
+import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
+import '../widgets/primary_add_button.dart';
+import '../widgets/skeleton_loader.dart';
 import 'line_design_screen.dart';
 
 class MyLinesScreen extends StatefulWidget {
@@ -230,12 +233,10 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primary, size: 24),
-            tooltip: "Add Line",
-            onPressed: () => _showAddEditLineDialog(),
+          PrimaryAddButton(
+            label: "Add Line",
+            onTap: () => _showAddEditLineDialog(),
           ),
-          const SizedBox(width: 6),
         ],
       ),
       body: StreamBuilder<QuerySnapshot>(
@@ -248,13 +249,13 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
             return Center(child: Text("Error loading lines: ${areaSnap.error}"));
           }
           if (!areaSnap.hasData) {
-            return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+            return const SkeletonListPlaceholder(itemCount: 5, cardHeight: 82);
           }
 
           final areaDocs = areaSnap.data!.docs;
 
           return StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+            stream: TenantQueries.customersStream(),
             builder: (context, custSnap) {
               final customers = custSnap.hasData
                   ? custSnap.data!.docs.map((d) => Customer.fromFirestore(d)).toList()
