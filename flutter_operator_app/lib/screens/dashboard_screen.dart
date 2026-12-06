@@ -1082,20 +1082,22 @@ class _DashboardHomeTab extends StatelessWidget {
 
                     final pendingComplaints = allComplaints.where((c) => c.status.toLowerCase() == 'pending').length;
 
-                    // Today's Collection by this operator
+                    final isAdminRole = (operator?.role ?? '').toLowerCase() == 'admin';
+
+                    // Today's Collection (all tenant payments for Admin; own collections for Staff)
                     final now = DateTime.now();
                     final todayStart = DateTime(now.year, now.month, now.day);
                     final todaysCollection = allPayments
                         .where((p) =>
-                            p.collectedBy == operatorUid &&
+                            (isAdminRole || p.collectedBy == operatorUid) &&
                             !p.collectionDate.isBefore(todayStart))
                         .fold<double>(0.0, (sum, p) => sum + p.amount);
 
-                    // This Month's Collection by this operator
+                    // This Month's Collection
                     final monthStart = DateTime(now.year, now.month, 1);
                     final thisMonthCollection = allPayments
                         .where((p) =>
-                            p.collectedBy == operatorUid &&
+                            (isAdminRole || p.collectedBy == operatorUid) &&
                             !p.collectionDate.isBefore(monthStart))
                         .fold<double>(0.0, (sum, p) => sum + p.amount);
 
@@ -1104,7 +1106,7 @@ class _DashboardHomeTab extends StatelessWidget {
                     final last6Months = List<double>.filled(6, 0.0);
                     final sevenDaysAgo = todayStart.subtract(const Duration(days: 6));
                     for (final p in allPayments) {
-                      if (p.collectedBy != operatorUid) continue;
+                      if (!isAdminRole && p.collectedBy != operatorUid) continue;
                       final pDay = DateTime(
                         p.collectionDate.year,
                         p.collectionDate.month,

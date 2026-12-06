@@ -94,7 +94,9 @@ service cloud.firestore {
 
     // Tenant-isolated business collections
     match /customers/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow get: if true;
+      allow list: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
 
       match /optical_power_history/{logId} {
@@ -114,12 +116,14 @@ service cloud.firestore {
     }
 
     match /payments/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
+      allow read: if isSignedIn();
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.collectedBy == request.auth.uid);
     }
 
     match /recharges/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow read: if isSignedIn();
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
 
