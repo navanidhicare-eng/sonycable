@@ -190,7 +190,7 @@ export default function SaasOperatorsPage() {
     );
   }
 
-  if (userRole !== "Admin" && userRole !== "SuperAdmin") {
+  if (userRole !== "SuperAdmin") {
     return (
       <div className="p-8 max-w-xl mx-auto text-center space-y-3">
         <ShieldAlert className="h-12 w-12 text-red-500 mx-auto" />

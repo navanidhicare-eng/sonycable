@@ -83,7 +83,8 @@ export default function DashboardLayout({
     const isAdminRoute = adminOnlyRoutes.some(
       (route) => pathname === route || pathname?.startsWith(route + '/')
     );
-    if (isAdminRoute && userRole && userRole !== 'Admin') {
+    const isAdminOrSuper = userRole === 'Admin' || userRole === 'SuperAdmin';
+    if (isAdminRoute && userRole && !isAdminOrSuper) {
       toast({ variant: 'destructive', title: 'Access Denied', description: 'You do not have permission.' });
       router.push('/dashboard');
     }
@@ -181,7 +182,7 @@ export default function DashboardLayout({
         </div>
 
         {/* Staff Operations */}
-        {!authLoading && userRole && userRole !== 'Admin' && userStatus !== 'inactive' && (
+        {!authLoading && userRole && userRole !== 'Admin' && userRole !== 'SuperAdmin' && userStatus !== 'inactive' && (
           <div>
             <p className="px-3 text-[10px] font-black uppercase tracking-widest text-rose-300/60 mb-1 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-orange-500/70" />
@@ -200,7 +201,7 @@ export default function DashboardLayout({
         )}
 
         {/* Admin Operations */}
-        {!authLoading && userRole === 'Admin' && (
+        {!authLoading && (userRole === 'Admin' || userRole === 'SuperAdmin') && (
           <>
             <div>
               <p className="px-3 text-[10px] font-black uppercase tracking-widest text-rose-300/60 mb-1 flex items-center gap-1.5">
@@ -225,7 +226,7 @@ export default function DashboardLayout({
                 <NavItem href="/dashboard/roles" icon={<Shield className="h-4 w-4" />} label="Roles" />
                 <NavItem href="/dashboard/packages" icon={<Package className="h-4 w-4" />} label="Packages" />
                 <NavItem href="/dashboard/locations" icon={<MapPin className="h-4 w-4" />} label="Locations" />
-                {(userRole === "Admin" || userRole === "SuperAdmin") && (
+                {userRole === "SuperAdmin" && (
                   <NavItem href="/dashboard/saas-operators" icon={<Crown className="h-4 w-4 text-teal-400" />} label="SaaS Operators" />
                 )}
               </div>

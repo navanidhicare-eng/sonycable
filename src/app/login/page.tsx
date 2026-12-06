@@ -226,6 +226,11 @@ export default function LoginPage() {
       throw err;
     }
 
+    if (resolved.userRole !== "SuperAdmin") {
+      await auth.signOut();
+      throw new Error("auth/operator-mobile-only");
+    }
+
     if (resolved.userRole && resolved.destination) {
       if (typeof window !== "undefined") {
         localStorage.setItem("userRole", resolved.userRole);
@@ -317,6 +322,8 @@ export default function LoginPage() {
         errorMessage = "Invalid email, username, or password. Please check your credentials.";
       } else if (lastError.code === "auth/wrong-password") {
         errorMessage = "Incorrect password. Please try again.";
+      } else if (lastError.message === "auth/operator-mobile-only") {
+        errorMessage = "Web Admin is for Super Admin only. Operators please use the CableKhata Mobile App.";
       } else if (lastError.message === "auth/account-inactive") {
         errorMessage = "Your account is currently inactive. Please contact Admin.";
       }
