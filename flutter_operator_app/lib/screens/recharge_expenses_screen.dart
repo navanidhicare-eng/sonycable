@@ -6,6 +6,7 @@ import '../models/models.dart';
 import '../models/customer.dart';
 import '../theme/app_theme.dart';
 import '../services/sound_service.dart';
+import '../services/tenant_queries.dart';
 
 class RechargeExpensesScreen extends StatefulWidget {
   final String operatorName;
@@ -355,7 +356,7 @@ class _RechargeExpensesScreenState extends State<RechargeExpensesScreen> with Si
                     .snapshots(),
                 builder: (context, paymentSnap) {
                   return StreamBuilder<QuerySnapshot>(
-                    stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+                    stream: TenantQueries.customersStream(),
                     builder: (context, custSnap) {
                       final allCustomers = custSnap.hasData
                           ? custSnap.data!.docs.map((d) => Customer.fromFirestore(d)).toList()

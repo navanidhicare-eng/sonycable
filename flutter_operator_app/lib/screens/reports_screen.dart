@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../models/customer.dart';
+import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
 import 'customers_screen.dart';
 import 'reminders_screen.dart';
@@ -504,7 +505,7 @@ class _StbVcReportScreenState extends State<StbVcReportScreen> {
         ),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+        stream: TenantQueries.customersStream(),
         builder: (context, snapshot) {
           final allCustomers = snapshot.hasData
               ? snapshot.data!.docs.map((d) => Customer.fromFirestore(d)).toList()
@@ -779,7 +780,7 @@ class _StbVcReportScreenState extends State<StbVcReportScreen> {
         },
       ),
       bottomNavigationBar: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+        stream: TenantQueries.customersStream(),
         builder: (context, snapshot) {
           final allCustomers = snapshot.hasData
               ? snapshot.data!.docs.map((d) => Customer.fromFirestore(d)).toList()

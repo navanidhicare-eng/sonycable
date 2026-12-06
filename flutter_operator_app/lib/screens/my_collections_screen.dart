@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
+import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
 
 class MyCollectionsScreen extends StatefulWidget {
@@ -141,13 +142,13 @@ class _MyCollectionsScreenState extends State<MyCollectionsScreen> {
 
   Widget _buildCashfreeOnlineTab(NumberFormat currency) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('payments')
-          .where('collectedBy', isEqualTo: 'online_cashfree')
-          .snapshots(),
+      stream: TenantQueries.paymentsStream(),
       builder: (context, snapshot) {
         final allCashfree = snapshot.hasData
-            ? snapshot.data!.docs.map((d) => PaymentModel.fromFirestore(d)).toList()
+            ? snapshot.data!.docs
+                .where((d) => (d.data() as Map<String, dynamic>)['collectedBy'] == 'online_cashfree')
+                .map((d) => PaymentModel.fromFirestore(d))
+                .toList()
             : <PaymentModel>[];
 
         allCashfree.sort((a, b) => b.collectionDate.compareTo(a.collectionDate));

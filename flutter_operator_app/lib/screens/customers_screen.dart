@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
+import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/optical_power_modal.dart';
@@ -138,7 +139,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
         ],
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+        stream: TenantQueries.customersStream(),
         builder: (context, custSnap) {
           return StreamBuilder<QuerySnapshot>(
             stream: FirebaseFirestore.instance

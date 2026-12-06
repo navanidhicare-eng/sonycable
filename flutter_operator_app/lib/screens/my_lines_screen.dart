@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../models/customer.dart';
 import '../services/sound_service.dart';
+import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
 import 'line_design_screen.dart';
 
@@ -254,7 +255,7 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
           final areaDocs = areaSnap.data!.docs;
 
           return StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+            stream: TenantQueries.customersStream(),
             builder: (context, custSnap) {
               final customers = custSnap.hasData
                   ? custSnap.data!.docs.map((d) => Customer.fromFirestore(d)).toList()

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
+import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_modals.dart';
@@ -39,7 +40,7 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> with SingleTickerPr
   }
 
   Future<void> _openNewComplaint() async {
-    final custSnap = await FirebaseFirestore.instance.collection('customers').get();
+    final custSnap = await TenantQueries.customersGet();
     final allCustomers = custSnap.docs.map((d) => Customer.fromFirestore(d)).toList();
 
     if (mounted) {
@@ -90,14 +91,12 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> with SingleTickerPr
         ),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('complaints')
-            .orderBy('createdAt', descending: true)
-            .snapshots(),
+        stream: TenantQueries.complaintsStream(),
         builder: (context, snapshot) {
           final allComplaints = snapshot.hasData
               ? snapshot.data!.docs.map((d) => ComplaintModel.fromFirestore(d)).toList()
               : <ComplaintModel>[];
+          allComplaints.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
           final pending = allComplaints.where((c) => c.status.toLowerCase() == 'pending').toList();
           final resolved = allComplaints.where((c) => c.status.toLowerCase() == 'resolved').toList();

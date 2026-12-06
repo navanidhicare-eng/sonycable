@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
+import 'tenant_queries.dart';
 
 class AuthService extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -71,6 +72,61 @@ class AuthService extends ChangeNotifier {
 
       if (snap.docs.isNotEmpty) {
         _currentOperator = OperatorModel.fromFirestore(snap.docs.first);
+        await TenantQueries.setAdminId(_currentOperator!.adminId);
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('operator_name', _currentOperator!.name);
+        await prefs.setString('operator_role', _currentOperator!.role);
+        await prefs.setString('admin_id', _currentOperator!.adminId);
+        await prefs.setString('operator_business_name', _currentOperator!.businessName);
+        await prefs.setString('operator_helpline', _currentOperator!.helpline);
+        await prefs.setString('operator_mobile', _currentOperator!.mobile);
+        notifyListeners();
+        return _currentOperator;
+      }
+
+      // Check users/{uid} + tenants/{uid} for Tenant Admin / Owner accounts
+      final userDoc = await _firestore
+          .collection('users')
+          .doc(uid)
+          .get()
+          .timeout(const Duration(seconds: 4));
+      if (userDoc.exists) {
+        final uData = userDoc.data() ?? {};
+        final resolvedAdminId = (uData['adminId'] ?? uid).toString().trim();
+        String businessName = (uData['businessName'] ?? uData['name'] ?? '').toString().trim();
+        String helpline = (uData['mobile'] ?? '').toString().trim();
+
+        if (businessName.isEmpty || helpline.isEmpty) {
+          final tenantDoc = await _firestore
+              .collection('tenants')
+              .doc(resolvedAdminId)
+              .get()
+              .timeout(const Duration(seconds: 4));
+          if (tenantDoc.exists) {
+            final tData = tenantDoc.data() ?? {};
+            if (businessName.isEmpty) {
+              businessName = (tData['businessName'] ?? '').toString().trim();
+            }
+            if (helpline.isEmpty) {
+              helpline = (tData['helpline'] ?? tData['mobile'] ?? '').toString().trim();
+            }
+          }
+        }
+
+        _currentOperator = OperatorModel(
+          id: uid,
+          uid: uid,
+          name: (uData['name'] ?? _auth.currentUser?.email?.split('@').first ?? 'Admin').toString(),
+          email: (uData['email'] ?? _auth.currentUser?.email ?? '').toString(),
+          mobile: helpline,
+          role: (uData['role'] ?? 'Admin').toString(),
+          adminId: resolvedAdminId.isNotEmpty ? resolvedAdminId : uid,
+          areas: [],
+          status: (uData['status'] ?? 'active').toString(),
+          businessName: businessName.isNotEmpty ? businessName : 'CableKhata',
+          helpline: helpline,
+        );
+        await TenantQueries.setAdminId(_currentOperator!.adminId);
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('operator_name', _currentOperator!.name);
         await prefs.setString('operator_role', _currentOperator!.role);
@@ -88,12 +144,12 @@ class AuthService extends ChangeNotifier {
     // Offline / fallback cache so operator is NEVER blocked
     try {
       final prefs = await SharedPreferences.getInstance();
-      final cachedName = prefs.getString('operator_name') ?? 'Prasad';
+      final cachedName = prefs.getString('operator_name') ?? 'Operator';
       final cachedRole = prefs.getString('operator_role') ?? 'Cable Operator';
-      final cachedAdmin = prefs.getString('admin_id') ?? 'yElLWtpRRWdcHNRwu4aKbwR5AzU2';
-      final cachedBusiness = prefs.getString('operator_business_name') ?? 'Sony Cable Network';
-      final cachedHelpline = prefs.getString('operator_helpline') ?? '9010737882';
-      final cachedMobile = prefs.getString('operator_mobile') ?? '9010737882';
+      final cachedAdmin = prefs.getString('admin_id') ?? uid;
+      final cachedBusiness = prefs.getString('operator_business_name') ?? 'CableKhata';
+      final cachedHelpline = prefs.getString('operator_helpline') ?? '';
+      final cachedMobile = prefs.getString('operator_mobile') ?? '';
       _currentOperator = OperatorModel(
         id: uid,
         uid: uid,

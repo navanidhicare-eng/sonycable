@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
+import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../services/nxt_digital_service.dart';
 import '../theme/app_theme.dart';
@@ -762,13 +763,13 @@ class _DashboardHomeTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+      stream: TenantQueries.customersStream(),
       builder: (context, custSnapshot) {
         return StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('payments').snapshots(),
+          stream: TenantQueries.paymentsStream(),
           builder: (context, paymentsSnapshot) {
             return StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance.collection('complaints').snapshots(),
+              stream: TenantQueries.complaintsStream(),
               builder: (context, complaintsSnapshot) {
                 return StreamBuilder<QuerySnapshot>(
                   stream: FirebaseFirestore.instance
