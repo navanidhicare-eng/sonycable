@@ -4,6 +4,7 @@ import '../models/customer.dart';
 import '../services/sound_service.dart';
 import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
+import '../widgets/primary_add_button.dart';
 import 'line_design_screen.dart';
 
 class MyLinesScreen extends StatefulWidget {
@@ -231,12 +232,10 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primary, size: 24),
-            tooltip: "Add Line",
-            onPressed: () => _showAddEditLineDialog(),
+          PrimaryAddButton(
+            label: "Add Line",
+            onTap: () => _showAddEditLineDialog(),
           ),
-          const SizedBox(width: 6),
         ],
       ),
       body: StreamBuilder<QuerySnapshot>(

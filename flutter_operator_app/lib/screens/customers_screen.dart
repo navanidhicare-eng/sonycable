@@ -8,6 +8,7 @@ import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_modals.dart';
 import '../widgets/optical_power_modal.dart';
+import '../widgets/primary_add_button.dart';
 import 'customer_details_screen.dart';
 import 'add_customer_screen.dart';
 
@@ -131,12 +132,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.person_add_alt_1_rounded, color: AppColors.primary),
-            tooltip: "Add Customer",
-            onPressed: _navigateToAddCustomer,
+          PrimaryAddButton(
+            label: "Add Customer",
+            icon: Icons.person_add_alt_1_rounded,
+            onTap: _navigateToAddCustomer,
           ),
-          const SizedBox(width: 4),
         ],
       ),
       body: StreamBuilder<QuerySnapshot>(

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/primary_add_button.dart';
 
 class MyPackagesScreen extends StatefulWidget {
   final String operatorName;
@@ -405,12 +406,10 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.add_circle_outline_rounded, color: AppColors.primary, size: 24),
-            tooltip: "Add Package",
-            onPressed: () => _showAddEditPackageDialog(),
+          PrimaryAddButton(
+            label: "Add Package",
+            onTap: () => _showAddEditPackageDialog(),
           ),
-          const SizedBox(width: 6),
         ],
       ),
       body: StreamBuilder<QuerySnapshot>(
