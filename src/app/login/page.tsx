@@ -42,21 +42,15 @@ import {
   Lock,
   User,
   Headphones,
-  CreditCard,
   PackageCheck,
-  Search,
-  X,
-  AlertCircle,
-  MapPin,
   Loader2,
   Printer,
   BellRing,
   Smartphone,
 } from "lucide-react";
-import { auth, db } from "@/lib/firebase";
+import { auth } from "@/lib/firebase";
 import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
 import { resolveUserSession } from "@/lib/auth/resolve-session";
-import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
 import { useAuth } from "@/hooks/useAuth";
 
 const formSchema = z.object({
@@ -65,24 +59,6 @@ const formSchema = z.object({
 });
 
 type FormValues = z.infer<typeof formSchema>;
-
-interface PublicCustomerResult {
-  id: string;
-  name: string;
-  mobile: string;
-  vcNumber?: string;
-  packagePlan?: string;
-  monthlyAmount?: number;
-  threeMonthAmount?: number;
-  sixMonthAmount?: number;
-  twelveMonthAmount?: number;
-  status: "Active" | "Expired" | "Suspended";
-  address?: string;
-  village?: string;
-  mandal?: string;
-  district?: string;
-  dealerName?: string;
-}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -113,97 +89,6 @@ export default function LoginPage() {
       router.replace("/dashboard");
     }
   }, [currentUser, router]);
-
-  // Public Home Search State (Requires BOTH Mobile & VC Number for security)
-  const [homeMobileTerm, setHomeMobileTerm] = useState("");
-  const [homeVcTerm, setHomeVcTerm] = useState("");
-  const [publicSearchResult, setPublicSearchResult] = useState<PublicCustomerResult[]>([]);
-  const [isSearchingPublic, setIsSearchingPublic] = useState(false);
-  const [publicSearchPerformed, setPublicSearchPerformed] = useState(false);
-  const [publicSearchError, setPublicSearchError] = useState<string | null>(null);
-  const [publicPackagesMap, setPublicPackagesMap] = useState<Record<string, { m: number; t3: number; t6: number; t12: number }>>({});
-
-  useEffect(() => {
-    const qPkgs = collection(db, "packages");
-    const unsub = onSnapshot(qPkgs, (snap) => {
-      const pMap: Record<string, { m: number; t3: number; t6: number; t12: number }> = {};
-      snap.docs.forEach((dDoc) => {
-        const d = dDoc.data();
-        const pName = d.packageName;
-        const m = parseFloat(d.packageAmount || "350") || 350;
-        const t3 = d.threeMonthAmount ? parseFloat(d.threeMonthAmount) : m * 3;
-        const t6 = d.sixMonthAmount ? parseFloat(d.sixMonthAmount) : m * 6;
-        const t12 = d.twelveMonthAmount ? parseFloat(d.twelveMonthAmount) : m * 12;
-        if (pName) {
-          pMap[pName.toLowerCase()] = { m, t3, t6, t12 };
-        }
-      });
-      setPublicPackagesMap(pMap);
-    }, () => {});
-
-    return () => unsub();
-  }, []);
-
-  const handlePublicSearch = async () => {
-    const mob = homeMobileTerm.trim();
-    const vc = homeVcTerm.trim();
-
-    if (!mob || !vc) {
-      setPublicSearchError("For account security, please enter BOTH Registered Mobile Number AND VC Number.");
-      setPublicSearchPerformed(true);
-      setPublicSearchResult([]);
-      return;
-    }
-
-    setPublicSearchError(null);
-    setIsSearchingPublic(true);
-    setPublicSearchPerformed(true);
-
-    try {
-      const custSnap = await getDocs(collection(db, "dishtv_customers"));
-      const allCusts: PublicCustomerResult[] = custSnap.docs.map((doc) => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as PublicCustomerResult[];
-
-      const cleanEnteredMob = mob.replace(/\D/g, "");
-      const cleanVc = vc.toLowerCase();
-
-      const filtered = allCusts.filter((c) => {
-        const cleanCustMob = (c.mobile || "").replace(/\D/g, "");
-        const custVc = (c.vcNumber || "").trim().toLowerCase();
-
-        // Exact dual validation: Both Mobile and VC Number must match
-        const mobMatch = cleanCustMob.length > 0 && (cleanCustMob === cleanEnteredMob || cleanCustMob.endsWith(cleanEnteredMob) || cleanEnteredMob.endsWith(cleanCustMob));
-        const vcMatch = custVc.length > 0 && (custVc === cleanVc);
-
-        return mobMatch && vcMatch;
-      });
-
-      setPublicSearchResult(filtered);
-    } catch (err) {
-      console.error("Public Search Error:", err);
-    } finally {
-      setIsSearchingPublic(false);
-    }
-  };
-
-  const getPublicPackagePrices = (cust: PublicCustomerResult) => {
-    const monthly = cust.monthlyAmount || 350;
-    const pkgKey = (cust.packagePlan || "").toLowerCase();
-    const pkgData = publicPackagesMap[pkgKey];
-
-    const t3 = cust.threeMonthAmount || pkgData?.t3 || (monthly * 3);
-    const t6 = cust.sixMonthAmount || pkgData?.t6 || (monthly * 6);
-    const t12 = cust.twelveMonthAmount || pkgData?.t12 || (monthly * 12);
-
-    return {
-      m1: monthly,
-      m3: t3,
-      m6: t6,
-      m12: t12,
-    };
-  };
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -635,183 +520,6 @@ export default function LoginPage() {
                 </div>
               </div>
             </div>
-
-            {/* Public Customer Quick Search Box (Dual Input Security) */}
-            <div className="bg-gradient-to-br from-[#0A1929]/95 via-[#081523] to-[#06101B] p-5 sm:p-6 rounded-3xl border border-teal-500/30 shadow-2xl space-y-4 backdrop-blur-xl">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2.5 rounded-xl bg-teal-500/15 text-[#00BFA5] border border-teal-500/30">
-                    <Search className="w-5 h-5 text-[#00BFA5]" />
-                  </div>
-                  <div>
-                    <h3 className="text-base font-bold text-white">
-                      Subscriber Balance &amp; Ledger Lookup
-                    </h3>
-                    <p className="text-xs text-slate-400">
-                      Subscribers can enter Registered Mobile Number and VC / STB Number to view due status.
-                    </p>
-                  </div>
-                </div>
-                <Badge className="self-start sm:self-center bg-teal-500/15 border-teal-500/30 text-teal-300 text-[11px] px-2.5 py-1 font-semibold">
-                  🔒 Secure Lookup
-                </Badge>
-              </div>
-
-              {/* 2-Column Input Grid: Mobile No & VC No */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block">
-                    📱 Registered Mobile Number
-                  </label>
-                  <div className="relative">
-                    <User className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
-                    <Input
-                      value={homeMobileTerm}
-                      onChange={(e) => { setHomeMobileTerm(e.target.value); setPublicSearchError(null); }}
-                      onKeyDown={(e) => e.key === "Enter" && handlePublicSearch()}
-                      placeholder="e.g. 9848006463"
-                      className="bg-[#06101B] border-slate-800 text-white pl-10 pr-4 py-5 text-sm rounded-xl focus-visible:ring-2 focus-visible:ring-teal-500"
-                    />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-[11px] font-bold text-slate-300 uppercase tracking-wider block">
-                    💳 VC / STB Number
-                  </label>
-                  <div className="relative">
-                    <CreditCard className="absolute left-3.5 top-3.5 h-4 w-4 text-slate-400" />
-                    <Input
-                      value={homeVcTerm}
-                      onChange={(e) => { setHomeVcTerm(e.target.value); setPublicSearchError(null); }}
-                      onKeyDown={(e) => e.key === "Enter" && handlePublicSearch()}
-                      placeholder="e.g. 123456789"
-                      className="bg-[#06101B] border-slate-800 text-white pl-10 pr-4 py-5 text-sm rounded-xl focus-visible:ring-2 focus-visible:ring-teal-500"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex items-center justify-between pt-1">
-                {(homeMobileTerm || homeVcTerm) ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      setHomeMobileTerm("");
-                      setHomeVcTerm("");
-                      setPublicSearchResult([]);
-                      setPublicSearchPerformed(false);
-                      setPublicSearchError(null);
-                    }}
-                    className="text-xs text-slate-400 hover:text-white hover:bg-slate-900 rounded-xl px-3"
-                  >
-                    <X className="w-3.5 h-3.5 mr-1" /> Clear Inputs
-                  </Button>
-                ) : <div />}
-
-                <Button
-                  onClick={handlePublicSearch}
-                  disabled={isSearchingPublic || !homeMobileTerm.trim() || !homeVcTerm.trim()}
-                  className="bg-gradient-to-r from-[#0F2A44] via-teal-600 to-[#00BFA5] hover:from-[#15395b] hover:to-teal-500 text-white font-bold px-6 py-5 rounded-xl shadow-lg shadow-teal-500/20 text-sm ml-auto"
-                >
-                  {isSearchingPublic ? "Verifying Account..." : "Search Account"}
-                </Button>
-              </div>
-
-              {/* Public Search Results or Error Display */}
-              {publicSearchPerformed && (
-                <div className="pt-2">
-                  {publicSearchError ? (
-                    <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>{publicSearchError}</span>
-                    </div>
-                  ) : publicSearchResult.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-slate-950/90 border border-slate-800 text-slate-300 text-xs flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>
-                        No matching account found. Please make sure the entered Mobile Number (<strong className="text-white">{homeMobileTerm}</strong>) and VC Number (<strong className="text-white">{homeVcTerm}</strong>) are correct.
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="space-y-4 max-h-[450px] overflow-y-auto pr-1">
-                      {publicSearchResult.map((cust) => {
-                        const prices = getPublicPackagePrices(cust);
-                        return (
-                          <div key={cust.id} className="p-4 sm:p-5 rounded-2xl bg-slate-950 border border-amber-500/40 text-slate-100 shadow-xl space-y-4">
-                            {/* Header: Customer Name, Status & Mobile */}
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <h4 className="text-xl font-black text-white">{cust.name}</h4>
-                                  <Badge className={cust.status === "Active" ? "bg-emerald-500 text-white font-bold" : "bg-amber-500 text-white font-bold"}>
-                                    {cust.status}
-                                  </Badge>
-                                </div>
-                                <p className="text-xs text-slate-400 mt-1 flex items-center gap-1 font-medium">
-                                  <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                                  <span>{[cust.address || cust.village, cust.mandal, cust.district].filter(Boolean).join(", ") || "Location Registered"}</span>
-                                </p>
-                              </div>
-                              <div className="text-left sm:text-right">
-                                <span className="text-[11px] text-slate-400 block font-medium">Registered Mobile</span>
-                                <span className="text-base font-bold text-emerald-400">📱 {cust.mobile}</span>
-                              </div>
-                            </div>
-
-                            {/* Info Grid */}
-                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs bg-slate-900/80 p-3 rounded-xl border border-slate-800">
-                              <div>
-                                <span className="text-slate-400 block font-medium">💳 VC Number</span>
-                                <span className="text-sm font-mono font-bold text-purple-300">{cust.vcNumber || "Not Set"}</span>
-                              </div>
-                              <div>
-                                <span className="text-slate-400 block font-medium">📺 Current Package</span>
-                                <span className="text-sm font-bold text-blue-300">{cust.packagePlan || "Standard Plan"}</span>
-                              </div>
-                              <div>
-                                <span className="text-slate-400 block font-medium">🏬 Dealer Name</span>
-                                <span className="text-sm font-bold text-amber-300">{cust.dealerName || "Navanidhi Digital System"}</span>
-                              </div>
-                            </div>
-
-                            {/* 1, 3, 6, 12 Month Pack Price Breakdown */}
-                            <div className="bg-slate-900/90 p-3.5 rounded-xl border border-orange-500/30">
-                              <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block mb-2.5 flex items-center gap-1.5">
-                                <PackageCheck className="w-4 h-4 text-orange-400" />
-                                Package Price List (1, 3, 6, 12 Months):
-                              </span>
-                              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                                <div className="bg-slate-950 p-2 rounded-lg border border-slate-800">
-                                  <span className="text-[10px] text-slate-400 block font-medium">1 Month</span>
-                                  <span className="text-sm font-black text-emerald-400">₹{prices.m1.toLocaleString()}</span>
-                                </div>
-                                <div className="bg-slate-950 p-2 rounded-lg border border-slate-800">
-                                  <span className="text-[10px] text-slate-400 block font-medium">3 Months</span>
-                                  <span className="text-sm font-black text-blue-400">₹{prices.m3.toLocaleString()}</span>
-                                </div>
-                                <div className="bg-slate-950 p-2 rounded-lg border border-slate-800">
-                                  <span className="text-[10px] text-slate-400 block font-medium">6 Months</span>
-                                  <span className="text-sm font-black text-purple-400">₹{prices.m6.toLocaleString()}</span>
-                                </div>
-                                <div className="bg-slate-950 p-2 rounded-lg border border-slate-800">
-                                  <span className="text-[10px] text-slate-400 block font-medium">12 Months (1 Year)</span>
-                                  <span className="text-sm font-black text-amber-400">₹{prices.m12.toLocaleString()}</span>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Portal Login Card */}
           </div>
 
           {/* Right Column: Operator Portal Login & App Overview */}
