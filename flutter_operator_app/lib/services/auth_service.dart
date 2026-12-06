@@ -408,7 +408,12 @@ class AuthService extends ChangeNotifier {
     await _auth.signOut();
     await TenantQueries.setAdminId('');
     final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
+    await prefs.remove('operator_name');
+    await prefs.remove('operator_role');
+    await prefs.remove('admin_id');
+    await prefs.remove('operator_business_name');
+    await prefs.remove('operator_helpline');
+    await prefs.remove('operator_mobile');
     _currentOperator = null;
     _subscription = null;
     notifyListeners();

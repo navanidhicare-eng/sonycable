@@ -1,5 +1,12 @@
 import { initializeApp } from 'firebase/app';
+import { getAuth, signInWithEmailAndPassword } from 'firebase/auth';
 import { getFirestore, doc, setDoc, getDoc } from 'firebase/firestore';
+import readline from 'node:readline';
+
+function ask(q) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((res) => rl.question(q, (a) => { rl.close(); res(a.trim()); }));
+}
 
 const firebaseConfig = {
   apiKey: "AIzaSyAO-uwNtzknX2sDQREZbdSO-BTL9ZuoLDc",
@@ -11,22 +18,27 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
 const db = getFirestore(app);
 
 async function run() {
+  const email = await ask('SuperAdmin Email: ');
+  const password = await ask(`Password for ${email}: `);
+  await signInWithEmailAndPassword(auth, email, password);
+
   const ref = doc(db, 'app_config', 'operator_app');
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.30',
-    latestVersion: '1.0.30',
-    buildNumber: 2032,
+    version: '1.0.31',
+    latestVersion: '1.0.31',
+    buildNumber: 2033,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• CableKhata Navy-Teal redesign across Login, Sidebar, Dashboard & Customer Profile\n• New 2-step Operator Signup & Interactive Feature Spotlight Tour\n• Operator Profile & Password Reset options\n• Multi-tenant SaaS data isolation & performance improvements',
+    releaseNotes: '• Fixed DishTV (DTH) customers filter in Customers tab\n• Preserved NXT Digital Portal credentials across logout/login\n• CableKhata Navy-Teal redesign & Interactive App Tour',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.30+2032 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.31+2033 successfully!');
   process.exit(0);
 }
 
