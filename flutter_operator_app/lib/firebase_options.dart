@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart'
 /// Pass `--dart-define=STAGING=true` to connect to `cablekhata-staging`.
 class DefaultFirebaseOptions {
   static const bool _useStaging = bool.fromEnvironment('STAGING');
+  static bool get isStaging => _useStaging;
 
   static FirebaseOptions get currentPlatform {
     if (_useStaging) {

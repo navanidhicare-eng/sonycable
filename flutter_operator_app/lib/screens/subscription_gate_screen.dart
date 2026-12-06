@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../firebase_options.dart';
 import '../services/auth_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
@@ -67,9 +68,12 @@ class _SubscriptionGateScreenState extends State<SubscriptionGateScreen> {
         : (widget.authService.currentUser?.uid ?? '');
     if (adminId.isEmpty) return;
 
-    final baseUrl = kDebugMode && kIsWeb
-        ? 'http://localhost:9002'
-        : WhatsAppService.publicBaseUrl;
+    const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+    final baseUrl = definedBaseUrl.isNotEmpty
+        ? definedBaseUrl
+        : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+            ? 'http://localhost:9002'
+            : WhatsAppService.publicBaseUrl);
     final url = Uri.parse(
       '$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=$planId',
     );

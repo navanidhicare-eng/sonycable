@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../firebase_options.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
@@ -552,9 +553,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           ? operator!.adminId
                           : (widget.authService.currentUser?.uid ?? '');
                       if (adminId.isNotEmpty) {
-                        final baseUrl = kDebugMode && kIsWeb
-                            ? 'http://localhost:9002'
-                            : WhatsAppService.publicBaseUrl;
+                        const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+                        final baseUrl = definedBaseUrl.isNotEmpty
+                            ? definedBaseUrl
+                            : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+                                ? 'http://localhost:9002'
+                                : WhatsAppService.publicBaseUrl);
                         launchUrl(
                           Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
                           mode: LaunchMode.externalApplication,
@@ -1067,9 +1071,12 @@ class _DashboardHomeTab extends StatelessWidget {
             ? operator!.adminId
             : operatorUid;
         if (adminId.isEmpty) return;
-        final baseUrl = kDebugMode && kIsWeb
-            ? 'http://localhost:9002'
-            : WhatsAppService.publicBaseUrl;
+        const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+        final baseUrl = definedBaseUrl.isNotEmpty
+            ? definedBaseUrl
+            : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+                ? 'http://localhost:9002'
+                : WhatsAppService.publicBaseUrl);
         launchUrl(
           Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
           mode: LaunchMode.externalApplication,
