@@ -1,5 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/auth_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
@@ -31,6 +33,22 @@ class _SubscriptionGateScreenState extends State<SubscriptionGateScreen> {
         );
       }
     }
+  }
+
+  Future<void> _payOnline(String planId) async {
+    final op = widget.authService.currentOperator;
+    final adminId = op?.adminId.isNotEmpty == true
+        ? op!.adminId
+        : (widget.authService.currentUser?.uid ?? '');
+    if (adminId.isEmpty) return;
+
+    final baseUrl = kDebugMode && kIsWeb
+        ? 'http://localhost:9002'
+        : WhatsAppService.publicBaseUrl;
+    final url = Uri.parse(
+      '$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=$planId',
+    );
+    await launchUrl(url, mode: LaunchMode.externalApplication);
   }
 
   Future<void> _contactWhatsApp() async {
@@ -109,14 +127,51 @@ class _SubscriptionGateScreenState extends State<SubscriptionGateScreen> {
                     ),
                   ),
                   const SizedBox(height: 22),
+                  if (!isSuspended) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      height: 50,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _payOnline('monthly'),
+                        icon: const Icon(Icons.lock_open_rounded, size: 18),
+                        label: const Text(
+                          "Pay ₹299 / Month (UPI / GPay)",
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 44,
+                      child: OutlinedButton(
+                        onPressed: () => _payOnline('yearly'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        ),
+                        child: const Text(
+                          "Pay ₹2,999 / Year (Save ₹589)",
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
                   SizedBox(
                     width: double.infinity,
-                    height: 48,
+                    height: 46,
                     child: ElevatedButton.icon(
                       onPressed: _contactWhatsApp,
                       icon: const Icon(Icons.chat_rounded, size: 18),
                       label: const Text(
-                        "Renew on WhatsApp",
+                        "Support on WhatsApp",
                         style: TextStyle(fontWeight: FontWeight.bold),
                       ),
                       style: ElevatedButton.styleFrom(
