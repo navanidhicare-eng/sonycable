@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/customer.dart';
+import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 
@@ -187,7 +188,7 @@ $ledgerLink
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance.collection('customers').snapshots(),
+      stream: TenantQueries.customersStream(),
       builder: (context, custSnapshot) {
         final allCustomers = (custSnapshot.data?.docs ?? [])
             .map((d) => Customer.fromFirestore(d))
