@@ -7,6 +7,7 @@ import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_modals.dart';
+import '../widgets/skeleton_loader.dart';
 import 'edit_customer_screen.dart';
 
 class RemindersScreen extends StatefulWidget {
@@ -67,6 +68,9 @@ class _RemindersScreenState extends State<RemindersScreen> with SingleTickerProv
                 .where('operatorUid', isEqualTo: widget.operatorUid)
                 .snapshots(),
             builder: (context, pkgSnap) {
+              if (custSnap.connectionState == ConnectionState.waiting && !custSnap.hasData) {
+                return const SkeletonListPlaceholder(itemCount: 5, cardHeight: 108);
+              }
               final allCustomers = custSnap.hasData
                   ? custSnap.data!.docs.map((d) => Customer.fromFirestore(d)).toList()
                   : <Customer>[];

@@ -5,6 +5,7 @@ import '../services/sound_service.dart';
 import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
 import '../widgets/primary_add_button.dart';
+import '../widgets/skeleton_loader.dart';
 import 'line_design_screen.dart';
 
 class MyLinesScreen extends StatefulWidget {
@@ -248,7 +249,7 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
             return Center(child: Text("Error loading lines: ${areaSnap.error}"));
           }
           if (!areaSnap.hasData) {
-            return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+            return const SkeletonListPlaceholder(itemCount: 5, cardHeight: 82);
           }
 
           final areaDocs = areaSnap.data!.docs;

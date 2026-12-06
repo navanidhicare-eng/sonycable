@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../firebase_options.dart';
@@ -193,11 +194,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Widget _buildDrawerSectionHeader(String title) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
       child: Row(
         children: [
           Container(
-            width: 3,
+            width: 3.5,
             height: 11,
             decoration: BoxDecoration(
               color: AppColors.primary,
@@ -207,11 +208,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           const SizedBox(width: 7),
           Text(
             title,
-            style: const TextStyle(
-              fontSize: 10.5,
+            style: GoogleFonts.plusJakartaSans(
+              fontSize: 10,
               fontWeight: FontWeight.w800,
-              letterSpacing: 1.1,
-              color: AppColors.textMuted,
+              letterSpacing: 1.25,
+              color: const Color(0xFF64748B),
             ),
           ),
         ],
@@ -231,36 +232,60 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
       decoration: BoxDecoration(
-        color: isActive ? AppColors.primaryBg : Colors.transparent,
+        gradient: isActive
+            ? const LinearGradient(
+                colors: [Color(0xFFCCFBF1), Color(0xFFF0FDFA)],
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+              )
+            : null,
+        color: isActive ? null : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         border: isActive
-            ? Border.all(color: AppColors.primaryBorder)
+            ? Border.all(color: const Color(0xFF99F6E4))
             : Border.all(color: Colors.transparent),
       ),
       child: ListTile(
         dense: true,
         visualDensity: const VisualDensity(vertical: -1),
-        leading: Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            color: isActive
-                ? AppColors.primary
-                : resolvedColor.withOpacity(0.11),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(
-            icon,
-            size: 18,
-            color: isActive ? Colors.white : resolvedColor,
-          ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              width: 3.5,
+              height: isActive ? 22 : 0,
+              margin: const EdgeInsets.only(right: 6),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: isActive
+                    ? AppColors.primary
+                    : resolvedColor.withOpacity(0.11),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(
+                icon,
+                size: 18,
+                color: isActive ? Colors.white : resolvedColor,
+              ),
+            ),
+          ],
         ),
         title: Text(
           label,
-          style: TextStyle(
-            color: isActive ? AppColors.primaryDark : AppColors.textPrimary,
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-            fontSize: 13.5,
+          style: GoogleFonts.plusJakartaSans(
+            color: isActive ? const Color(0xFF0F2A44) : const Color(0xFF1E293B),
+            fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
+            fontSize: 13,
+            letterSpacing: -0.1,
           ),
         ),
         trailing: trailing,
@@ -279,10 +304,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final isTrial = sub?.status == 'trial' || sub?.plan == 'trial';
 
     return Drawer(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF8FAFC),
       child: Column(
         children: [
-          // CableKhata Branded Navy-Teal Header + Profile Card
+          // CableKhata Branded Midnight-Navy to Teal Header + Profile Card
           Container(
             padding: EdgeInsets.fromLTRB(
               16,
@@ -292,7 +317,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                colors: [AppColors.primaryDark, AppColors.primary],
+                colors: [Color(0xFF0B192C), Color(0xFF0F2A44), Color(0xFF0D9488)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -302,12 +327,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Row(
                   children: [
                     Container(
-                      width: 38,
-                      height: 38,
+                      width: 40,
+                      height: 40,
                       padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(11),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.18),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
                       ),
                       child: Image.asset(
                         'assets/images/app_icon.png',
@@ -319,7 +351,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 11),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -330,17 +362,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 : "CableKhata",
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: GoogleFonts.plusJakartaSans(
                               color: Colors.white,
                               fontWeight: FontWeight.w800,
-                              fontSize: 16,
-                              letterSpacing: -0.2,
+                              fontSize: 16.5,
+                              letterSpacing: -0.3,
                             ),
                           ),
-                          const Text(
+                          Text(
                             "CableKhata Operator Portal",
-                            style: TextStyle(
-                              color: Color(0xFF99F6E4),
+                            style: GoogleFonts.plusJakartaSans(
+                              color: const Color(0xFF99F6E4),
                               fontWeight: FontWeight.w600,
                               fontSize: 11,
                             ),
@@ -373,7 +405,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Container(
                     padding: const EdgeInsets.all(11),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.12),
+                      color: Colors.white.withOpacity(0.11),
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(color: Colors.white.withOpacity(0.2)),
                     ),
@@ -384,7 +416,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           backgroundColor: Colors.white,
                           child: Text(
                             operatorName.isNotEmpty ? operatorName[0].toUpperCase() : "O",
-                            style: const TextStyle(
+                            style: GoogleFonts.plusJakartaSans(
                               color: AppColors.primaryDark,
                               fontWeight: FontWeight.w900,
                               fontSize: 15,
@@ -401,9 +433,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   Flexible(
                                     child: Text(
                                       operatorName,
-                                      style: const TextStyle(
+                                      style: GoogleFonts.plusJakartaSans(
                                         color: Colors.white,
-                                        fontWeight: FontWeight.bold,
+                                        fontWeight: FontWeight.w700,
                                         fontSize: 13.5,
                                       ),
                                       overflow: TextOverflow.ellipsis,
@@ -419,8 +451,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     ),
                                     child: Text(
                                       isTrial ? "TRIAL" : "ACTIVE",
-                                      style: const TextStyle(
-                                        color: Color(0xFFA7F3D0),
+                                      style: GoogleFonts.plusJakartaSans(
+                                        color: const Color(0xFFA7F3D0),
                                         fontSize: 9,
                                         fontWeight: FontWeight.w800,
                                       ),
@@ -431,9 +463,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               const SizedBox(height: 2),
                               Text(
                                 "$operatorMobile${areasCount > 0 ? ' • $areasCount Lines' : ''}",
-                                style: const TextStyle(
+                                style: GoogleFonts.plusJakartaSans(
                                   color: Colors.white70,
                                   fontSize: 11,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],

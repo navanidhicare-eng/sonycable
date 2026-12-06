@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/primary_add_button.dart';
+import '../widgets/skeleton_loader.dart';
 
 class MyPackagesScreen extends StatefulWidget {
   final String operatorName;
@@ -422,7 +423,7 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
             return Center(child: Text("Error loading packages: ${pkgSnap.error}"));
           }
           if (!pkgSnap.hasData) {
-            return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+            return const SkeletonListPlaceholder(itemCount: 5, cardHeight: 82);
           }
 
           final pkgDocs = pkgSnap.data!.docs;

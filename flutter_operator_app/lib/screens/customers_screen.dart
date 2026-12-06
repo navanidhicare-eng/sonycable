@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../widgets/action_modals.dart';
 import '../widgets/optical_power_modal.dart';
 import '../widgets/primary_add_button.dart';
+import '../widgets/skeleton_loader.dart';
 import 'customer_details_screen.dart';
 import 'add_customer_screen.dart';
 
@@ -148,6 +149,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 .where('operatorUid', isEqualTo: widget.operatorUid)
                 .snapshots(),
             builder: (context, pkgSnap) {
+              if (custSnap.connectionState == ConnectionState.waiting && !custSnap.hasData) {
+                return const SkeletonListPlaceholder(itemCount: 6, cardHeight: 108);
+              }
               final allCustomers = custSnap.hasData
                   ? custSnap.data!.docs.map((d) => Customer.fromFirestore(d)).toList()
                   : <Customer>[];
