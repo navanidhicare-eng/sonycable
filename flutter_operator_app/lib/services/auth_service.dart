@@ -106,8 +106,22 @@ class AuthService extends ChangeNotifier {
           .timeout(const Duration(seconds: 4));
 
       if (snap.docs.isNotEmpty) {
-        _currentOperator = OperatorModel.fromFirestore(snap.docs.first);
-        await TenantQueries.setAdminId(_currentOperator!.adminId);
+        final staffOp = OperatorModel.fromFirestore(snap.docs.first);
+        final effectiveAdminId = staffOp.adminId.trim().isNotEmpty ? staffOp.adminId.trim() : uid;
+        _currentOperator = OperatorModel(
+          id: staffOp.id,
+          uid: staffOp.uid,
+          name: staffOp.name,
+          email: staffOp.email,
+          mobile: staffOp.mobile,
+          role: staffOp.role,
+          adminId: effectiveAdminId,
+          areas: staffOp.areas,
+          status: staffOp.status,
+          businessName: staffOp.businessName,
+          helpline: staffOp.helpline,
+        );
+        await TenantQueries.setAdminId(effectiveAdminId);
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('operator_name', _currentOperator!.name);
         await prefs.setString('operator_role', _currentOperator!.role);
@@ -392,6 +406,7 @@ class AuthService extends ChangeNotifier {
 
   Future<void> logout() async {
     await _auth.signOut();
+    await TenantQueries.setAdminId('');
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     _currentOperator = null;
