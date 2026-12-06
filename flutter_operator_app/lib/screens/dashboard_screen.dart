@@ -41,13 +41,109 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   int _currentTabIndex = 0;
+  bool _shownExpiryPopup = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateService.checkOnStartup(context);
+      _maybeShowExpiryReminder();
     });
+    widget.authService.addListener(_onAuthChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.authService.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowExpiryReminder());
+    }
+  }
+
+  void _openSubscribeCheckout() {
+    final op = widget.authService.currentOperator;
+    final adminId = op?.adminId.isNotEmpty == true
+        ? op!.adminId
+        : (widget.authService.currentUser?.uid ?? '');
+    if (adminId.isEmpty) return;
+    const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+    final baseUrl = definedBaseUrl.isNotEmpty
+        ? definedBaseUrl
+        : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+            ? 'http://localhost:9002'
+            : WhatsAppService.publicBaseUrl);
+    launchUrl(
+      Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
+      mode: LaunchMode.externalApplication,
+    );
+  }
+
+  void _maybeShowExpiryReminder() {
+    if (_shownExpiryPopup || !mounted) return;
+    final sub = widget.authService.subscription;
+    if (sub == null || sub.isBlocked || sub.expiresAt == null) return;
+    if (sub.daysRemaining > 3) return;
+
+    _shownExpiryPopup = true;
+    final expStr = DateFormat('dd MMM yyyy').format(sub.expiresAt!);
+    final isTrial = sub.status == 'trial';
+    final days = sub.daysRemaining;
+    final dayLabel = days == 0 ? "today" : "in $days day${days == 1 ? '' : 's'}";
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.primaryBg,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.notifications_active_rounded, color: AppColors.primary, size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                isTrial ? "Free Trial Ending Soon" : "Plan Expiring Soon",
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          "Your CableKhata ${isTrial ? 'free trial' : '${sub.plan.toUpperCase()} plan'} expires $dayLabel ($expStr).\n\nRenew now to avoid interruption to your billing & collections.",
+          style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondary, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text("Later"),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(ctx);
+              _openSubscribeCheckout();
+            },
+            icon: const Icon(Icons.lock_open_rounded, size: 16),
+            label: const Text("Renew Now", style: TextStyle(fontWeight: FontWeight.bold)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   void _confirmLogout(BuildContext context) {
