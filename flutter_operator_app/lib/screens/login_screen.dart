@@ -619,13 +619,13 @@ class _SignupDialogState extends State<_SignupDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _field(_ownerCtrl, "Owner Name *", Icons.person_outline),
+            _field(_ownerCtrl, "Operator Name *", Icons.person_outline),
             const SizedBox(height: 10),
-            _field(_businessCtrl, "Cable / DTH Network Name *", Icons.tv_rounded),
+            _field(_businessCtrl, "Network Name *", Icons.tv_rounded),
             const SizedBox(height: 10),
             _field(
               _mobileCtrl,
-              "Helpline / Mobile *",
+              "Mobile Number *",
               Icons.phone_outlined,
               keyboardType: TextInputType.phone,
             ),
