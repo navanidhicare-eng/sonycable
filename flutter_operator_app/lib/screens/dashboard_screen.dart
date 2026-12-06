@@ -1099,8 +1099,9 @@ class _DashboardHomeTab extends StatelessWidget {
                             !p.collectionDate.isBefore(monthStart))
                         .fold<double>(0.0, (sum, p) => sum + p.amount);
 
-                    // Last 7 days daily collections computed in-memory (0 extra Firestore reads)
+                    // Last 7 days daily collections & last 6 months monthly collections computed in-memory (0 extra Firestore reads)
                     final last7Days = List<double>.filled(7, 0.0);
+                    final last6Months = List<double>.filled(6, 0.0);
                     final sevenDaysAgo = todayStart.subtract(const Duration(days: 6));
                     for (final p in allPayments) {
                       if (p.collectedBy != operatorUid) continue;
@@ -1112,6 +1113,11 @@ class _DashboardHomeTab extends StatelessWidget {
                       final idx = pDay.difference(sevenDaysAgo).inDays;
                       if (idx >= 0 && idx < 7) {
                         last7Days[idx] += p.amount;
+                      }
+                      final monthDiff = (now.year - p.collectionDate.year) * 12 +
+                          (now.month - p.collectionDate.month);
+                      if (monthDiff >= 0 && monthDiff < 6) {
+                        last6Months[5 - monthDiff] += p.amount;
                       }
                     }
 
@@ -1193,7 +1199,7 @@ class _DashboardHomeTab extends StatelessWidget {
                                         child: _buildMetricCard(
                                           title: "Today's Collection",
                                           value: "₹${currency.format(todaysCollection.toInt())}",
-                                          subtitle: "Today's Collection",
+                                          subtitle: "7-Day Daily Pulse",
                                           icon: Icons.account_balance_wallet_rounded,
                                           bgColor: Colors.white,
                                           textColor: AppColors.primaryDark,
@@ -1209,7 +1215,7 @@ class _DashboardHomeTab extends StatelessWidget {
                                         child: _buildMetricCard(
                                           title: "This Month's Collection",
                                           value: "₹${currency.format(thisMonthCollection.toInt())}",
-                                          subtitle: "This Month's Collection",
+                                          subtitle: "6-Month Trend",
                                           icon: Icons.calendar_month_rounded,
                                           bgColor: AppColors.primaryDark,
                                           textColor: Colors.white,
@@ -1221,7 +1227,7 @@ class _DashboardHomeTab extends StatelessWidget {
                                             begin: Alignment.topLeft,
                                             end: Alignment.bottomRight,
                                           ),
-                                          sparklineData: last7Days,
+                                          sparklineData: last6Months,
                                           sparklineColor: Colors.white,
                                           onTap: () => onNavigateToTab(4),
                                         ),
