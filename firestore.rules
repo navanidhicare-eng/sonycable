@@ -15,20 +15,20 @@ service cloud.firestore {
     }
 
     function isSuperAdmin() {
-      return hasUserProfile() && userData().role == "SuperAdmin";
+      return hasUserProfile() && userData().get('role', null) == "SuperAdmin";
     }
 
     function userAdminId() {
-      return hasUserProfile()
-        ? (userData().adminId != null ? userData().adminId : request.auth.uid)
+      return hasUserProfile() && userData().get('adminId', null) != null
+        ? userData().get('adminId', null)
         : request.auth.uid;
     }
 
     function belongsToTenant(data) {
       return isSignedIn() && (
-        data.adminId == userAdminId() ||
-        data.userId == userAdminId() ||
-        data.operatorUid == request.auth.uid
+        data.get('adminId', null) == userAdminId() ||
+        data.get('userId', null) == userAdminId() ||
+        data.get('operatorUid', null) == request.auth.uid
       );
     }
 
@@ -140,11 +140,11 @@ service cloud.firestore {
 
     match /staff/{docId} {
       allow read: if isSuperAdmin() || (isSignedIn() && (
-        resource.data.uid == request.auth.uid ||
-        resource.data.adminId == userAdminId()
+        resource.data.get('uid', null) == request.auth.uid ||
+        resource.data.get('adminId', null) == userAdminId()
       ));
-      allow create: if isSuperAdmin() || (isSignedIn() && request.resource.data.adminId == userAdminId());
-      allow update, delete: if isSuperAdmin() || (isSignedIn() && resource.data.adminId == userAdminId());
+      allow create: if isSuperAdmin() || (isSignedIn() && request.resource.data.get('adminId', null) == userAdminId());
+      allow update, delete: if isSuperAdmin() || (isSignedIn() && resource.data.get('adminId', null) == userAdminId());
     }
 
     match /roles/{docId} {
