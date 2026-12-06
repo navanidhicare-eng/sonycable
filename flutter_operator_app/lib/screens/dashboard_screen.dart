@@ -1478,9 +1478,10 @@ class _DashboardHomeTab extends StatelessWidget {
                 child: _buildActionBtn(
                   label: "Recharge",
                   icon: Icons.bolt_rounded,
-                  iconColor: AppColors.primary,
-                  bgColor: AppColors.primaryBg,
-                  borderColor: AppColors.primaryBorder,
+                  iconColor: const Color(0xFF0F766E),
+                  gradientColors: const [Color(0xFF0D9488), Color(0xFF10B981)],
+                  bgColor: const Color(0xFFF0FDFA),
+                  borderColor: const Color(0xFF99F6E4),
                   onTap: () {
                     ActionModals.showRechargeModal(
                       context,
@@ -1500,6 +1501,7 @@ class _DashboardHomeTab extends StatelessWidget {
                   label: "Collect",
                   icon: Icons.currency_rupee_rounded,
                   iconColor: AppColors.primaryDark,
+                  gradientColors: const [Color(0xFF0F2A44), Color(0xFF1E40AF)],
                   bgColor: const Color(0xFFF1F5F9),
                   borderColor: const Color(0xFFCBD5E1),
                   onTap: () {
@@ -1520,8 +1522,9 @@ class _DashboardHomeTab extends StatelessWidget {
                   label: "+ Extra Due",
                   icon: Icons.add_circle_outline_rounded,
                   iconColor: const Color(0xFFB45309),
+                  gradientColors: const [Color(0xFFD97706), Color(0xFFF59E0B)],
                   bgColor: const Color(0xFFFFFBEB),
-                  borderColor: const Color(0xFFFDE68A),
+                  borderColor: const Color(0xFFFCD34D),
                   onTap: () {
                     ActionModals.showExtraDueModal(
                       context,
@@ -1534,14 +1537,15 @@ class _DashboardHomeTab extends StatelessWidget {
               ),
               const SizedBox(width: 8),
 
-              // 4. Complaint Reg.
+              // 4. Complaint
               Expanded(
                 child: _buildActionBtn(
                   label: "Complaint",
                   icon: Icons.support_agent_rounded,
                   iconColor: const Color(0xFFBE123C),
+                  gradientColors: const [Color(0xFFE11D48), Color(0xFFF43F5E)],
                   bgColor: const Color(0xFFFFF1F2),
-                  borderColor: const Color(0xFFFECDD3),
+                  borderColor: const Color(0xFFFDA4AF),
                   onTap: () {
                     ActionModals.showComplaintModal(
                       context,
@@ -1563,46 +1567,60 @@ class _DashboardHomeTab extends StatelessWidget {
     required String label,
     required IconData icon,
     required Color iconColor,
+    required List<Color> gradientColors,
     required Color bgColor,
     required Color borderColor,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
+    return Material(
+      color: bgColor,
       borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
-        decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: borderColor),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: borderColor),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: borderColor, width: 1.1),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: gradientColors,
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(11),
+                  boxShadow: [
+                    BoxShadow(
+                      color: gradientColors.first.withOpacity(0.28),
+                      blurRadius: 8,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: Icon(icon, color: Colors.white, size: 20),
               ),
-              child: Icon(icon, color: iconColor, size: 19),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w700,
-                color: iconColor,
+              const SizedBox(height: 7),
+              Text(
+                label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: iconColor,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
