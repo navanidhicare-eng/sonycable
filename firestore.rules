@@ -40,14 +40,43 @@ service cloud.firestore {
     // User session & role profiles
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
-      allow write: if isSuperAdmin();
+      allow create: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == uid &&
+        request.resource.data.role == "Admin" &&
+        request.resource.data.adminId == uid
+      );
+      allow update: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == uid &&
+        request.resource.data.get('role', null) == resource.data.get('role', null) &&
+        request.resource.data.get('adminId', null) == resource.data.get('adminId', null) &&
+        request.resource.data.get('status', null) == resource.data.get('status', null)
+      );
+      allow delete: if isSuperAdmin();
     }
 
     // Tenant subscription & branding metadata
     match /tenants/{tenantId} {
       allow get: if true;
       allow list: if isSuperAdmin();
-      allow write: if isSuperAdmin();
+      allow create: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == tenantId &&
+        request.resource.data.adminId == tenantId &&
+        request.resource.data.plan == "trial" &&
+        request.resource.data.status == "trial"
+      );
+      allow update: if isSuperAdmin() || (
+        isSignedIn() &&
+        (request.auth.uid == tenantId || userAdminId() == tenantId) &&
+        request.resource.data.get('adminId', null) == resource.data.get('adminId', null) &&
+        request.resource.data.get('plan', null) == resource.data.get('plan', null) &&
+        request.resource.data.get('status', null) == resource.data.get('status', null) &&
+        request.resource.data.get('trialEndsAt', null) == resource.data.get('trialEndsAt', null) &&
+        request.resource.data.get('expiresAt', null) == resource.data.get('expiresAt', null)
+      );
+      allow delete: if isSuperAdmin();
     }
 
     // Public app update metadata
@@ -65,6 +94,21 @@ service cloud.firestore {
 
     // Tenant-isolated business collections
     match /customers/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+
+      match /optical_power_history/{logId} {
+        allow read, write: if isSuperAdmin() ||
+          belongsToTenant(get(/databases/$(database)/documents/customers/$(docId)).data);
+      }
+    }
+
+    match /fiber_boxes/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /wdm_ports/{docId} {
       allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
