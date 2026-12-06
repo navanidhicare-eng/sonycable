@@ -52,6 +52,14 @@ class TenantQueries {
         .snapshots();
   }
 
+  static Stream<QuerySnapshot> rechargesStream([String? adminId]) {
+    final id = resolveAdminId(adminId);
+    return FirebaseFirestore.instance
+        .collection('recharges')
+        .where('adminId', isEqualTo: id)
+        .snapshots();
+  }
+
   static Stream<QuerySnapshot> complaintsStream([String? adminId]) {
     final id = resolveAdminId(adminId);
     return FirebaseFirestore.instance
