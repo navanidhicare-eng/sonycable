@@ -114,8 +114,8 @@ service cloud.firestore {
     }
 
     match /payments/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.collectedBy == request.auth.uid);
     }
 
     match /recharges/{docId} {

@@ -8,6 +8,8 @@ import {
   getDocs,
   setDoc,
   updateDoc,
+  query,
+  where,
   serverTimestamp,
   Timestamp,
 } from 'firebase/firestore';
@@ -153,14 +155,22 @@ async function run() {
   }
 
   for (const colName of TENANT_COLLECTIONS) {
-    const snap = await getDocs(collection(db, colName));
-    const missing = snap.docs.filter((d) => {
+    const seen = new Map();
+    for (const field of ['adminId', 'operatorUid', 'userId', 'collectedBy']) {
+      try {
+        const snap = await getDocs(query(collection(db, colName), where(field, '==', adminUid)));
+        for (const d of snap.docs) seen.set(d.id, d);
+      } catch (_) {}
+    }
+
+    const docs = Array.from(seen.values());
+    const missing = docs.filter((d) => {
       const data = d.data();
-      const hasAdmin = !!(data.adminId || '').toString().trim();
-      const hasUser = !!(data.userId || '').toString().trim();
-      return !hasAdmin || !hasUser;
+      const curAdmin = (data.adminId || '').toString().trim();
+      const curUser = (data.userId || '').toString().trim();
+      return !curAdmin || curUser !== adminUid;
     });
-    console.log(`[${colName}] total=${snap.size}, missing adminId/userId=${missing.length}`);
+    console.log(`[${colName}] accessible=${docs.length}, needs adminId/userId sync=${missing.length}`);
 
     if (!isDryRun && missing.length > 0) {
       let updated = 0;
@@ -168,7 +178,7 @@ async function run() {
         const data = d.data();
         const patch = { updatedAt: serverTimestamp() };
         if (!(data.adminId || '').toString().trim()) patch.adminId = adminUid;
-        if (!(data.userId || '').toString().trim()) patch.userId = adminUid;
+        if ((data.userId || '').toString().trim() !== adminUid) patch.userId = adminUid;
         await updateDoc(doc(db, colName, d.id), patch);
         updated++;
       }
