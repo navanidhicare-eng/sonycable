@@ -6,6 +6,14 @@ class WhatsAppService {
   static String helpline = '9010737882';
   static String businessName = 'SONY CABLE & DTH SERVICE';
 
+  /// Only Sony Cable Network has an active customer online payment gateway for now.
+  static bool isCustomerPayLinkEnabled([String? customBusinessName]) {
+    final name = (customBusinessName != null && customBusinessName.isNotEmpty)
+        ? customBusinessName
+        : businessName;
+    return name.toUpperCase().contains('SONY CABLE');
+  }
+
   static String cleanMobile(String mobile) {
     String cleaned = mobile.replaceAll(RegExp(r'[^0-9]'), '');
     if (cleaned.length == 10) {
@@ -129,6 +137,9 @@ $ledgerLink
         : customerId;
     final ledgerLink = '$publicBaseUrl/passbook?id=$docId';
     final payLink = '$publicBaseUrl/pay?id=$docId';
+    final paySection = isCustomerPayLinkEnabled(bName)
+        ? 'ఆన్‌లైన్‌లో చెల్లించడానికి లింక్ (Pay Online - PhonePe / GPay / UPI):\n$payLink\n\n'
+        : '';
 
     final prevBal = previousBalance ?? 0.0;
     final totalDue = newTotalBalance ?? (prevBal + packageAmount);
@@ -160,10 +171,7 @@ $ledgerLink
 • ఆపరేటర్: $operatorName
 ----------------------------------------
 
-ఆన్‌లైన్‌లో చెల్లించడానికి లింక్ (Pay Online - PhonePe / GPay / UPI):
-$payLink
-
-పాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
+$paySectionపాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
 $ledgerLink
 
 నిరంతరాయ వినోదాన్ని ఆస్వాదించండి!
@@ -194,6 +202,9 @@ $ledgerLink
         : customerId;
     final ledgerLink = '$publicBaseUrl/passbook?id=$docId';
     final payLink = '$publicBaseUrl/pay?id=$docId';
+    final paySection = isCustomerPayLinkEnabled(bName)
+        ? 'ఆన్‌లైన్‌లో చెల్లించడానికి లింక్ (Pay Online - PhonePe / GPay / UPI):\n$payLink\n\n'
+        : '';
 
     return '''*$bName - సర్వీస్ ఛార్జ్ అప్‌డేట్*
 
@@ -209,10 +220,7 @@ $ledgerLink
 • టెక్నీషియన్/ఆపరేటర్: $operatorName
 ----------------------------------------
 
-ఆన్‌లైన్‌లో చెల్లించడానికి లింక్ (Pay Online - PhonePe / GPay / UPI):
-$payLink
-
-పాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
+$paySectionపాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
 $ledgerLink
 
 ధన్యవాదాలు!
@@ -302,6 +310,9 @@ $ledgerLink
         : customerId;
     final ledgerLink = '$publicBaseUrl/passbook?id=$docId';
     final payLink = '$publicBaseUrl/pay?id=$docId';
+    final paySection = isCustomerPayLinkEnabled(bName)
+        ? 'ఆన్‌లైన్‌లో చెల్లించడానికి లింక్ (Pay Online - PhonePe / GPay / UPI):\n$payLink\n\n'
+        : '';
 
     return '''*$bName - రీఛార్జ్ రిమైండర్*
 
@@ -313,10 +324,7 @@ $ledgerLink
 $expNotice
 ${balanceAmount > 0 ? '• బకాయి మొత్తం: ₹${currency.format(balanceAmount)}\n' : ''}----------------------------------------
 
-ఆన్‌లైన్‌లో చెల్లించడానికి లింక్ (Pay Online - PhonePe / GPay / UPI):
-$payLink
-
-పాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
+$paySectionపాస్‌బుక్ లెడ్జర్ లింక్ (Ledger History):
 $ledgerLink
 
 టీవీ ప్రసారాలకు అంతరాయం కలగకుండా రీఛార్జ్ చేసుకోగలరు.
