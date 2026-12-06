@@ -3,7 +3,7 @@ import { db } from "@/lib/firebase";
 import { doc, runTransaction, Timestamp } from "firebase/firestore";
 import { PaymentGatewayFactory } from "@/lib/payments/gateway-factory";
 import { PaymentProviderName, PaymentValidationError } from "@/lib/payments/types";
-import { resolveSaasPlan } from "@/lib/saas-plans";
+import { fetchLiveSaasPlans, resolveSaasPlan } from "@/lib/saas-plans";
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,7 +16,8 @@ export async function POST(req: NextRequest) {
     const orderId = (body?.orderId || "").toString().trim();
     const paymentId = (body?.paymentId || "").toString().trim();
     const signature = (body?.signature || "").toString().trim();
-    const plan = resolveSaasPlan(body?.planId?.toString());
+    const livePlans = await fetchLiveSaasPlans();
+    const plan = resolveSaasPlan(body?.planId?.toString(), livePlans);
 
     if (!tenantId || !orderId) {
       return NextResponse.json(

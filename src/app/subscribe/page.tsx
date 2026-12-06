@@ -4,7 +4,12 @@ import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
-import { SAAS_PLANS, SaasPlanConfig } from "@/lib/saas-plans";
+import {
+  buildSaasPlansConfig,
+  fetchLiveSaasPlans,
+  SaasPlanConfig,
+  SaasPlansConfig,
+} from "@/lib/saas-plans";
 import {
   AlertCircle,
   CheckCircle2,
@@ -60,6 +65,7 @@ function SubscribeContent() {
 
   const [loading, setLoading] = useState(true);
   const [tenant, setTenant] = useState<TenantInfo | null>(null);
+  const [plansConfig, setPlansConfig] = useState<SaasPlansConfig>(() => buildSaasPlansConfig());
   const [selectedPlan, setSelectedPlan] = useState<SaasPlanConfig["id"]>(initialPlan);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,7 +126,11 @@ function SubscribeContent() {
         return;
       }
       try {
-        const snap = await getDoc(doc(db, "tenants", tenantId));
+        const [livePlans, snap] = await Promise.all([
+          fetchLiveSaasPlans(),
+          getDoc(doc(db, "tenants", tenantId)),
+        ]);
+        setPlansConfig(livePlans);
         if (!snap.exists()) {
           setError("Operator account not found.");
           setLoading(false);
@@ -152,7 +162,7 @@ function SubscribeContent() {
     load();
   }, [tenantId, initialPlan, returnOrderId, verifyOrder]);
 
-  const plan = SAAS_PLANS[selectedPlan];
+  const plan = plansConfig[selectedPlan];
 
   async function handleSubscribePay() {
     if (!tenant) return;
@@ -336,7 +346,7 @@ function SubscribeContent() {
               </p>
 
               <div className="grid grid-cols-1 gap-3">
-                {(Object.values(SAAS_PLANS) as SaasPlanConfig[]).map((p) => {
+                {([plansConfig.monthly, plansConfig.yearly] as SaasPlanConfig[]).map((p) => {
                   const active = selectedPlan === p.id;
                   return (
                     <button

@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -18,6 +19,30 @@ class SubscriptionGateScreen extends StatefulWidget {
 class _SubscriptionGateScreenState extends State<SubscriptionGateScreen> {
   static const String _supportPhone = '9010737882';
   bool _refreshing = false;
+  int _monthlyPrice = 299;
+  int _yearlyPrice = 2999;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPlanPrices();
+  }
+
+  Future<void> _loadPlanPrices() async {
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('app_config')
+          .doc('saas_plans')
+          .get();
+      if (doc.exists && mounted) {
+        final d = doc.data() ?? {};
+        setState(() {
+          _monthlyPrice = int.tryParse('${d['monthlyPrice'] ?? 299}') ?? 299;
+          _yearlyPrice = int.tryParse('${d['yearlyPrice'] ?? 2999}') ?? 2999;
+        });
+      }
+    } catch (_) {}
+  }
 
   Future<void> _handleRefresh() async {
     setState(() => _refreshing = true);
@@ -134,9 +159,9 @@ class _SubscriptionGateScreenState extends State<SubscriptionGateScreen> {
                       child: ElevatedButton.icon(
                         onPressed: () => _payOnline('monthly'),
                         icon: const Icon(Icons.lock_open_rounded, size: 18),
-                        label: const Text(
-                          "Pay ₹299 / Month (UPI / GPay)",
-                          style: TextStyle(fontWeight: FontWeight.bold),
+                        label: Text(
+                          "Pay ₹$_monthlyPrice / Month (UPI / GPay)",
+                          style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
@@ -156,9 +181,9 @@ class _SubscriptionGateScreenState extends State<SubscriptionGateScreen> {
                           side: const BorderSide(color: AppColors.primary),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
-                        child: const Text(
-                          "Pay ₹2,999 / Year (Save ₹589)",
-                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        child: Text(
+                          "Pay ₹$_yearlyPrice / Year",
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                         ),
                       ),
                     ),

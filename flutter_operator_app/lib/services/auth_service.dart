@@ -271,8 +271,25 @@ class AuthService extends ChangeNotifier {
       }
 
       final uid = user.uid;
+      int trialDays = 14;
+      try {
+        final plansDoc = await _firestore
+            .collection('app_config')
+            .doc('saas_plans')
+            .get()
+            .timeout(const Duration(seconds: 3));
+        if (plansDoc.exists) {
+          final rawTrial = plansDoc.data()?['trialDays'];
+          if (rawTrial is int && rawTrial > 0) {
+            trialDays = rawTrial;
+          } else if (rawTrial != null) {
+            trialDays = int.tryParse(rawTrial.toString()) ?? 14;
+          }
+        }
+      } catch (_) {}
+
       final now = DateTime.now();
-      final trialEndsAt = now.add(const Duration(days: 14));
+      final trialEndsAt = now.add(Duration(days: trialDays));
 
       await _firestore.collection('users').doc(uid).set({
         'uid': uid,

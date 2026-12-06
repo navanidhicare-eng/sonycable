@@ -3,13 +3,14 @@ import { db } from "@/lib/firebase";
 import { doc, getDoc } from "firebase/firestore";
 import { PaymentGatewayFactory } from "@/lib/payments/gateway-factory";
 import { PaymentValidationError } from "@/lib/payments/types";
-import { resolveSaasPlan } from "@/lib/saas-plans";
+import { fetchLiveSaasPlans, resolveSaasPlan } from "@/lib/saas-plans";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const tenantId = (body?.tenantId || "").toString().trim();
-    const plan = resolveSaasPlan(body?.planId?.toString());
+    const livePlans = await fetchLiveSaasPlans();
+    const plan = resolveSaasPlan(body?.planId?.toString(), livePlans);
 
     if (!tenantId) {
       return NextResponse.json(

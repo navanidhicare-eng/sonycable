@@ -6,10 +6,13 @@ import { useAuth } from "@/hooks/useAuth";
 import {
   collection,
   doc,
+  getDoc,
   onSnapshot,
+  setDoc,
   Timestamp,
   updateDoc,
 } from "firebase/firestore";
+import { fetchLiveSaasPlans } from "@/lib/saas-plans";
 import {
   Building2,
   CalendarClock,
@@ -60,6 +63,58 @@ export default function SaasOperatorsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [monthlyPrice, setMonthlyPrice] = useState("299");
+  const [monthlyDays, setMonthlyDays] = useState("30");
+  const [yearlyPrice, setYearlyPrice] = useState("2999");
+  const [yearlyDays, setYearlyDays] = useState("365");
+  const [trialDays, setTrialDays] = useState("14");
+  const [savingPlans, setSavingPlans] = useState(false);
+
+  useEffect(() => {
+    fetchLiveSaasPlans().then((cfg) => {
+      setMonthlyPrice(String(cfg.monthly.priceInRupees));
+      setMonthlyDays(String(cfg.monthly.durationDays));
+      setYearlyPrice(String(cfg.yearly.priceInRupees));
+      setYearlyDays(String(cfg.yearly.durationDays));
+      setTrialDays(String(cfg.trialDays));
+    });
+  }, []);
+
+  async function savePlanSettings() {
+    const mPrice = Math.max(1, parseInt(monthlyPrice, 10) || 299);
+    const mDays = Math.max(1, parseInt(monthlyDays, 10) || 30);
+    const yPrice = Math.max(1, parseInt(yearlyPrice, 10) || 2999);
+    const yDays = Math.max(1, parseInt(yearlyDays, 10) || 365);
+    const tDays = Math.max(1, parseInt(trialDays, 10) || 14);
+
+    setSavingPlans(true);
+    try {
+      await setDoc(
+        doc(db, "app_config", "saas_plans"),
+        {
+          monthlyPrice: mPrice,
+          monthlyDays: mDays,
+          yearlyPrice: yPrice,
+          yearlyDays: yDays,
+          trialDays: tDays,
+          updatedAt: Timestamp.now(),
+        },
+        { merge: true }
+      );
+      toast({
+        title: "SaaS Plan Pricing Saved",
+        description: `Monthly: ₹${mPrice}/${mDays}d • Yearly: ₹${yPrice}/${yDays}d • Trial: ${tDays}d`,
+      });
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Save Failed",
+        description: err?.message || "Could not save SaaS plan pricing.",
+      });
+    } finally {
+      setSavingPlans(false);
+    }
+  }
 
   useEffect(() => {
     const unsub = onSnapshot(
@@ -268,6 +323,85 @@ export default function SaasOperatorsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* SaaS Plan Pricing Settings */}
+      <Card className="border-slate-200 bg-slate-50/60">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-bold text-[#0F2A44] flex items-center justify-between gap-2 flex-wrap">
+            <span>SaaS Plan Pricing &amp; Free Trial Settings</span>
+            <Button
+              size="sm"
+              disabled={savingPlans}
+              onClick={savePlanSettings}
+              className="bg-[#0F2A44] hover:bg-[#0F2A44]/90 text-white"
+            >
+              {savingPlans ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+              ) : null}
+              Save Pricing
+            </Button>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600">
+                Monthly Price (₹)
+              </label>
+              <Input
+                type="number"
+                value={monthlyPrice}
+                onChange={(e) => setMonthlyPrice(e.target.value)}
+                className="mt-1 bg-white"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600">
+                Monthly Days
+              </label>
+              <Input
+                type="number"
+                value={monthlyDays}
+                onChange={(e) => setMonthlyDays(e.target.value)}
+                className="mt-1 bg-white"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600">
+                Yearly Price (₹)
+              </label>
+              <Input
+                type="number"
+                value={yearlyPrice}
+                onChange={(e) => setYearlyPrice(e.target.value)}
+                className="mt-1 bg-white"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600">
+                Yearly Days
+              </label>
+              <Input
+                type="number"
+                value={yearlyDays}
+                onChange={(e) => setYearlyDays(e.target.value)}
+                className="mt-1 bg-white"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-slate-600">
+                Free Trial Days
+              </label>
+              <Input
+                type="number"
+                value={trialDays}
+                onChange={(e) => setTrialDays(e.target.value)}
+                className="mt-1 bg-white"
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Search */}
       <div className="relative max-w-md">
