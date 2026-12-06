@@ -87,6 +87,14 @@ export default function DashboardLayout({
     if (isAdminRoute && userRole && !isAdminOrSuper) {
       toast({ variant: 'destructive', title: 'Access Denied', description: 'You do not have permission.' });
       router.push('/dashboard');
+      return;
+    }
+    const isSuperAdminRoute =
+      pathname === '/dashboard/saas-operators' ||
+      pathname?.startsWith('/dashboard/saas-operators/');
+    if (isSuperAdminRoute && userRole && userRole !== 'SuperAdmin') {
+      toast({ variant: 'destructive', title: 'Access Denied', description: 'SuperAdmin access only.' });
+      router.push('/dashboard');
     }
   }, [user, userRole, userStatus, authLoading, pathname, router, toast]);
 
