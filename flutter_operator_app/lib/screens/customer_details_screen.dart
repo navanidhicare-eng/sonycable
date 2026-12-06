@@ -659,38 +659,102 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             child: Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => WhatsAppService.makeCall(cust.mobile),
-                    icon: const Icon(Icons.call_rounded, size: 18),
-                    label: const Text("Call Customer", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF334155),
-                      side: const BorderSide(color: Color(0xFFCBD5E1)),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        WhatsAppService.makeCall(cust.mobile);
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Ink(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF0F2A44), Color(0xFF1E3A5F)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF0F2A44).withValues(alpha: 0.28),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.call_rounded, size: 18, color: Colors.white),
+                            SizedBox(width: 7),
+                            Text(
+                              "Call Customer",
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      final msg = WhatsAppService.getReminderMessage(
-                        customerName: cust.name,
-                        customerId: cust.displayId,
-                        customerDocId: cust.id,
-                        expiryDate: cust.expiryDate,
-                        balanceAmount: cust.balanceAmount,
-                      );
-                      WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
-                    },
-                    icon: const Icon(Icons.chat_bubble_rounded, size: 18),
-                    label: const Text("WhatsApp", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF16A34A),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      onTap: () {
+                        HapticFeedback.lightImpact();
+                        final msg = WhatsAppService.getReminderMessage(
+                          customerName: cust.name,
+                          customerId: cust.displayId,
+                          customerDocId: cust.id,
+                          expiryDate: cust.expiryDate,
+                          balanceAmount: cust.balanceAmount,
+                        );
+                        WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
+                      },
+                      borderRadius: BorderRadius.circular(14),
+                      child: Ink(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [Color(0xFF15803D), Color(0xFF22C55E)],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF16A34A).withValues(alpha: 0.3),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.chat_bubble_rounded, size: 17, color: Colors.white),
+                            SizedBox(width: 7),
+                            Text(
+                              "WhatsApp",
+                              style: TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13.5,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
