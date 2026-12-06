@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
@@ -852,6 +853,7 @@ class ActionModals {
                                     Navigator.pop(context);
 
                                     // Play PhonePe success chime
+                                    HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
                                     // Show PhonePe-style Success Popup
@@ -1157,6 +1159,7 @@ class ActionModals {
                                     Navigator.pop(context);
 
                                     // Play PhonePe success chime
+                                    HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
                                     // Show PhonePe-style Success Popup
@@ -1375,6 +1378,7 @@ class ActionModals {
                                     Navigator.pop(context);
 
                                     // Play success chime
+                                    HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
                                     // Show PhonePe-style Success Popup
@@ -1641,6 +1645,7 @@ class ActionModals {
                                     Navigator.pop(context);
 
                                     // Play PhonePe success chime
+                                    HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
                                     ScaffoldMessenger.of(context).showSnackBar(
