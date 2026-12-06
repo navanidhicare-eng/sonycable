@@ -26,9 +26,9 @@ service cloud.firestore {
 
     function belongsToTenant(data) {
       return isSignedIn() && (
-        data.get('adminId', null) == userAdminId() ||
-        data.get('userId', null) == userAdminId() ||
-        data.get('operatorUid', null) == request.auth.uid
+        data.adminId == userAdminId() ||
+        data.userId == userAdminId() ||
+        data.operatorUid == request.auth.uid
       );
     }
 
@@ -164,8 +164,9 @@ service cloud.firestore {
     }
 
     match /recharge_requests/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+      allow read: if isSignedIn();
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || isSignedIn();
     }
 
     match /rechargeOffers/{docId} {
@@ -174,13 +175,15 @@ service cloud.firestore {
     }
 
     match /dishtv_customers/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+      allow read: if isSignedIn();
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || isSignedIn();
     }
 
     match /dishtv_recharges/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+      allow read: if isSignedIn();
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || isSignedIn();
     }
 
     match /dishtv_dealers/{docId} {
@@ -194,13 +197,15 @@ service cloud.firestore {
     }
 
     match /serviceRequests/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+      allow read: if isSignedIn();
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || isSignedIn();
     }
 
     match /newConnectionRequests/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+      allow read: if isSignedIn();
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || isSignedIn();
     }
 
     match /commission_transactions/{docId} {
