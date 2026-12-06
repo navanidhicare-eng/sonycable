@@ -151,5 +151,61 @@ service cloud.firestore {
       allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
+
+    // Next.js Web Dashboard collections
+    match /settlements/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.get('staffId', null) == request.auth.uid);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.get('staffId', null) == request.auth.uid);
+    }
+
+    match /rechargeRequests/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /recharge_requests/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /rechargeOffers/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /dishtv_customers/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /dishtv_recharges/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /dishtv_dealers/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    match /dishtv_retailers/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin();
+    }
+
+    match /serviceRequests/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /newConnectionRequests/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /commission_transactions/{docId} {
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
   }
 }
