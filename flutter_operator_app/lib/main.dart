@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'firebase_options.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/subscription_gate_screen.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 
@@ -41,7 +42,9 @@ class _SonyCableOperatorAppState extends State<SonyCableOperatorApp> {
                   ),
                 )
               : _authService.currentUser != null
-                  ? DashboardScreen(authService: _authService)
+                  ? (_authService.subscription?.isBlocked == true
+                      ? SubscriptionGateScreen(authService: _authService)
+                      : DashboardScreen(authService: _authService))
                   : LoginScreen(authService: _authService),
         );
       },

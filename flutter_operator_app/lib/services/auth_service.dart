@@ -6,6 +6,34 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import 'tenant_queries.dart';
 
+class TenantSubscription {
+  final String plan;
+  final String status;
+  final DateTime? expiresAt;
+  final String businessName;
+
+  const TenantSubscription({
+    required this.plan,
+    required this.status,
+    required this.expiresAt,
+    required this.businessName,
+  });
+
+  bool get isExpired =>
+      expiresAt != null && expiresAt!.isBefore(DateTime.now());
+
+  bool get isSuspended => status == 'suspended';
+
+  bool get isBlocked =>
+      isSuspended || status == 'expired' || isExpired;
+
+  int get daysRemaining {
+    if (expiresAt == null) return 999;
+    final diff = expiresAt!.difference(DateTime.now()).inDays;
+    return diff < 0 ? 0 : diff;
+  }
+}
+
 class AuthService extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -13,6 +41,9 @@ class AuthService extends ChangeNotifier {
   User? get currentUser => _auth.currentUser;
   OperatorModel? _currentOperator;
   OperatorModel? get currentOperator => _currentOperator;
+
+  TenantSubscription? _subscription;
+  TenantSubscription? get subscription => _subscription;
 
   bool _isLoading = true;
   bool get isLoading => _isLoading;
@@ -51,6 +82,7 @@ class AuthService extends ChangeNotifier {
         } catch (_) {}
       } else {
         _currentOperator = null;
+        _subscription = null;
       }
       _isLoading = false;
       notifyListeners();
@@ -81,6 +113,7 @@ class AuthService extends ChangeNotifier {
         await prefs.setString('operator_helpline', _currentOperator!.helpline);
         await prefs.setString('operator_mobile', _currentOperator!.mobile);
         notifyListeners();
+        await _loadTenantSubscription(_currentOperator!.adminId);
         return _currentOperator;
       }
 
@@ -135,6 +168,7 @@ class AuthService extends ChangeNotifier {
         await prefs.setString('operator_helpline', _currentOperator!.helpline);
         await prefs.setString('operator_mobile', _currentOperator!.mobile);
         notifyListeners();
+        await _loadTenantSubscription(_currentOperator!.adminId);
         return _currentOperator;
       }
     } catch (e) {
@@ -275,11 +309,54 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  Future<void> _loadTenantSubscription(String adminId) async {
+    if (adminId.trim().isEmpty) return;
+    try {
+      final doc = await _firestore
+          .collection('tenants')
+          .doc(adminId)
+          .get()
+          .timeout(const Duration(seconds: 4));
+
+      if (!doc.exists) {
+        _subscription = null;
+        notifyListeners();
+        return;
+      }
+
+      final data = doc.data() ?? {};
+      DateTime? parseTs(dynamic val) {
+        if (val is Timestamp) return val.toDate();
+        if (val is String) return DateTime.tryParse(val);
+        return null;
+      }
+
+      final validUntil = parseTs(data['validUntil']);
+      final trialEndsAt = parseTs(data['trialEndsAt']);
+
+      _subscription = TenantSubscription(
+        plan: (data['plan'] ?? 'trial').toString(),
+        status: (data['status'] ?? 'trial').toString(),
+        expiresAt: validUntil ?? trialEndsAt,
+        businessName: (data['businessName'] ?? 'CableKhata').toString(),
+      );
+      notifyListeners();
+    } catch (e) {
+      debugPrint('Error loading tenant subscription: $e');
+    }
+  }
+
+  Future<void> refreshSubscription() async {
+    final adminId = _currentOperator?.adminId ?? _auth.currentUser?.uid ?? '';
+    await _loadTenantSubscription(adminId);
+  }
+
   Future<void> logout() async {
     await _auth.signOut();
     final prefs = await SharedPreferences.getInstance();
     await prefs.clear();
     _currentOperator = null;
+    _subscription = null;
     notifyListeners();
   }
 }

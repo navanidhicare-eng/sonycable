@@ -20,6 +20,7 @@ import {
   Loader2,
   Menu,
   X,
+  Crown,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -224,6 +225,9 @@ export default function DashboardLayout({
                 <NavItem href="/dashboard/roles" icon={<Shield className="h-4 w-4" />} label="Roles" />
                 <NavItem href="/dashboard/packages" icon={<Package className="h-4 w-4" />} label="Packages" />
                 <NavItem href="/dashboard/locations" icon={<MapPin className="h-4 w-4" />} label="Locations" />
+                {(userRole === "Admin" || userRole === "SuperAdmin") && (
+                  <NavItem href="/dashboard/saas-operators" icon={<Crown className="h-4 w-4 text-teal-400" />} label="SaaS Operators" />
+                )}
               </div>
             </div>
           </>
