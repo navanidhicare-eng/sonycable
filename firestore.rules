@@ -45,11 +45,8 @@ service cloud.firestore {
 
     // Tenant subscription & branding metadata
     match /tenants/{tenantId} {
-      allow read: if isSignedIn() && (
-        request.auth.uid == tenantId ||
-        userAdminId() == tenantId ||
-        isSuperAdmin()
-      );
+      allow get: if true;
+      allow list: if isSuperAdmin();
       allow write: if isSuperAdmin();
     }
 
