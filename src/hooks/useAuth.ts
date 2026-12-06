@@ -3,8 +3,8 @@
 
 import { useState, useEffect } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { auth, db } from '@/lib/firebase';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { auth } from '@/lib/firebase';
+import { resolveUserSession } from '@/lib/auth/resolve-session';
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
@@ -32,66 +32,15 @@ export function useAuth() {
       if (currentUser) {
         setUser(currentUser);
         // Always re-verify the role on auth state change for security.
-        let finalRole: string | null = null;
-        let fetchedShopName: string | null = null;
-        let fetchedStatus: string = 'active';
-
         try {
-          if (currentUser.email === 'psdgandepalli@gmail.com') {
-            finalRole = 'Admin';
-            fetchedShopName = 'Navanidhi Digital';
-            fetchedStatus = 'active';
-          } else {
-            let staffQuery = query(collection(db, "staff"), where("uid", "==", currentUser.uid));
-            let staffSnapshot = await getDocs(staffQuery);
-            if (staffSnapshot.empty && currentUser.email) {
-              staffQuery = query(collection(db, "staff"), where("email", "==", currentUser.email));
-              staffSnapshot = await getDocs(staffQuery);
-            }
-            if (!staffSnapshot.empty) {
-              const staffData = staffSnapshot.docs[0].data();
-              finalRole = staffData.role || "Staff"; // Default to "Staff" if role is empty but doc exists
-              fetchedShopName = staffData.name || "Staff Member";
-              fetchedStatus = staffData.status || "active";
-            } else {
-              // Check for DishTV Dealer
-              const dealerQueryByUid = query(collection(db, "dishtv_dealers"), where("uid", "==", currentUser.uid));
-              let dealerSnapshot = await getDocs(dealerQueryByUid);
-
-              if (dealerSnapshot.empty && currentUser.email) {
-                const dealerQueryByEmail = query(collection(db, "dishtv_dealers"), where("formattedEmail", "==", currentUser.email));
-                dealerSnapshot = await getDocs(dealerQueryByEmail);
-              }
-
-              if (!dealerSnapshot.empty) {
-                finalRole = "Dealer";
-                const dData = dealerSnapshot.docs[0].data();
-                fetchedShopName = dData.dealerName || "Dealer";
-                fetchedStatus = "active";
-              } else {
-                // Check for DishTV Retailer
-                const retailerQueryByUid = query(collection(db, "dishtv_retailers"), where("uid", "==", currentUser.uid));
-                let retailerSnapshot = await getDocs(retailerQueryByUid);
-
-                if (retailerSnapshot.empty && currentUser.email) {
-                  const retailerQueryByEmail = query(collection(db, "dishtv_retailers"), where("formattedEmail", "==", currentUser.email));
-                  retailerSnapshot = await getDocs(retailerQueryByEmail);
-                }
-
-                if (!retailerSnapshot.empty) {
-                  finalRole = "Retailer";
-                  const rData = retailerSnapshot.docs[0].data();
-                  fetchedShopName = rData.retailerName || rData.contactPerson || "Retailer";
-                  fetchedStatus = "active";
-                } else {
-                  // Fallback: If logged into Firebase Auth, preserve/default role so user is not locked out
-                  finalRole = storedRole || "Staff";
-                  fetchedShopName = storedShopName || currentUser.displayName || currentUser.email?.split("@")[0] || "User";
-                  fetchedStatus = storedStatus || "active";
-                }
-              }
-            }
-          }
+          const resolved = await resolveUserSession(currentUser, {
+            role: storedRole,
+            shopName: storedShopName,
+            status: storedStatus,
+          });
+          const finalRole = resolved.userRole;
+          const fetchedShopName = resolved.shopName;
+          const fetchedStatus = resolved.userStatus;
           
           setUserRole(finalRole);
           setShopName(fetchedShopName);

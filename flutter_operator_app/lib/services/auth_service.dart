@@ -16,6 +16,17 @@ class AuthService extends ChangeNotifier {
   bool _isLoading = true;
   bool get isLoading => _isLoading;
 
+  Future<String?> sendPasswordReset(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return e.message ?? "Could not send password reset email.";
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
   AuthService() {
     _init();
   }

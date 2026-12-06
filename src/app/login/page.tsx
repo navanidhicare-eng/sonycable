@@ -55,7 +55,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { auth, db } from "@/lib/firebase";
-import { signInWithEmailAndPassword } from "firebase/auth";
+import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
+import { resolveUserSession } from "@/lib/auth/resolve-session";
 import { collection, query, where, getDocs, onSnapshot } from "firebase/firestore";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -217,93 +218,56 @@ export default function LoginPage() {
     const userCredential = await signInWithEmailAndPassword(auth, loginEmail, data.password);
     const user = userCredential.user;
 
-    let userRole: string | null = null;
-    let destination: string | null = null;
-
-    // 1. Check for Admin
-    if (user.email === "psdgandepalli@gmail.com") {
-      userRole = "Admin";
-      destination = "/dashboard";
-    } else {
-      // 2. Check for Staff
-      let staffQuery = query(collection(db, "staff"), where("uid", "==", user.uid));
-      let staffSnapshot = await getDocs(staffQuery);
-
-      if (staffSnapshot.empty && user.email) {
-        staffQuery = query(collection(db, "staff"), where("email", "==", user.email));
-        staffSnapshot = await getDocs(staffQuery);
-      }
-
-      if (!staffSnapshot.empty) {
-        const staffData = staffSnapshot.docs[0].data();
-        if (staffData.status === "inactive") {
-          // Inactive staff still go to dashboard but in restricted mode
-          userRole = staffData.role || "Staff";
-          destination = "/dashboard";
-        } else {
-          userRole = staffData.role || "Staff";
-          destination = "/dashboard";
-        }
-      } else {
-        // 3. Check for DishTV Dealer
-        const dealerQueryByUid = query(collection(db, "dishtv_dealers"), where("uid", "==", user.uid));
-        let dealerSnapshot = await getDocs(dealerQueryByUid);
-
-        if (dealerSnapshot.empty && user.email) {
-          const dealerQueryByEmail = query(collection(db, "dishtv_dealers"), where("formattedEmail", "==", user.email));
-          dealerSnapshot = await getDocs(dealerQueryByEmail);
-        }
-
-        if (!dealerSnapshot.empty) {
-          const dealerData = dealerSnapshot.docs[0].data();
-          if (dealerData.status === "Inactive") {
-            await auth.signOut();
-            throw new Error("auth/account-inactive");
-          }
-          userRole = "Dealer";
-          destination = "/dashboard";
-        } else {
-          // 4. Check for DishTV Retailer
-          const retailerQueryByUid = query(collection(db, "dishtv_retailers"), where("uid", "==", user.uid));
-          let retailerSnapshot = await getDocs(retailerQueryByUid);
-
-          if (retailerSnapshot.empty && user.email) {
-            const retailerQueryByEmail = query(collection(db, "dishtv_retailers"), where("formattedEmail", "==", user.email));
-            retailerSnapshot = await getDocs(retailerQueryByEmail);
-          }
-
-          if (!retailerSnapshot.empty) {
-            const retailerData = retailerSnapshot.docs[0].data();
-            if (retailerData.status === "Inactive") {
-              await auth.signOut();
-              throw new Error("auth/account-inactive");
-            }
-            userRole = "Retailer";
-            destination = "/dashboard";
-          } else {
-            // Fallback for valid authenticated user
-            userRole = "Staff";
-            destination = "/dashboard";
-          }
-        }
-      }
+    let resolved;
+    try {
+      resolved = await resolveUserSession(user);
+    } catch (err: any) {
+      await auth.signOut();
+      throw err;
     }
 
-    if (userRole && destination) {
+    if (resolved.userRole && resolved.destination) {
       if (typeof window !== "undefined") {
-        localStorage.setItem("userRole", userRole);
+        localStorage.setItem("userRole", resolved.userRole);
+        localStorage.setItem("shopName", resolved.shopName);
+        localStorage.setItem("userStatus", resolved.userStatus);
       }
       toast({
         title: "Login Successful",
         description: `Welcome back! Redirecting to Dashboard...`,
       });
-      router.push(destination);
+      router.push(resolved.destination);
     } else {
       await auth.signOut();
       if (typeof window !== "undefined") {
         localStorage.removeItem("userRole");
       }
       throw new Error("auth/unauthorized-user");
+    }
+  }
+
+  async function handleForgotPassword() {
+    const raw = form.getValues("email").trim();
+    if (!raw || !raw.includes("@")) {
+      toast({
+        variant: "destructive",
+        title: "Enter Your Email",
+        description: "Please enter your registered email address in the Email box first.",
+      });
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(auth, raw);
+      toast({
+        title: "Password Reset Email Sent",
+        description: `Check ${raw} for the password reset link.`,
+      });
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Reset Failed",
+        description: err?.message || "Could not send password reset email.",
+      });
     }
   }
 
@@ -476,10 +440,19 @@ export default function LoginPage() {
                     name="password"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className="text-slate-300 font-semibold text-xs flex items-center gap-1.5">
-                          <Lock className="w-3.5 h-3.5 text-orange-400" />
-                          Password
-                        </FormLabel>
+                        <div className="flex items-center justify-between">
+                          <FormLabel className="text-slate-300 font-semibold text-xs flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 text-orange-400" />
+                            Password
+                          </FormLabel>
+                          <button
+                            type="button"
+                            onClick={handleForgotPassword}
+                            className="text-xs font-semibold text-orange-400 hover:text-orange-300 transition"
+                          >
+                            Forgot Password?
+                          </button>
+                        </div>
                         <FormControl>
                           <div className="relative">
                             <Input
@@ -907,10 +880,19 @@ export default function LoginPage() {
                       name="password"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel className="text-slate-300 font-semibold text-xs flex items-center gap-1.5">
-                            <Lock className="w-3.5 h-3.5 text-orange-400" />
-                            Password
-                          </FormLabel>
+                          <div className="flex items-center justify-between">
+                            <FormLabel className="text-slate-300 font-semibold text-xs flex items-center gap-1.5">
+                              <Lock className="w-3.5 h-3.5 text-orange-400" />
+                              Password
+                            </FormLabel>
+                            <button
+                              type="button"
+                              onClick={handleForgotPassword}
+                              className="text-xs font-semibold text-orange-400 hover:text-orange-300 transition"
+                            >
+                              Forgot Password?
+                            </button>
+                          </div>
                           <FormControl>
                             <div className="relative">
                               <Input
