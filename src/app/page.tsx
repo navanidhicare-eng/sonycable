@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import LoginPage from "./login/page";
 import { PolicyFooter } from "@/components/policy-footer";
-import { Tv, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 export default function Home() {
   const router = useRouter();
@@ -48,12 +48,12 @@ export default function Home() {
 
         <div className="relative z-10 flex flex-col items-center justify-center text-center space-y-5 max-w-sm px-4">
           {/* Animated Brand Logo */}
-          <div className="relative flex items-center justify-center w-16 h-16 sm:w-20 sm:h-20 rounded-3xl bg-gradient-to-tr from-[#0F2A44] via-teal-600 to-[#00BFA5] shadow-2xl shadow-teal-500/30 animate-pulse ring-1 ring-white/15">
-            <Tv className="w-9 h-9 sm:w-11 sm:h-11 text-white" />
-            <span className="absolute -top-1 -right-1 flex h-4 w-4">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-400 border-2 border-[#06101B]"></span>
-            </span>
+          <div className="relative flex items-center justify-center w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-white p-1.5 shadow-2xl shadow-teal-500/30 animate-pulse ring-2 ring-teal-400/40 overflow-hidden">
+            <img
+              src="/cablekhata-logo.jpg"
+              alt="CableKhata Logo"
+              className="w-full h-full object-contain rounded-2xl"
+            />
           </div>
 
           <div className="space-y-1.5">

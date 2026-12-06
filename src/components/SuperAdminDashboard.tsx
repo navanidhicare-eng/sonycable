@@ -218,8 +218,12 @@ export default function SuperAdminDashboard() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-tr from-[#0F2A44] via-teal-600 to-[#00BFA5] text-white shadow-md">
-            <Tv className="h-6 w-6" />
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white p-1 shadow-md border border-teal-500/30 overflow-hidden shrink-0">
+            <img
+              src="/cablekhata-logo.jpg"
+              alt="CableKhata"
+              className="w-full h-full object-contain rounded-lg"
+            />
           </div>
           <div>
             <div className="flex items-center gap-2">
