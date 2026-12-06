@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   Crown,
   Loader2,
+  MapPin,
   Phone,
   Search,
   ShieldAlert,
@@ -39,6 +40,7 @@ interface TenantDoc {
   ownerName: string;
   ownerEmail: string;
   helpline: string;
+  location: string;
   plan: string;
   status: string;
   expiresAt: Date | null;
@@ -131,6 +133,10 @@ export default function SaasOperatorsPage() {
             ownerName: (data.ownerName || "Operator").toString(),
             ownerEmail: (data.ownerEmail || "").toString(),
             helpline: (data.helpline || data.mobile || "").toString(),
+            location: [data.village, data.mandal, data.district, data.state]
+              .map((x) => (x || "").toString().trim())
+              .filter(Boolean)
+              .join(", "),
             plan: (data.plan || "trial").toString(),
             status: (data.status || "trial").toString(),
             expiresAt: validUntil || trialEndsAt,
@@ -180,7 +186,8 @@ export default function SaasOperatorsPage() {
         t.businessName.toLowerCase().includes(q) ||
         t.ownerName.toLowerCase().includes(q) ||
         t.ownerEmail.toLowerCase().includes(q) ||
-        t.helpline.toLowerCase().includes(q)
+        t.helpline.toLowerCase().includes(q) ||
+        t.location.toLowerCase().includes(q)
     );
   }, [tenants, search]);
 
@@ -466,6 +473,12 @@ export default function SaasOperatorsPage() {
                         <span className="inline-flex items-center gap-1">
                           <Phone className="h-3.5 w-3.5 text-teal-600" />
                           {t.helpline}
+                        </span>
+                      )}
+                      {t.location && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-teal-600" />
+                          {t.location}
                         </span>
                       )}
                       <span className="inline-flex items-center gap-1">

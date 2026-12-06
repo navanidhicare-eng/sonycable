@@ -480,6 +480,10 @@ class _SignupDialogState extends State<_SignupDialog> {
   final _ownerCtrl = TextEditingController();
   final _businessCtrl = TextEditingController();
   final _mobileCtrl = TextEditingController();
+  final _stateCtrl = TextEditingController();
+  final _districtCtrl = TextEditingController();
+  final _mandalCtrl = TextEditingController();
+  final _villageCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
   bool _creating = false;
@@ -490,6 +494,10 @@ class _SignupDialogState extends State<_SignupDialog> {
     _ownerCtrl.dispose();
     _businessCtrl.dispose();
     _mobileCtrl.dispose();
+    _stateCtrl.dispose();
+    _districtCtrl.dispose();
+    _mandalCtrl.dispose();
+    _villageCtrl.dispose();
     _emailCtrl.dispose();
     _passCtrl.dispose();
     super.dispose();
@@ -530,16 +538,24 @@ class _SignupDialogState extends State<_SignupDialog> {
     final owner = _ownerCtrl.text.trim();
     final biz = _businessCtrl.text.trim();
     final mob = _mobileCtrl.text.trim();
+    final state = _stateCtrl.text.trim();
+    final district = _districtCtrl.text.trim();
+    final mandal = _mandalCtrl.text.trim();
+    final village = _villageCtrl.text.trim();
     final email = _emailCtrl.text.trim();
     final pass = _passCtrl.text.trim();
     if (owner.isEmpty ||
         biz.isEmpty ||
         mob.length < 10 ||
+        state.isEmpty ||
+        district.isEmpty ||
+        mandal.isEmpty ||
+        village.isEmpty ||
         !email.contains('@') ||
         pass.length < 6) {
       setState(() {
         _dialogError =
-            "Please fill all fields accurately (10-digit mobile, valid email, 6+ char password).";
+            "Please fill all fields accurately (State, District, Mandal, Village, 10-digit mobile, valid email, 6+ char password).";
       });
       return;
     }
@@ -555,6 +571,10 @@ class _SignupDialogState extends State<_SignupDialog> {
       mobile: mob,
       email: email,
       password: pass,
+      state: state,
+      district: district,
+      mandal: mandal,
+      village: village,
     );
 
     if (!mounted) return;
@@ -609,6 +629,14 @@ class _SignupDialogState extends State<_SignupDialog> {
               Icons.phone_outlined,
               keyboardType: TextInputType.phone,
             ),
+            const SizedBox(height: 10),
+            _field(_stateCtrl, "State *", Icons.map_outlined),
+            const SizedBox(height: 10),
+            _field(_districtCtrl, "District *", Icons.location_city_outlined),
+            const SizedBox(height: 10),
+            _field(_mandalCtrl, "Mandal *", Icons.account_balance_outlined),
+            const SizedBox(height: 10),
+            _field(_villageCtrl, "Village / Town *", Icons.home_work_outlined),
             const SizedBox(height: 10),
             _field(
               _emailCtrl,

@@ -254,6 +254,10 @@ class AuthService extends ChangeNotifier {
     required String mobile,
     required String email,
     required String password,
+    String state = '',
+    String district = '',
+    String mandal = '',
+    String village = '',
   }) async {
     _isRegistering = true;
     try {
@@ -297,6 +301,10 @@ class AuthService extends ChangeNotifier {
         'name': ownerName.trim(),
         'businessName': businessName.trim(),
         'mobile': mobile.trim(),
+        'state': state.trim(),
+        'district': district.trim(),
+        'mandal': mandal.trim(),
+        'village': village.trim(),
         'role': 'Admin',
         'adminId': uid,
         'status': 'active',
@@ -310,6 +318,10 @@ class AuthService extends ChangeNotifier {
         'ownerEmail': email.trim(),
         'businessName': businessName.trim(),
         'helpline': mobile.trim(),
+        'state': state.trim(),
+        'district': district.trim(),
+        'mandal': mandal.trim(),
+        'village': village.trim(),
         'plan': 'trial',
         'status': 'trial',
         'trialEndsAt': Timestamp.fromDate(trialEndsAt),
