@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../firebase_options.dart';
 import '../models/customer.dart';
@@ -14,6 +15,7 @@ import '../services/whatsapp_service.dart';
 import '../services/nxt_digital_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_modals.dart';
+import '../widgets/feature_spotlight_tour.dart';
 import '../widgets/nxt_digital_modals.dart';
 import '../widgets/barcode_scanner_modal.dart';
 import 'customers_screen.dart';
@@ -41,6 +43,11 @@ class DashboardScreen extends StatefulWidget {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final GlobalKey _drawerMenuKey = GlobalKey();
+  final GlobalKey _kpiSectionKey = GlobalKey();
+  final GlobalKey _quickActionsKey = GlobalKey();
+  final GlobalKey _stbLocatorKey = GlobalKey();
+  final GlobalKey _bottomNavKey = GlobalKey();
   int _currentTabIndex = 0;
   bool _shownExpiryPopup = false;
 
@@ -50,8 +57,71 @@ class _DashboardScreenState extends State<DashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateService.checkOnStartup(context);
       _maybeShowExpiryReminder();
+      _maybeStartOnboardingTour();
     });
     widget.authService.addListener(_onAuthChanged);
+  }
+
+  Future<void> _maybeStartOnboardingTour() async {
+    final uid = widget.authService.currentUser?.uid;
+    if (uid == null || uid.isEmpty) return;
+    final prefs = await SharedPreferences.getInstance();
+    final pending = prefs.getBool('onboarding_tour_pending_$uid') ?? false;
+    if (!pending || !mounted) return;
+    await prefs.setBool('onboarding_tour_pending_$uid', false);
+    await prefs.setBool('onboarding_tour_seen_$uid', true);
+    await Future.delayed(const Duration(milliseconds: 450));
+    if (mounted) {
+      _startFeatureTour();
+    }
+  }
+
+  Future<void> _startFeatureTour() async {
+    if (_currentTabIndex != 0) {
+      setState(() => _currentTabIndex = 0);
+      await Future.delayed(const Duration(milliseconds: 120));
+    }
+    if (!mounted) return;
+    await FeatureSpotlightTour.show(
+      context: context,
+      steps: [
+        SpotlightStep(
+          targetKey: _drawerMenuKey,
+          title: "All Operator Tools & Settings",
+          description: "Open the sidebar anytime to manage your Lines, Packages, Collections, Reports, Profile, and Optical Power Calculator.",
+          icon: Icons.menu_rounded,
+          borderRadius: 12,
+        ),
+        SpotlightStep(
+          targetKey: _kpiSectionKey,
+          title: "Live Business Pulse",
+          description: "Track Total Outstanding dues, Today's Collection, Monthly Revenue, and Pending Complaints in real time.",
+          icon: Icons.analytics_rounded,
+          borderRadius: 18,
+        ),
+        SpotlightStep(
+          targetKey: _quickActionsKey,
+          title: "1-Tap Quick Actions",
+          description: "Add new subscribers, collect dues, or send instant WhatsApp & SMS expiry reminders right from here.",
+          icon: Icons.flash_on_rounded,
+          borderRadius: 16,
+        ),
+        SpotlightStep(
+          targetKey: _stbLocatorKey,
+          title: "Quick STB & Customer Locator",
+          description: "Type any STB, VC, or Mobile number to jump straight to Collect Due, Recharge, or Subscriber Ledger.",
+          icon: Icons.qr_code_scanner_rounded,
+          borderRadius: 18,
+        ),
+        SpotlightStep(
+          targetKey: _bottomNavKey,
+          title: "Fast Bottom Navigation",
+          description: "Switch between Dashboard, Customers, Reminders, Complaints, and Collections with a single tap.",
+          icon: Icons.dashboard_rounded,
+          borderRadius: 14,
+        ),
+      ],
+    );
   }
 
   @override
@@ -709,6 +779,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   },
                 ),
                 _buildDrawerItem(
+                  icon: Icons.tour_rounded,
+                  label: "Replay App Tour",
+                  iconColor: AppColors.primary,
+                  onTap: () {
+                    Navigator.pop(context);
+                    _startFeatureTour();
+                  },
+                ),
+                _buildDrawerItem(
                   icon: Icons.system_update_rounded,
                   label: "Check for Updates",
                   iconColor: const Color(0xFF10B981),
@@ -823,6 +902,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         subscription: widget.authService.subscription,
         onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
         onNavigateToTab: (index) => setState(() => _currentTabIndex = index),
+        drawerMenuKey: _drawerMenuKey,
+        kpiSectionKey: _kpiSectionKey,
+        quickActionsKey: _quickActionsKey,
+        stbLocatorKey: _stbLocatorKey,
       ),
       CustomersScreen(
         operatorName: operatorName,
@@ -869,6 +952,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ];
 
     return Container(
+      key: _bottomNavKey,
       decoration: BoxDecoration(
         color: Colors.white,
         border: const Border(
@@ -939,6 +1023,10 @@ class _DashboardHomeTab extends StatelessWidget {
   final TenantSubscription? subscription;
   final VoidCallback onOpenDrawer;
   final Function(int) onNavigateToTab;
+  final GlobalKey? drawerMenuKey;
+  final GlobalKey? kpiSectionKey;
+  final GlobalKey? quickActionsKey;
+  final GlobalKey? stbLocatorKey;
 
   const _DashboardHomeTab({
     required this.operatorName,
@@ -947,6 +1035,10 @@ class _DashboardHomeTab extends StatelessWidget {
     this.subscription,
     required this.onOpenDrawer,
     required this.onNavigateToTab,
+    this.drawerMenuKey,
+    this.kpiSectionKey,
+    this.quickActionsKey,
+    this.stbLocatorKey,
   });
 
   @override
@@ -1061,90 +1153,98 @@ class _DashboardHomeTab extends StatelessWidget {
                               const SizedBox(height: 14),
 
                               // 4 Key Metric Cards
-                              Row(
+                              Column(
+                                key: kpiSectionKey,
                                 children: [
-                                  Expanded(
-                                    child: _buildMetricCard(
-                                      title: "Total Outstanding",
-                                      value: "₹${currency.format(totalOutstanding.toInt())}",
-                                      subtitle: "Total Due Balance",
-                                      icon: Icons.currency_rupee,
-                                      bgColor: Colors.white,
-                                      textColor: const Color(0xFF9F1239),
-                                      accentColor: const Color(0xFFE11D48),
-                                      borderColor: const Color(0xFFFECDD3),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _buildMetricCard(
-                                      title: "Pending Complaints",
-                                      value: "$pendingComplaints",
-                                      subtitle: "Pending Complaints",
-                                      icon: Icons.warning_amber_rounded,
-                                      bgColor: Colors.white,
-                                      textColor: const Color(0xFF92400E),
-                                      accentColor: const Color(0xFFD97706),
-                                      borderColor: const Color(0xFFFDE68A),
-                                      onTap: () => onNavigateToTab(3),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _buildMetricCard(
-                                      title: "Today's Collection",
-                                      value: "₹${currency.format(todaysCollection.toInt())}",
-                                      subtitle: "Today's Collection",
-                                      icon: Icons.account_balance_wallet_rounded,
-                                      bgColor: Colors.white,
-                                      textColor: AppColors.primaryDark,
-                                      accentColor: AppColors.primary,
-                                      borderColor: AppColors.primaryBorder,
-                                      sparklineData: last7Days,
-                                      sparklineColor: AppColors.primary,
-                                      onTap: () => onNavigateToTab(4),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _buildMetricCard(
-                                      title: "This Month's Collection",
-                                      value: "₹${currency.format(thisMonthCollection.toInt())}",
-                                      subtitle: "This Month's Collection",
-                                      icon: Icons.calendar_month_rounded,
-                                      bgColor: AppColors.primaryDark,
-                                      textColor: Colors.white,
-                                      accentColor: Colors.white,
-                                      borderColor: AppColors.primary,
-                                      isDarkCard: true,
-                                      gradient: const LinearGradient(
-                                        colors: [AppColors.primaryDark, AppColors.primary],
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _buildMetricCard(
+                                          title: "Total Outstanding",
+                                          value: "₹${currency.format(totalOutstanding.toInt())}",
+                                          subtitle: "Total Due Balance",
+                                          icon: Icons.currency_rupee,
+                                          bgColor: Colors.white,
+                                          textColor: const Color(0xFF9F1239),
+                                          accentColor: const Color(0xFFE11D48),
+                                          borderColor: const Color(0xFFFECDD3),
+                                        ),
                                       ),
-                                      sparklineData: last7Days,
-                                      sparklineColor: Colors.white,
-                                      onTap: () => onNavigateToTab(4),
-                                    ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: _buildMetricCard(
+                                          title: "Pending Complaints",
+                                          value: "$pendingComplaints",
+                                          subtitle: "Pending Complaints",
+                                          icon: Icons.warning_amber_rounded,
+                                          bgColor: Colors.white,
+                                          textColor: const Color(0xFF92400E),
+                                          accentColor: const Color(0xFFD97706),
+                                          borderColor: const Color(0xFFFDE68A),
+                                          onTap: () => onNavigateToTab(3),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _buildMetricCard(
+                                          title: "Today's Collection",
+                                          value: "₹${currency.format(todaysCollection.toInt())}",
+                                          subtitle: "Today's Collection",
+                                          icon: Icons.account_balance_wallet_rounded,
+                                          bgColor: Colors.white,
+                                          textColor: AppColors.primaryDark,
+                                          accentColor: AppColors.primary,
+                                          borderColor: AppColors.primaryBorder,
+                                          sparklineData: last7Days,
+                                          sparklineColor: AppColors.primary,
+                                          onTap: () => onNavigateToTab(4),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: _buildMetricCard(
+                                          title: "This Month's Collection",
+                                          value: "₹${currency.format(thisMonthCollection.toInt())}",
+                                          subtitle: "This Month's Collection",
+                                          icon: Icons.calendar_month_rounded,
+                                          bgColor: AppColors.primaryDark,
+                                          textColor: Colors.white,
+                                          accentColor: Colors.white,
+                                          borderColor: AppColors.primary,
+                                          isDarkCard: true,
+                                          gradient: const LinearGradient(
+                                            colors: [AppColors.primaryDark, AppColors.primary],
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                          ),
+                                          sparklineData: last7Days,
+                                          sparklineColor: Colors.white,
+                                          onTap: () => onNavigateToTab(4),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
                               const SizedBox(height: 20),
 
                               // Quick Actions (4 Actions)
-                              _buildQuickActions(
-                                context,
-                                allCustomers: allCustomers,
-                                packages: allPackages,
+                              KeyedSubtree(
+                                key: quickActionsKey,
+                                child: _buildQuickActions(
+                                  context,
+                                  allCustomers: allCustomers,
+                                  packages: allPackages,
+                                ),
                               ),
                               const SizedBox(height: 20),
 
                               // STB Quick Locator (NXT Digital)
-                              const _StbQuickLocatorCard(),
+                              _StbQuickLocatorCard(key: stbLocatorKey),
                               const SizedBox(height: 24),
 
                               // Expiring Boxes Section
@@ -1175,6 +1275,7 @@ class _DashboardHomeTab extends StatelessWidget {
       children: [
         // Hamburger Drawer Button
         InkWell(
+          key: drawerMenuKey,
           onTap: onOpenDrawer,
           borderRadius: BorderRadius.circular(12),
           child: Container(
@@ -2063,7 +2164,7 @@ class _DashboardHomeTab extends StatelessWidget {
 
 /// Quick STB Locator Card on Homepage
 class _StbQuickLocatorCard extends StatefulWidget {
-  const _StbQuickLocatorCard();
+  const _StbQuickLocatorCard({super.key});
 
   @override
   State<_StbQuickLocatorCard> createState() => _StbQuickLocatorCardState();
