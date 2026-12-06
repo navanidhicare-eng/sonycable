@@ -27,6 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { cn } from "@/lib/utils";
 import { AP_LOCATIONS } from "@/lib/apLocations";
 import PaymentSuccessReceiptModal, { ReceiptData, RechargeReceiptData } from "@/components/PaymentSuccessReceiptModal";
+import SuperAdminDashboard from "@/components/SuperAdminDashboard";
 
 interface SettlementRequest {
   id: string;
@@ -155,7 +156,7 @@ interface DishTvCustomer {
 
 const notificationSound = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
-export default function DashboardPage() {
+function OperatorDashboardPage() {
   const { user: currentUser, userRole, shopName, userStatus, loading: authLoading } = useAuth();
   const [isSettleDialogOpen, setIsSettleDialogOpen] = useState(false);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
@@ -5145,4 +5146,19 @@ ${yesReplyLink}
       </main>
     </>
   );
+}
+
+export default function DashboardPage() {
+  const { userRole, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-teal-600" />
+      </div>
+    );
+  }
+  if (userRole === "SuperAdmin") {
+    return <SuperAdminDashboard />;
+  }
+  return <OperatorDashboardPage />;
 }

@@ -200,8 +200,21 @@ export default function DashboardLayout({
           </div>
         )}
 
+        {/* SuperAdmin SaaS Management */}
+        {!authLoading && userRole === 'SuperAdmin' && (
+          <div>
+            <p className="px-3 text-[10px] font-black uppercase tracking-widest text-teal-300/70 mb-1 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
+              SaaS Management
+            </p>
+            <div className="space-y-0.5">
+              <NavItem href="/dashboard/saas-operators" icon={<Crown className="h-4 w-4 text-teal-400" />} label="SaaS Operators" />
+            </div>
+          </div>
+        )}
+
         {/* Admin Operations */}
-        {!authLoading && (userRole === 'Admin' || userRole === 'SuperAdmin') && (
+        {!authLoading && userRole === 'Admin' && (
           <>
             <div>
               <p className="px-3 text-[10px] font-black uppercase tracking-widest text-rose-300/60 mb-1 flex items-center gap-1.5">
@@ -226,9 +239,6 @@ export default function DashboardLayout({
                 <NavItem href="/dashboard/roles" icon={<Shield className="h-4 w-4" />} label="Roles" />
                 <NavItem href="/dashboard/packages" icon={<Package className="h-4 w-4" />} label="Packages" />
                 <NavItem href="/dashboard/locations" icon={<MapPin className="h-4 w-4" />} label="Locations" />
-                {userRole === "SuperAdmin" && (
-                  <NavItem href="/dashboard/saas-operators" icon={<Crown className="h-4 w-4 text-teal-400" />} label="SaaS Operators" />
-                )}
               </div>
             </div>
           </>
