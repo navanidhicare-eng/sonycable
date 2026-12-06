@@ -18,8 +18,8 @@ import {
 } from "lucide-react";
 import { PolicyFooter } from "@/components/policy-footer";
 
-const BUSINESS_NAME = "SONY CABLE & DTH SERVICE";
-const HELPLINE = "9010737882";
+const DEFAULT_BUSINESS_NAME = "CableKhata Billing";
+const DEFAULT_HELPLINE = "9010737882";
 const MIN_AMOUNT = 1;
 const MAX_AMOUNT = 50000;
 
@@ -29,6 +29,7 @@ interface CustomerRecord {
   customerId: string;
   mobile: string;
   balanceAmount: number;
+  adminId?: string;
 }
 
 interface PaymentSuccessState {
@@ -78,6 +79,8 @@ function PayContent() {
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [payError, setPayError] = useState<string | null>(null);
   const [paymentSuccess, setPaymentSuccess] = useState<PaymentSuccessState | null>(null);
+  const [businessName, setBusinessName] = useState<string>(DEFAULT_BUSINESS_NAME);
+  const [helpline, setHelpline] = useState<string>(DEFAULT_HELPLINE);
 
   const initAmount = (cust: CustomerRecord, initialAmt: string) => {
     const parsedInitial = parseFloat(initialAmt);
@@ -148,6 +151,7 @@ function PayContent() {
             customerId: data.customerId || customerParam,
             mobile: data.mobile || "",
             balanceAmount: Number(data.balanceAmount ?? 0),
+            adminId: (data.adminId || data.userId || "").toString(),
           };
         } else {
           const qByCustId = query(
@@ -164,6 +168,7 @@ function PayContent() {
               customerId: data.customerId || customerParam,
               mobile: data.mobile || "",
               balanceAmount: Number(data.balanceAmount ?? 0),
+              adminId: (data.adminId || data.userId || "").toString(),
             };
           }
         }
@@ -171,6 +176,19 @@ function PayContent() {
         if (!loadedCust) {
           setFetchError("Subscriber account not found. Please contact our helpline.");
           return;
+        }
+
+        if (loadedCust.adminId) {
+          try {
+            const tenantSnap = await getDoc(doc(db, "tenants", loadedCust.adminId));
+            if (tenantSnap.exists()) {
+              const tData = tenantSnap.data();
+              if (tData.businessName) setBusinessName(String(tData.businessName));
+              if (tData.helpline) setHelpline(String(tData.helpline));
+            }
+          } catch {
+            // Fall back cleanly to default branding
+          }
         }
 
         setCustomer(loadedCust);
@@ -265,7 +283,7 @@ function PayContent() {
         key: orderData.keyId,
         amount: orderData.amount,
         currency: orderData.currency || "INR",
-        name: BUSINESS_NAME,
+        name: businessName,
         description: `Account #${customer.customerId}`,
         order_id: orderData.orderId,
         prefill: {
@@ -348,11 +366,11 @@ function PayContent() {
               <p className="text-slate-600 text-sm leading-relaxed">{fetchError}</p>
             </div>
             <a
-              href={`tel:+91${HELPLINE}`}
+              href={`tel:+91${helpline}`}
               className="w-full inline-flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold py-3.5 px-4 rounded-xl shadow-sm transition"
             >
               <Phone className="w-4 h-4" />
-              Call Support (+91 {HELPLINE})
+              Call Support (+91 {helpline})
             </a>
           </div>
           <PolicyFooter />
@@ -443,7 +461,7 @@ function PayContent() {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="font-bold text-slate-900 text-sm sm:text-base tracking-tight truncate">
-                  {BUSINESS_NAME}
+                  {businessName}
                 </h1>
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               </div>
@@ -454,7 +472,7 @@ function PayContent() {
           </div>
 
           <a
-            href={`tel:+91${HELPLINE}`}
+            href={`tel:+91${helpline}`}
             className="inline-flex items-center gap-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-xs font-semibold px-3 py-1.5 rounded-full transition shrink-0"
           >
             <Phone className="w-3.5 h-3.5" />

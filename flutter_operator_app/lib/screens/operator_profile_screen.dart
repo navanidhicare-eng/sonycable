@@ -75,6 +75,24 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
         });
       }
 
+      // Sync branding to tenants/{adminId} & users/{operatorUid}
+      final tenantAdminId = (widget.operator?.adminId.isNotEmpty == true)
+          ? widget.operator!.adminId
+          : widget.operatorUid;
+      await FirebaseFirestore.instance.collection('tenants').doc(tenantAdminId).set({
+        'businessName': newBusinessName,
+        'helpline': newHelpline,
+        'ownerName': newName,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      await FirebaseFirestore.instance.collection('users').doc(widget.operatorUid).set({
+        'name': newName,
+        'businessName': newBusinessName,
+        'mobile': newHelpline,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
       // 2. Update local services and SharedPreferences cache
       final resolvedName = (newBusinessName.trim().isEmpty ||
               newBusinessName.trim() == 'Sony Cable Network')

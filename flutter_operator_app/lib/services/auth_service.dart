@@ -211,6 +211,70 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  Future<String?> registerTenantOperator({
+    required String ownerName,
+    required String businessName,
+    required String mobile,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final credential = await _auth
+          .createUserWithEmailAndPassword(
+            email: email.trim(),
+            password: password.trim(),
+          )
+          .timeout(const Duration(seconds: 12));
+
+      final user = credential.user;
+      if (user == null) return "Signup failed: Could not create user.";
+
+      final uid = user.uid;
+      final now = DateTime.now();
+      final trialEndsAt = now.add(const Duration(days: 14));
+
+      await _firestore.collection('users').doc(uid).set({
+        'uid': uid,
+        'email': email.trim(),
+        'name': ownerName.trim(),
+        'businessName': businessName.trim(),
+        'mobile': mobile.trim(),
+        'role': 'Admin',
+        'adminId': uid,
+        'status': 'active',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      await _firestore.collection('tenants').doc(uid).set({
+        'adminId': uid,
+        'ownerName': ownerName.trim(),
+        'ownerEmail': email.trim(),
+        'businessName': businessName.trim(),
+        'helpline': mobile.trim(),
+        'plan': 'trial',
+        'status': 'trial',
+        'trialEndsAt': Timestamp.fromDate(trialEndsAt),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      await fetchOperatorProfile(uid);
+      notifyListeners();
+      return null;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'email-already-in-use') {
+        return "This email is already registered. Please sign in.";
+      }
+      if (e.code == 'weak-password') {
+        return "Password must be at least 6 characters.";
+      }
+      return e.message ?? "Signup failed.";
+    } catch (e) {
+      return "Signup error: ${e.toString()}";
+    }
+  }
+
   Future<void> logout() async {
     await _auth.signOut();
     final prefs = await SharedPreferences.getInstance();
