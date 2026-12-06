@@ -66,34 +66,80 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
             ),
             actions: [
-              IconButton(
-                icon: const Icon(Icons.call_outlined, color: AppColors.textPrimary),
-                tooltip: "Call Customer",
-                onPressed: () => WhatsAppService.makeCall(cust.mobile),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Center(
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      WhatsAppService.makeCall(cust.mobile);
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F5F9),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFCBD5E1)),
+                      ),
+                      child: const Icon(Icons.call_rounded, size: 18, color: AppColors.primaryDark),
+                    ),
+                  ),
+                ),
               ),
-              IconButton(
-                icon: const Icon(Icons.chat_bubble_outline_rounded, color: Color(0xFF16A34A)),
-                tooltip: "WhatsApp",
-                onPressed: () {
-                  final msg = WhatsAppService.getReminderMessage(
-                    customerName: cust.name,
-                    customerId: cust.displayId,
-                    customerDocId: cust.id,
-                    expiryDate: cust.expiryDate,
-                    balanceAmount: cust.balanceAmount,
-                  );
-                  WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
-                },
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Center(
+                  child: InkWell(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      final msg = WhatsAppService.getReminderMessage(
+                        customerName: cust.name,
+                        customerId: cust.displayId,
+                        customerDocId: cust.id,
+                        expiryDate: cust.expiryDate,
+                        balanceAmount: cust.balanceAmount,
+                      );
+                      WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
+                    },
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF0FDF4),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                      ),
+                      child: const Icon(Icons.chat_bubble_rounded, size: 17, color: Color(0xFF16A34A)),
+                    ),
+                  ),
+                ),
               ),
-              IconButton(
-                icon: const Icon(Icons.edit_outlined, color: AppColors.primary),
-                tooltip: "Edit Info",
-                onPressed: () => ActionModals.showEditCustomerModal(context, customer: cust),
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Center(
+                  child: InkWell(
+                    onTap: () => ActionModals.showEditCustomerModal(context, customer: cust),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBg,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: AppColors.primaryBorder),
+                      ),
+                      child: const Icon(Icons.edit_rounded, size: 18, color: AppColors.primary),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
           body: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -641,23 +687,9 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     );
                   },
                 ),
-              ],
-            ),
-          ),
-          bottomSheet: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  offset: const Offset(0, -3),
-                  blurRadius: 10,
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
+                const SizedBox(height: 18),
+                Row(
+                  children: [
                 Expanded(
                   child: Material(
                     color: Colors.transparent,
@@ -758,6 +790,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                     ),
                   ),
                 ),
+              ],
+            ),
               ],
             ),
           ),
