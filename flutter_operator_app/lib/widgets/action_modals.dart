@@ -7,6 +7,7 @@ import '../services/sound_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../screens/edit_customer_screen.dart';
+import '../screens/my_packages_screen.dart';
 import 'success_dialog.dart';
 
 class ActionModals {
@@ -482,7 +483,7 @@ class ActionModals {
                 totalAmount = selectedPackage!.price * selectedMonths;
               }
             } else {
-              totalAmount = 250.0 * selectedMonths;
+              totalAmount = 0.0;
             }
 
             return Padding(
@@ -551,13 +552,49 @@ class ActionModals {
                           borderRadius: BorderRadius.circular(14),
                           border: Border.all(color: AppColors.warningBorder),
                         ),
-                        child: const Text(
-                          "No packages created yet. Please add your plans in Side Menu → My Packages.",
-                          style: TextStyle(
-                            color: Color(0xFF92400E),
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              "No packages created yet. Please add your plans in My Packages to recharge.",
+                              style: TextStyle(
+                                color: Color(0xFF92400E),
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              height: 36,
+                              child: ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppColors.primary,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  elevation: 0,
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 16),
+                                label: const Text(
+                                  "Add Package",
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                                onPressed: () {
+                                  Navigator.pop(context);
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => MyPackagesScreen(
+                                        operatorName: operatorName,
+                                        operatorUid: operatorUid,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
                         ),
                       )
                     else
@@ -592,10 +629,11 @@ class ActionModals {
                           ),
                         ),
                       ),
-                    const SizedBox(height: 16),
+                    if (selectedPackage != null) ...[
+                      const SizedBox(height: 16),
 
-                    // Months validity
-                    const Text("Validity Period", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
+                      // Months validity
+                      const Text("Validity Period", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     Row(
                       children: [1, 3, 6, 12].map((m) {
@@ -661,9 +699,9 @@ class ActionModals {
                               ],
                             ),
 
-                            // MSO Cost & Margin Row
-                            Builder(builder: (_) {
-                              final msoPerMo = selectedPackage?.effectiveMsoAmount ?? (totalAmount / selectedMonths * 0.70);
+                              // MSO Cost & Margin Row
+                              Builder(builder: (_) {
+                                final msoPerMo = selectedPackage!.effectiveMsoAmount;
                               final msoTotal = (msoPerMo * selectedMonths).roundToDouble();
                               final margin = totalAmount - msoTotal;
 
@@ -748,6 +786,7 @@ class ActionModals {
                         ),
                       );
                     }),
+                    ],
                     const SizedBox(height: 20),
 
                     // Submit & WhatsApp Button
