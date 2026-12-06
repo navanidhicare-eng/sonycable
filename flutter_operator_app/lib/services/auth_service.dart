@@ -38,7 +38,9 @@ class AuthService extends ChangeNotifier {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  User? get currentUser => _auth.currentUser;
+  bool _isRegistering = false;
+
+  User? get currentUser => _isRegistering ? null : _auth.currentUser;
   OperatorModel? _currentOperator;
   OperatorModel? get currentOperator => _currentOperator;
 
@@ -73,6 +75,7 @@ class AuthService extends ChangeNotifier {
     });
 
     _auth.authStateChanges().listen((user) async {
+      if (_isRegistering) return;
       if (user != null) {
         try {
           await fetchOperatorProfile(user.uid).timeout(
@@ -252,6 +255,7 @@ class AuthService extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
+    _isRegistering = true;
     try {
       final credential = await _auth
           .createUserWithEmailAndPassword(
@@ -261,7 +265,10 @@ class AuthService extends ChangeNotifier {
           .timeout(const Duration(seconds: 12));
 
       final user = credential.user;
-      if (user == null) return "Signup failed: Could not create user.";
+      if (user == null) {
+        _isRegistering = false;
+        return "Signup failed: Could not create user.";
+      }
 
       final uid = user.uid;
       final now = DateTime.now();
@@ -294,9 +301,11 @@ class AuthService extends ChangeNotifier {
       });
 
       await fetchOperatorProfile(uid);
-      notifyListeners();
+      _isRegistering = false;
+      Future.microtask(notifyListeners);
       return null;
     } on FirebaseAuthException catch (e) {
+      _isRegistering = false;
       if (e.code == 'email-already-in-use') {
         return "This email is already registered. Please sign in.";
       }
@@ -305,6 +314,7 @@ class AuthService extends ChangeNotifier {
       }
       return e.message ?? "Signup failed.";
     } catch (e) {
+      _isRegistering = false;
       return "Signup error: ${e.toString()}";
     }
   }

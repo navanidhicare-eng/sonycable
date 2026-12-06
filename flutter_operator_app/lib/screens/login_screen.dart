@@ -25,150 +25,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleSignup() async {
-    final ownerCtrl = TextEditingController();
-    final businessCtrl = TextEditingController();
-    final mobileCtrl = TextEditingController();
-    final emailCtrl = TextEditingController();
-    final passCtrl = TextEditingController();
-
-    final created = await showDialog<bool>(
+    await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) {
-        bool creating = false;
-        String? dialogError;
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              title: const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Start 14-Day Free Trial",
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
-                  ),
-                  SizedBox(height: 2),
-                  Text(
-                    "Create your CableKhata operator account",
-                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.normal),
-                  ),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _signupField(ownerCtrl, "Owner Name *", Icons.person_outline),
-                    const SizedBox(height: 10),
-                    _signupField(businessCtrl, "Cable / DTH Network Name *", Icons.tv_rounded),
-                    const SizedBox(height: 10),
-                    _signupField(mobileCtrl, "Helpline / Mobile *", Icons.phone_outlined, keyboardType: TextInputType.phone),
-                    const SizedBox(height: 10),
-                    _signupField(emailCtrl, "Email Address *", Icons.email_outlined, keyboardType: TextInputType.emailAddress),
-                    const SizedBox(height: 10),
-                    _signupField(passCtrl, "Password (min 6 chars) *", Icons.lock_outline, obscure: true),
-                    if (dialogError != null) ...[
-                      const SizedBox(height: 10),
-                      Text(dialogError!, style: const TextStyle(color: AppColors.danger, fontSize: 12, fontWeight: FontWeight.w600)),
-                    ],
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: creating ? null : () => Navigator.pop(ctx, false),
-                  child: const Text("Cancel"),
-                ),
-                ElevatedButton(
-                  onPressed: creating
-                      ? null
-                      : () async {
-                          final owner = ownerCtrl.text.trim();
-                          final biz = businessCtrl.text.trim();
-                          final mob = mobileCtrl.text.trim();
-                          final email = emailCtrl.text.trim();
-                          final pass = passCtrl.text.trim();
-                          if (owner.isEmpty || biz.isEmpty || mob.length < 10 || !email.contains('@') || pass.length < 6) {
-                            setDialogState(() => dialogError = "Please fill all fields accurately (10-digit mobile, valid email, 6+ char password).");
-                            return;
-                          }
-                          setDialogState(() {
-                            creating = true;
-                            dialogError = null;
-                          });
-                          final err = await widget.authService.registerTenantOperator(
-                            ownerName: owner,
-                            businessName: biz,
-                            mobile: mob,
-                            email: email,
-                            password: pass,
-                          );
-                          if (!ctx.mounted) return;
-                          if (err != null) {
-                            setDialogState(() {
-                              creating = false;
-                              dialogError = err;
-                            });
-                          } else {
-                            Navigator.pop(ctx, true);
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: creating
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Text("Create Account"),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-
-    ownerCtrl.dispose();
-    businessCtrl.dispose();
-    mobileCtrl.dispose();
-    emailCtrl.dispose();
-    passCtrl.dispose();
-
-    if (created == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Welcome to CableKhata! Your 14-day Free Trial is active."),
-          backgroundColor: AppColors.success,
-        ),
-      );
-    }
-  }
-
-  Widget _signupField(
-    TextEditingController controller,
-    String hint,
-    IconData icon, {
-    TextInputType? keyboardType,
-    bool obscure = false,
-  }) {
-    return TextField(
-      controller: controller,
-      keyboardType: keyboardType,
-      obscureText: obscure,
-      style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimary),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
-        prefixIcon: Icon(icon, size: 18, color: AppColors.textMuted),
-        filled: true,
-        fillColor: AppColors.inputBg,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
-      ),
+      builder: (_) => _SignupDialog(authService: widget.authService),
     );
   }
 
@@ -603,6 +463,201 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SignupDialog extends StatefulWidget {
+  final AuthService authService;
+
+  const _SignupDialog({required this.authService});
+
+  @override
+  State<_SignupDialog> createState() => _SignupDialogState();
+}
+
+class _SignupDialogState extends State<_SignupDialog> {
+  final _ownerCtrl = TextEditingController();
+  final _businessCtrl = TextEditingController();
+  final _mobileCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  bool _creating = false;
+  String? _dialogError;
+
+  @override
+  void dispose() {
+    _ownerCtrl.dispose();
+    _businessCtrl.dispose();
+    _mobileCtrl.dispose();
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String hint,
+    IconData icon, {
+    TextInputType? keyboardType,
+    bool obscure = false,
+  }) {
+    return TextField(
+      controller: controller,
+      keyboardType: keyboardType,
+      obscureText: obscure,
+      style: const TextStyle(fontSize: 13.5, color: AppColors.textPrimary),
+      decoration: InputDecoration(
+        hintText: hint,
+        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+        prefixIcon: Icon(icon, size: 18, color: AppColors.textMuted),
+        filled: true,
+        fillColor: AppColors.inputBg,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _submit() async {
+    final owner = _ownerCtrl.text.trim();
+    final biz = _businessCtrl.text.trim();
+    final mob = _mobileCtrl.text.trim();
+    final email = _emailCtrl.text.trim();
+    final pass = _passCtrl.text.trim();
+    if (owner.isEmpty ||
+        biz.isEmpty ||
+        mob.length < 10 ||
+        !email.contains('@') ||
+        pass.length < 6) {
+      setState(() {
+        _dialogError =
+            "Please fill all fields accurately (10-digit mobile, valid email, 6+ char password).";
+      });
+      return;
+    }
+
+    setState(() {
+      _creating = true;
+      _dialogError = null;
+    });
+
+    final err = await widget.authService.registerTenantOperator(
+      ownerName: owner,
+      businessName: biz,
+      mobile: mob,
+      email: email,
+      password: pass,
+    );
+
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _creating = false;
+        _dialogError = err;
+      });
+    } else {
+      Navigator.of(context).pop(true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            "Start 14-Day Free Trial",
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 18,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          SizedBox(height: 2),
+          Text(
+            "Create your CableKhata operator account",
+            style: TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+              fontWeight: FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _field(_ownerCtrl, "Owner Name *", Icons.person_outline),
+            const SizedBox(height: 10),
+            _field(_businessCtrl, "Cable / DTH Network Name *", Icons.tv_rounded),
+            const SizedBox(height: 10),
+            _field(
+              _mobileCtrl,
+              "Helpline / Mobile *",
+              Icons.phone_outlined,
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: 10),
+            _field(
+              _emailCtrl,
+              "Email Address *",
+              Icons.email_outlined,
+              keyboardType: TextInputType.emailAddress,
+            ),
+            const SizedBox(height: 10),
+            _field(
+              _passCtrl,
+              "Password (min 6 chars) *",
+              Icons.lock_outline,
+              obscure: true,
+            ),
+            if (_dialogError != null) ...[
+              const SizedBox(height: 10),
+              Text(
+                _dialogError!,
+                style: const TextStyle(
+                  color: AppColors.danger,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _creating ? null : () => Navigator.of(context).pop(false),
+          child: const Text("Cancel"),
+        ),
+        ElevatedButton(
+          onPressed: _creating ? null : _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          child: _creating
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Text("Create Account"),
+        ),
+      ],
     );
   }
 }
