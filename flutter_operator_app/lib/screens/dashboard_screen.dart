@@ -1477,10 +1477,10 @@ class _DashboardHomeTab extends StatelessWidget {
               Expanded(
                 child: _buildActionBtn(
                   label: "Recharge",
-                  icon: Icons.credit_card_rounded,
-                  iconColor: const Color(0xFF16A34A),
-                  bgColor: const Color(0xFFF0FDF4),
-                  borderColor: const Color(0xFFBBF7D0),
+                  icon: Icons.bolt_rounded,
+                  iconColor: AppColors.primary,
+                  bgColor: AppColors.primaryBg,
+                  borderColor: AppColors.primaryBorder,
                   onTap: () {
                     ActionModals.showRechargeModal(
                       context,
@@ -1498,10 +1498,10 @@ class _DashboardHomeTab extends StatelessWidget {
               Expanded(
                 child: _buildActionBtn(
                   label: "Collect",
-                  icon: Icons.currency_rupee,
-                  iconColor: AppColors.primary,
-                  bgColor: AppColors.primaryBg,
-                  borderColor: AppColors.primaryBorder,
+                  icon: Icons.currency_rupee_rounded,
+                  iconColor: AppColors.primaryDark,
+                  bgColor: const Color(0xFFF1F5F9),
+                  borderColor: const Color(0xFFCBD5E1),
                   onTap: () {
                     ActionModals.showCollectModal(
                       context,
@@ -1519,9 +1519,9 @@ class _DashboardHomeTab extends StatelessWidget {
                 child: _buildActionBtn(
                   label: "+ Extra Due",
                   icon: Icons.add_circle_outline_rounded,
-                  iconColor: const Color(0xFFD97706),
-                  bgColor: const Color(0xFFFEFCE8),
-                  borderColor: const Color(0xFFFEF08A),
+                  iconColor: const Color(0xFFB45309),
+                  bgColor: const Color(0xFFFFFBEB),
+                  borderColor: const Color(0xFFFDE68A),
                   onTap: () {
                     ActionModals.showExtraDueModal(
                       context,
@@ -1537,11 +1537,11 @@ class _DashboardHomeTab extends StatelessWidget {
               // 4. Complaint Reg.
               Expanded(
                 child: _buildActionBtn(
-                  label: "Complaint Reg.",
-                  icon: Icons.message_outlined,
-                  iconColor: const Color(0xFFDC2626),
-                  bgColor: const Color(0xFFFEF2F2),
-                  borderColor: const Color(0xFFFECACA),
+                  label: "Complaint",
+                  icon: Icons.support_agent_rounded,
+                  iconColor: const Color(0xFFBE123C),
+                  bgColor: const Color(0xFFFFF1F2),
+                  borderColor: const Color(0xFFFECDD3),
                   onTap: () {
                     ActionModals.showComplaintModal(
                       context,
@@ -1571,7 +1571,7 @@ class _DashboardHomeTab extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+        padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
         decoration: BoxDecoration(
           color: bgColor,
           borderRadius: BorderRadius.circular(14),
@@ -1580,7 +1580,16 @@ class _DashboardHomeTab extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: iconColor, size: 24),
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: borderColor),
+              ),
+              child: Icon(icon, color: iconColor, size: 19),
+            ),
             const SizedBox(height: 6),
             Text(
               label,
@@ -1588,8 +1597,8 @@ class _DashboardHomeTab extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
                 color: iconColor,
               ),
             ),
@@ -1613,40 +1622,60 @@ class _DashboardHomeTab extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: const BoxDecoration(
-                    color: AppColors.primaryBg,
-                    shape: BoxShape.circle,
+            Expanded(
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryBg,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(Icons.access_time_rounded, color: AppColors.primary, size: 17),
                   ),
-                  child: const Icon(Icons.access_time_rounded, color: AppColors.primary, size: 18),
-                ),
-                const SizedBox(width: 8),
-                const Text(
-                  "Expiring Boxes (Next 3 Days)",
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(20),
+                  const SizedBox(width: 8),
+                  const Flexible(
+                    child: Text(
+                      "Expiring Boxes (Next 3 Days)",
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                    ),
                   ),
-                  child: Text(
-                    "$count Boxes",
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.white),
+                  const SizedBox(width: 7),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: count > 0 ? AppColors.primary : AppColors.primaryDark,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      "$count",
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: Colors.white,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-            TextButton.icon(
-              onPressed: () => onNavigateToTab(2), // go to reminders tab
-              icon: const Text("View All", style: TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.bold)),
-              label: const Icon(Icons.arrow_forward, color: AppColors.primary, size: 14),
-              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+            TextButton(
+              onPressed: () => onNavigateToTab(2),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text("View All", style: TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.bold)),
+                  SizedBox(width: 3),
+                  Icon(Icons.arrow_forward_rounded, color: AppColors.primary, size: 14),
+                ],
+              ),
             ),
           ],
         ),
@@ -1655,18 +1684,39 @@ class _DashboardHomeTab extends StatelessWidget {
         if (expiringCustomers.isEmpty)
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(18),
               border: Border.all(color: AppColors.border),
               boxShadow: AppColors.cardShadow,
             ),
-            child: const Center(
-              child: Text(
-                "No boxes expiring in the next 3 days! 🎉",
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: const BoxDecoration(
+                    color: AppColors.primaryBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.verified_rounded, color: AppColors.primary, size: 18),
+                ),
+                const SizedBox(width: 10),
+                const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      "No boxes expiring in the next 3 days!",
+                      style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 13),
+                    ),
+                    Text(
+                      "All subscriber boxes are up to date.",
+                      style: TextStyle(color: AppColors.textSecondary, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ],
             ),
           )
         else
@@ -1722,155 +1772,233 @@ class _DashboardHomeTab extends StatelessWidget {
     final initials = cust.name.trim().isNotEmpty
         ? cust.name.trim().split(' ').map((e) => e.isNotEmpty ? e[0] : '').take(2).join().toUpperCase()
         : "CU";
+    final currency = NumberFormat('#,##,###');
 
     return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.border),
         boxShadow: AppColors.cardShadow,
       ),
-      child: ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-        leading: CircleAvatar(
-          radius: 20,
-          backgroundColor: AppColors.primaryBg,
-          child: Text(
-            initials,
-            style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 12),
-          ),
-        ),
-        title: Text(
-          cust.name,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-        ),
-        subtitle: Row(
-          children: [
-            Text(
-              "ID: ${cust.displayId}",
-              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            if (cust.area.isNotEmpty) ...[
-              const SizedBox(width: 6),
-              const Icon(Icons.location_on_outlined, size: 12, color: AppColors.textMuted),
-              Text(
-                cust.area,
-                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 17,
+                backgroundColor: AppColors.primaryBg,
+                child: Text(
+                  initials,
+                  style: const TextStyle(
+                    color: AppColors.primaryDark,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      cust.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      [
+                        "ID: ${cust.displayId}",
+                        if (cust.area.isNotEmpty) cust.area,
+                      ].join(" • "),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textSecondary,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+                    decoration: BoxDecoration(
+                      color: badgeColor.withOpacity(0.11),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: badgeColor.withOpacity(0.3)),
+                    ),
+                    child: Text(
+                      badgeText,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: badgeColor,
+                      ),
+                    ),
+                  ),
+                  if (cust.balanceAmount > 0) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      "Due ₹${currency.format(cust.balanceAmount.toInt())}",
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.danger,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ],
-          ],
-        ),
-        trailing: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: badgeColor.withOpacity(0.12),
-            border: Border.all(color: badgeColor.withOpacity(0.35)),
-            borderRadius: BorderRadius.circular(12),
           ),
-          child: Text(
-            badgeText,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: badgeColor),
-          ),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceSecondary,
+              borderRadius: BorderRadius.circular(10),
+            ),
             child: Row(
               children: [
-                // Call
                 Expanded(
-                  child: OutlinedButton.icon(
-                    icon: const Icon(Icons.call, size: 16),
-                    label: const Text("Call", style: TextStyle(fontSize: 12)),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.textSecondary,
-                      side: const BorderSide(color: AppColors.border),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  child: Text(
+                    cust.expiryDate != null
+                        ? "Exp: ${DateFormat('dd MMM yy').format(cust.expiryDate!)}"
+                        : "",
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                      fontFeatures: [FontFeature.tabularFigures()],
                     ),
-                    onPressed: () async {
-                      if (cust.mobile.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
-                            backgroundColor: AppColors.warning,
-                          ),
-                        );
-                        return;
-                      }
-                      final ok = await WhatsAppService.makeCall(cust.mobile);
-                      if (!ok && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("Unable to open phone dialer"),
-                            backgroundColor: AppColors.danger,
-                          ),
-                        );
-                      }
-                    },
                   ),
                 ),
-                const SizedBox(width: 8),
-
-                // WhatsApp Reminder
-                Expanded(
-                  child: ElevatedButton.icon(
-                    icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                    label: const Text("WhatsApp", style: TextStyle(fontSize: 12)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF25D366),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () async {
-                      if (cust.mobile.trim().isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
-                            backgroundColor: AppColors.warning,
-                          ),
-                        );
-                        return;
-                      }
-                      final msg = WhatsAppService.getReminderMessage(
-                        customerName: cust.name,
-                        customerId: cust.displayId,
-                        customerDocId: cust.id,
-                        expiryDate: cust.expiryDate,
-                        balanceAmount: cust.balanceAmount,
+                InkWell(
+                  onTap: () async {
+                    if (cust.mobile.trim().isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
+                          backgroundColor: AppColors.warning,
+                        ),
                       );
-                      final ok = await WhatsAppService.sendWhatsApp(mobile: cust.mobile, message: msg);
-                      if (!ok && context.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text("Unable to open WhatsApp"),
-                            backgroundColor: AppColors.danger,
-                          ),
-                        );
-                      }
-                    },
+                      return;
+                    }
+                    final ok = await WhatsAppService.makeCall(cust.mobile);
+                    if (!ok && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text("Unable to open phone dialer"),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Icon(Icons.call_outlined, size: 16, color: AppColors.textPrimary),
                   ),
                 ),
-                const SizedBox(width: 8),
-
-                // Quick Recharge / Collect
-                Expanded(
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () {
-                      ActionModals.showRechargeModal(
-                        context,
-                        allCustomers: allCustomers,
-                        packages: packages,
-                        operatorName: operatorName,
-                        operatorUid: operatorUid,
-                        preSelectedCustomer: cust,
+                const SizedBox(width: 6),
+                InkWell(
+                  onTap: () async {
+                    if (cust.mobile.trim().isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
+                          backgroundColor: AppColors.warning,
+                        ),
                       );
-                    },
-                    child: const Text("Recharge", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                      return;
+                    }
+                    final msg = WhatsAppService.getReminderMessage(
+                      customerName: cust.name,
+                      customerId: cust.displayId,
+                      customerDocId: cust.id,
+                      expiryDate: cust.expiryDate,
+                      balanceAmount: cust.balanceAmount,
+                    );
+                    final ok = await WhatsAppService.sendWhatsApp(
+                      mobile: cust.mobile,
+                      message: msg,
+                    );
+                    if (!ok && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text("Unable to open WhatsApp"),
+                          backgroundColor: AppColors.danger,
+                        ),
+                      );
+                    }
+                  },
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: const Icon(Icons.chat_bubble_rounded, size: 15, color: Color(0xFF16A34A)),
+                  ),
+                ),
+                const SizedBox(width: 7),
+                InkWell(
+                  onTap: () {
+                    ActionModals.showRechargeModal(
+                      context,
+                      allCustomers: allCustomers,
+                      packages: packages,
+                      operatorName: operatorName,
+                      operatorUid: operatorUid,
+                      preSelectedCustomer: cust,
+                    );
+                  },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.bolt_rounded, size: 14, color: Colors.white),
+                        SizedBox(width: 3),
+                        Text(
+                          "Recharge",
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -1990,8 +2118,8 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
         boxShadow: AppColors.cardShadow,
       ),
       child: Column(
@@ -2002,10 +2130,11 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
               Container(
                 padding: const EdgeInsets.all(7),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFEFF6FF),
+                  color: AppColors.primaryBg,
                   borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: AppColors.primaryBorder),
                 ),
-                child: const Icon(Icons.satellite_alt_rounded, color: Color(0xFF2563EB), size: 18),
+                child: const Icon(Icons.satellite_alt_rounded, color: AppColors.primary, size: 18),
               ),
               const SizedBox(width: 10),
               const Expanded(
@@ -2062,7 +2191,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                   decoration: InputDecoration(
                     hintText: "Enter STB / VC Number...",
                     hintStyle: const TextStyle(fontWeight: FontWeight.normal, fontSize: 12, color: AppColors.textMuted),
-                    prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFF2563EB), size: 20),
+                    prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary, size: 20),
                     suffixIcon: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -2078,7 +2207,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                           ),
                         IconButton(
                           tooltip: "Scan Barcode from Box",
-                          icon: const Icon(Icons.qr_code_scanner_rounded, size: 20, color: Color(0xFF2563EB)),
+                          icon: const Icon(Icons.qr_code_scanner_rounded, size: 20, color: AppColors.primary),
                           onPressed: _handleScanBarcode,
                         ),
                       ],
@@ -2093,7 +2222,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                      borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
                     ),
                   ),
                   onSubmitted: (_) => _handleLocate(),
@@ -2104,7 +2233,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                 height: 42,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2563EB),
+                    backgroundColor: AppColors.primaryDark,
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     padding: const EdgeInsets.symmetric(horizontal: 14),
