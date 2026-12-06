@@ -2590,58 +2590,47 @@ class _SparklineBackgroundPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (values.length < 2) return;
+    if (values.isEmpty) return;
 
     double maxVal = 0;
     for (final v in values) {
       if (v > maxVal) maxVal = v;
     }
+    // Avoid drawing a flat horizontal line across text when all values are 0
+    if (maxVal <= 0) return;
 
-    final topPad = size.height * 0.42;
-    final bottomPad = size.height * 0.08;
-    final usableHeight = (size.height - topPad - bottomPad).clamp(1.0, size.height);
-    final stepX = size.width / (values.length - 1);
+    // Draw 7 sleek rounded mini-bars in the bottom-right corner (never crosses text)
+    const double barWidth = 4.0;
+    const double gap = 3.5;
+    final int count = values.length;
+    final double totalWidth = (count * barWidth) + ((count - 1) * gap);
+    final double startX = size.width - totalWidth - 14;
+    final double bottomY = size.height - 13;
+    const double maxBarHeight = 24.0;
 
-    final points = <Offset>[];
-    for (int i = 0; i < values.length; i++) {
-      final norm = maxVal > 0 ? (values[i] / maxVal).clamp(0.0, 1.0) : 0.18;
-      final x = i * stepX;
-      final y = size.height - bottomPad - (norm * usableHeight);
-      points.add(Offset(x, y));
+    for (int i = 0; i < count; i++) {
+      final norm = (values[i] / maxVal).clamp(0.0, 1.0);
+      final barHeight = norm > 0 ? (4.0 + norm * (maxBarHeight - 4.0)) : 3.0;
+      final isToday = i == count - 1;
+      final barPaint = Paint()
+        ..color = color.withOpacity(
+          isDarkCard
+              ? (isToday ? 0.65 : 0.28)
+              : (isToday ? 0.55 : 0.22),
+        )
+        ..style = PaintingStyle.fill;
+
+      final rect = RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          startX + i * (barWidth + gap),
+          bottomY - barHeight,
+          barWidth,
+          barHeight,
+        ),
+        const Radius.circular(2),
+      );
+      canvas.drawRRect(rect, barPaint);
     }
-
-    final linePath = Path()..moveTo(points.first.dx, points.first.dy);
-    for (int i = 0; i < points.length - 1; i++) {
-      final p0 = points[i];
-      final p1 = points[i + 1];
-      final midX = (p0.dx + p1.dx) / 2;
-      linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
-    }
-
-    final fillPath = Path.from(linePath)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [
-          color.withOpacity(isDarkCard ? 0.22 : 0.14),
-          color.withOpacity(0.01),
-        ],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
-
-    canvas.drawPath(fillPath, fillPaint);
-
-    final strokePaint = Paint()
-      ..color = color.withOpacity(isDarkCard ? 0.38 : 0.28)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawPath(linePath, strokePaint);
   }
 
   @override
