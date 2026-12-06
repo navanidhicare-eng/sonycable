@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
 import '../services/auth_service.dart';
@@ -541,6 +543,26 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     },
                   ),
                   _buildDrawerItem(
+                    icon: Icons.workspace_premium_rounded,
+                    label: "My Plan / Renew Subscription",
+                    iconColor: AppColors.primary,
+                    onTap: () {
+                      Navigator.pop(context);
+                      final adminId = operator?.adminId.isNotEmpty == true
+                          ? operator!.adminId
+                          : (widget.authService.currentUser?.uid ?? '');
+                      if (adminId.isNotEmpty) {
+                        final baseUrl = kDebugMode && kIsWeb
+                            ? 'http://localhost:9002'
+                            : WhatsAppService.publicBaseUrl;
+                        launchUrl(
+                          Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
+                          mode: LaunchMode.externalApplication,
+                        );
+                      }
+                    },
+                  ),
+                  _buildDrawerItem(
                     icon: Icons.system_update_rounded,
                     label: "Check for Updates",
                     iconColor: const Color(0xFF10B981),
@@ -634,6 +656,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         operatorName: operatorName,
         operatorUid: operatorUid,
         operator: operator,
+        subscription: widget.authService.subscription,
         onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
         onNavigateToTab: (index) => setState(() => _currentTabIndex = index),
       ),
@@ -749,6 +772,7 @@ class _DashboardHomeTab extends StatelessWidget {
   final String operatorName;
   final String operatorUid;
   final OperatorModel? operator;
+  final TenantSubscription? subscription;
   final VoidCallback onOpenDrawer;
   final Function(int) onNavigateToTab;
 
@@ -756,6 +780,7 @@ class _DashboardHomeTab extends StatelessWidget {
     required this.operatorName,
     required this.operatorUid,
     required this.operator,
+    this.subscription,
     required this.onOpenDrawer,
     required this.onNavigateToTab,
   });
@@ -849,7 +874,11 @@ class _DashboardHomeTab extends StatelessWidget {
                             children: [
                               // Top App Bar
                               _buildTopBar(context),
-                              const SizedBox(height: 16),
+                              if (subscription != null && subscription!.expiresAt != null) ...[
+                                const SizedBox(height: 12),
+                                _buildSubscriptionBanner(subscription!),
+                              ],
+                              const SizedBox(height: 14),
 
                               // 4 Key Metric Cards
                               Row(
@@ -1020,6 +1049,88 @@ class _DashboardHomeTab extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSubscriptionBanner(TenantSubscription sub) {
+    final isTrial = sub.status == 'trial';
+    final days = sub.daysRemaining;
+    final expStr = sub.expiresAt != null
+        ? DateFormat('dd MMM yyyy').format(sub.expiresAt!)
+        : '';
+    final isUrgent = days <= 3;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () {
+        final adminId = operator?.adminId.isNotEmpty == true
+            ? operator!.adminId
+            : operatorUid;
+        if (adminId.isEmpty) return;
+        final baseUrl = kDebugMode && kIsWeb
+            ? 'http://localhost:9002'
+            : WhatsAppService.publicBaseUrl;
+        launchUrl(
+          Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
+          mode: LaunchMode.externalApplication,
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isUrgent ? const Color(0xFFFFF7ED) : const Color(0xFFF0F9FF),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isUrgent ? const Color(0xFFFED7AA) : const Color(0xFFBAE6FD),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.workspace_premium_rounded,
+              size: 20,
+              color: isUrgent ? AppColors.primary : const Color(0xFF0284C7),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isTrial
+                        ? "Free Trial • $days day${days == 1 ? '' : 's'} left"
+                        : "${sub.plan.toUpperCase()} Plan • $days day${days == 1 ? '' : 's'} left",
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: isUrgent ? AppColors.primaryDark : const Color(0xFF0369A1),
+                    ),
+                  ),
+                  Text(
+                    "Expires on $expStr",
+                    style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: isUrgent ? AppColors.primary : const Color(0xFF0284C7),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                isTrial ? "Upgrade" : "Renew",
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
