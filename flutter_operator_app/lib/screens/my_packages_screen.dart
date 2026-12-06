@@ -26,6 +26,8 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
 
     final nameController = TextEditingController(text: data['packageName'] ?? data['name'] ?? "");
     final priceController = TextEditingController(text: (data['packageAmount'] ?? data['price'] ?? "").toString());
+    final rawMso = data['msoAmount'] ?? data['msoCost'] ?? "";
+    final msoController = TextEditingController(text: rawMso.toString() == "0" ? "" : rawMso.toString());
     final descController = TextEditingController(text: data['description']?.toString() ?? "");
     String packageType = data['packageType'] ?? data['type'] ?? "CABLE";
     bool isSaving = false;
@@ -155,6 +157,7 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                     TextField(
                       controller: priceController,
                       keyboardType: TextInputType.number,
+                      onChanged: (_) => setDialogState(() {}),
                       style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary, fontSize: 14),
                       decoration: InputDecoration(
                         labelText: "Monthly Price (₹) *",
@@ -174,6 +177,67 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                       ),
                     ),
                     const SizedBox(height: 14),
+
+                    // MSO Wholesale Cost (Required)
+                    TextField(
+                      controller: msoController,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setDialogState(() {}),
+                      style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFB45309), fontSize: 14),
+                      decoration: InputDecoration(
+                        labelText: "MSO Cost / Month (₹) *",
+                        hintText: "e.g. 170, 200",
+                        prefixIcon: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFD97706), size: 18),
+                        filled: true,
+                        fillColor: AppColors.inputBg,
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: AppColors.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(10),
+                          borderSide: const BorderSide(color: Color(0xFFD97706), width: 1.5),
+                        ),
+                      ),
+                    ),
+                    Builder(builder: (_) {
+                      final pVal = double.tryParse(priceController.text.trim()) ?? 0;
+                      final mVal = double.tryParse(msoController.text.trim());
+                      if (pVal <= 0 || mVal == null) return const SizedBox(height: 14);
+                      final margin = pVal - mVal;
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8, bottom: 14),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: margin >= 0 ? const Color(0xFFF0FDF4) : const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: margin >= 0 ? const Color(0xFFBBF7D0) : const Color(0xFFFECACA),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                "Your Margin / Month:",
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                              ),
+                              Text(
+                                "${margin >= 0 ? '+' : ''}₹${margin.toStringAsFixed(margin % 1 == 0 ? 0 : 2)}",
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900,
+                                  color: margin >= 0 ? const Color(0xFF16A34A) : AppColors.danger,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
 
                     // Description
                     TextField(
@@ -214,9 +278,19 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                       : () async {
                           final name = nameController.text.trim();
                           final price = priceController.text.trim();
-                          if (name.isEmpty || price.isEmpty) {
+                          final msoText = msoController.text.trim();
+                          final parsedPrice = double.tryParse(price);
+                          final parsedMso = double.tryParse(msoText);
+                          if (name.isEmpty ||
+                              parsedPrice == null ||
+                              parsedPrice <= 0 ||
+                              parsedMso == null ||
+                              parsedMso < 0) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Name and Price are required"), backgroundColor: AppColors.danger),
+                              const SnackBar(
+                                content: Text("Package Name, valid Monthly Price, and MSO Cost are required"),
+                                backgroundColor: AppColors.danger,
+                              ),
                             );
                             return;
                           }
@@ -226,6 +300,7 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                             final saveMap = <String, dynamic>{
                               'packageName': name,
                               'packageAmount': price,
+                              'msoAmount': parsedMso,
                               'packageType': packageType,
                               'description': descController.text.trim(),
                               'operatorUid': widget.operatorUid,
@@ -437,6 +512,9 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                           final data = doc.data() as Map<String, dynamic>;
                           final name = (data['packageName'] ?? data['name'] ?? 'Unnamed Plan').toString();
                           final price = (data['packageAmount'] ?? data['price'] ?? '0').toString();
+                          final msoVal = double.tryParse((data['msoAmount'] ?? data['msoCost'] ?? '0').toString()) ?? 0;
+                          final priceVal = double.tryParse(price) ?? 0;
+                          final marginVal = priceVal - msoVal;
                           final type = (data['packageType'] ?? data['type'] ?? 'CABLE').toString();
                           final desc = data['description']?.toString() ?? "";
 
@@ -515,6 +593,15 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                                                 fontWeight: FontWeight.bold,
                                                 color: AppColors.textSecondary,
                                               ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            "MSO: ₹${msoVal.toInt()} • Margin: +₹${marginVal.toInt()}",
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: Color(0xFFB45309),
                                             ),
                                           ),
                                           if (desc.isNotEmpty) ...[

@@ -826,7 +826,7 @@ class ActionModals {
                                     'balanceAmount': newBalance,
                                   });
 
-                                  final double msoPerMo = selectedPackage?.effectiveMsoAmount ?? (totalAmount / selectedMonths * 0.70);
+                                  final double msoPerMo = selectedPackage!.effectiveMsoAmount;
                                   final double msoTotal = (msoPerMo * selectedMonths).roundToDouble();
                                   final double profitMargin = totalAmount - msoTotal;
 
