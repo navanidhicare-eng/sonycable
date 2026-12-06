@@ -974,6 +974,22 @@ class _DashboardHomeTab extends StatelessWidget {
                             !p.collectionDate.isBefore(monthStart))
                         .fold<double>(0.0, (sum, p) => sum + p.amount);
 
+                    // Last 7 days daily collections computed in-memory (0 extra Firestore reads)
+                    final last7Days = List<double>.filled(7, 0.0);
+                    final sevenDaysAgo = todayStart.subtract(const Duration(days: 6));
+                    for (final p in allPayments) {
+                      if (p.collectedBy != operatorUid) continue;
+                      final pDay = DateTime(
+                        p.collectionDate.year,
+                        p.collectionDate.month,
+                        p.collectionDate.day,
+                      );
+                      final idx = pDay.difference(sevenDaysAgo).inDays;
+                      if (idx >= 0 && idx < 7) {
+                        last7Days[idx] += p.amount;
+                      }
+                    }
+
                     final today = DateTime(now.year, now.month, now.day);
 
                     // Expiring in next 3 days (today to next 3 days, excluding already expired)
@@ -995,8 +1011,8 @@ class _DashboardHomeTab extends StatelessWidget {
                     return SafeArea(
                       child: RefreshIndicator(
                         onRefresh: () async {},
-                        color: const Color(0xFFE11D48),
-                        backgroundColor: const Color(0xFF191217),
+                        color: AppColors.primary,
+                        backgroundColor: Colors.white,
                         child: SingleChildScrollView(
                           physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1020,8 +1036,9 @@ class _DashboardHomeTab extends StatelessWidget {
                                       value: "₹${currency.format(totalOutstanding.toInt())}",
                                       subtitle: "Total Due Balance",
                                       icon: Icons.currency_rupee,
-                                      bgColor: const Color(0xFFFFF1F2),
+                                      bgColor: Colors.white,
                                       textColor: const Color(0xFF9F1239),
+                                      accentColor: const Color(0xFFE11D48),
                                       borderColor: const Color(0xFFFECDD3),
                                     ),
                                   ),
@@ -1032,9 +1049,10 @@ class _DashboardHomeTab extends StatelessWidget {
                                       value: "$pendingComplaints",
                                       subtitle: "Pending Complaints",
                                       icon: Icons.warning_amber_rounded,
-                                      bgColor: const Color(0xFFFEFCE8),
-                                      textColor: const Color(0xFF854D0E),
-                                      borderColor: const Color(0xFFFEF08A),
+                                      bgColor: Colors.white,
+                                      textColor: const Color(0xFF92400E),
+                                      accentColor: const Color(0xFFD97706),
+                                      borderColor: const Color(0xFFFDE68A),
                                       onTap: () => onNavigateToTab(3),
                                     ),
                                   ),
@@ -1048,10 +1066,13 @@ class _DashboardHomeTab extends StatelessWidget {
                                       title: "Today's Collection",
                                       value: "₹${currency.format(todaysCollection.toInt())}",
                                       subtitle: "Today's Collection",
-                                      icon: Icons.currency_rupee,
-                                      bgColor: const Color(0xFFEFF6FF),
-                                      textColor: const Color(0xFF1E40AF),
-                                      borderColor: const Color(0xFFBFDBFE),
+                                      icon: Icons.account_balance_wallet_rounded,
+                                      bgColor: Colors.white,
+                                      textColor: AppColors.primaryDark,
+                                      accentColor: AppColors.primary,
+                                      borderColor: AppColors.primaryBorder,
+                                      sparklineData: last7Days,
+                                      sparklineColor: AppColors.primary,
                                       onTap: () => onNavigateToTab(4),
                                     ),
                                   ),
@@ -1062,9 +1083,18 @@ class _DashboardHomeTab extends StatelessWidget {
                                       value: "₹${currency.format(thisMonthCollection.toInt())}",
                                       subtitle: "This Month's Collection",
                                       icon: Icons.calendar_month_rounded,
-                                      bgColor: const Color(0xFFF0FDF4),
-                                      textColor: const Color(0xFF166534),
-                                      borderColor: const Color(0xFFBBF7D0),
+                                      bgColor: AppColors.primaryDark,
+                                      textColor: Colors.white,
+                                      accentColor: Colors.white,
+                                      borderColor: AppColors.primary,
+                                      isDarkCard: true,
+                                      gradient: const LinearGradient(
+                                        colors: [AppColors.primaryDark, AppColors.primary],
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                      ),
+                                      sparklineData: last7Days,
+                                      sparklineColor: Colors.white,
                                       onTap: () => onNavigateToTab(4),
                                     ),
                                   ),
@@ -1133,12 +1163,18 @@ class _DashboardHomeTab extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    operator?.businessName ?? "Sony Cable Network",
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: AppColors.textPrimary,
+                  Flexible(
+                    child: Text(
+                      operator?.businessName.isNotEmpty == true
+                          ? operator!.businessName
+                          : "CableKhata",
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -1276,60 +1312,117 @@ class _DashboardHomeTab extends StatelessWidget {
     required Color bgColor,
     required Color textColor,
     required Color borderColor,
+    Color? accentColor,
+    Gradient? gradient,
+    bool isDarkCard = false,
+    List<double>? sparklineData,
+    Color? sparklineColor,
     VoidCallback? onTap,
   }) {
+    final resolvedAccent = accentColor ?? textColor;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: bgColor,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: borderColor),
+          color: gradient == null ? bgColor : null,
+          gradient: gradient,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: borderColor, width: isDarkCard ? 0 : 1),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+              color: (isDarkCard ? AppColors.primaryDark : Colors.black)
+                  .withOpacity(isDarkCard ? 0.22 : 0.05),
+              blurRadius: isDarkCard ? 16 : 12,
+              offset: const Offset(0, 4),
             ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: textColor.withOpacity(0.85)),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(
+            children: [
+              if (sparklineData != null && sparklineData.length >= 2)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _SparklineBackgroundPainter(
+                        values: sparklineData,
+                        color: sparklineColor ?? resolvedAccent,
+                        isDarkCard: isDarkCard,
+                      ),
+                    ),
                   ),
                 ),
-                Icon(icon, size: 16, color: textColor.withOpacity(0.7)),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w900,
-                color: textColor,
-                letterSpacing: -0.5,
+              Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: isDarkCard
+                                  ? Colors.white.withOpacity(0.85)
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: isDarkCard
+                                ? Colors.white.withOpacity(0.16)
+                                : resolvedAccent.withOpacity(0.11),
+                            borderRadius: BorderRadius.circular(9),
+                          ),
+                          child: Icon(
+                            icon,
+                            size: 16,
+                            color: isDarkCard ? Colors.white : resolvedAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      value,
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: isDarkCard ? Colors.white : textColor,
+                        letterSpacing: -0.5,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: isDarkCard
+                            ? Colors.white.withOpacity(0.78)
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 10, color: textColor.withOpacity(0.7)),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -2200,5 +2293,80 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
         ],
       ),
     );
+  }
+}
+
+class _SparklineBackgroundPainter extends CustomPainter {
+  final List<double> values;
+  final Color color;
+  final bool isDarkCard;
+
+  const _SparklineBackgroundPainter({
+    required this.values,
+    required this.color,
+    this.isDarkCard = false,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+
+    double maxVal = 0;
+    for (final v in values) {
+      if (v > maxVal) maxVal = v;
+    }
+
+    final topPad = size.height * 0.42;
+    final bottomPad = size.height * 0.08;
+    final usableHeight = (size.height - topPad - bottomPad).clamp(1.0, size.height);
+    final stepX = size.width / (values.length - 1);
+
+    final points = <Offset>[];
+    for (int i = 0; i < values.length; i++) {
+      final norm = maxVal > 0 ? (values[i] / maxVal).clamp(0.0, 1.0) : 0.18;
+      final x = i * stepX;
+      final y = size.height - bottomPad - (norm * usableHeight);
+      points.add(Offset(x, y));
+    }
+
+    final linePath = Path()..moveTo(points.first.dx, points.first.dy);
+    for (int i = 0; i < points.length - 1; i++) {
+      final p0 = points[i];
+      final p1 = points[i + 1];
+      final midX = (p0.dx + p1.dx) / 2;
+      linePath.cubicTo(midX, p0.dy, midX, p1.dy, p1.dx, p1.dy);
+    }
+
+    final fillPath = Path.from(linePath)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+
+    final fillPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          color.withOpacity(isDarkCard ? 0.22 : 0.14),
+          color.withOpacity(0.01),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+
+    canvas.drawPath(fillPath, fillPaint);
+
+    final strokePaint = Paint()
+      ..color = color.withOpacity(isDarkCard ? 0.38 : 0.28)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawPath(linePath, strokePaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _SparklineBackgroundPainter oldDelegate) {
+    return oldDelegate.values != values ||
+        oldDelegate.color != color ||
+        oldDelegate.isDarkCard != isDarkCard;
   }
 }
