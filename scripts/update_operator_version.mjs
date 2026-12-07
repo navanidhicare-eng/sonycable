@@ -30,15 +30,15 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.31',
-    latestVersion: '1.0.31',
-    buildNumber: 2033,
+    version: '1.0.32',
+    latestVersion: '1.0.32',
+    buildNumber: 2034,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• Fixed DishTV (DTH) customers filter in Customers tab\n• Preserved NXT Digital Portal credentials across logout/login\n• CableKhata Navy-Teal redesign & Interactive App Tour',
+    releaseNotes: '• Fixed Today & This Month collection stats for Admin\n• Fixed DishTV (DTH) customers tab & Online (Cashfree + Razorpay) collections\n• Preserved NXT Digital Portal credentials across logout/login',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.31+2033 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.32+2034 successfully!');
   process.exit(0);
 }
 
