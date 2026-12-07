@@ -123,7 +123,9 @@ service cloud.firestore {
     }
 
     match /payments/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
+      allow get: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid) || docId.matches('^(cf|rzp)_[a-zA-Z0-9_-]+$');
+      allow list: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.collectedBy == request.auth.uid) || (
         // Server-side verified Cashfree/Razorpay payment creation (/api/payments/verify)
         docId.matches('^(cf|rzp)_[a-zA-Z0-9_-]+$') &&
@@ -223,7 +225,8 @@ service cloud.firestore {
     }
 
     match /saas_payments/{docId} {
-      allow read: if isSuperAdmin() || (isSignedIn() && resource.data.get('tenantId', null) == userAdminId());
+      allow get: if isSuperAdmin() || (isSignedIn() && resource.data.get('tenantId', null) == userAdminId()) || docId.matches('^saas_[a-zA-Z0-9_-]+$');
+      allow list: if isSuperAdmin() || (isSignedIn() && resource.data.get('tenantId', null) == userAdminId());
       allow create: if isSuperAdmin() || (
         docId.matches('^saas_[a-zA-Z0-9_-]+$') &&
         request.resource.data.paymentId is string
