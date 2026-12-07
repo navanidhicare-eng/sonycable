@@ -647,21 +647,20 @@ $ledgerLink
 
   Widget _buildCustomerLedgerView(Customer c) {
     final currency = NumberFormat('#,##,###');
+    final effectiveAdminId = c.adminId.isNotEmpty ? c.adminId : TenantQueries.resolveAdminId();
 
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance
-          .collection('recharges')
-          .where('customerId', isEqualTo: c.id)
-          .snapshots(),
+      stream: TenantQueries.rechargesStream(effectiveAdminId),
       builder: (context, rechargeSnap) {
         return StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('payments')
-              .where('customerId', isEqualTo: c.id)
-              .snapshots(),
+          stream: TenantQueries.paymentsStream(effectiveAdminId),
           builder: (context, paymentSnap) {
-            final rechargesDocs = rechargeSnap.data?.docs ?? [];
-            final paymentsDocs = paymentSnap.data?.docs ?? [];
+            final rechargesDocs = (rechargeSnap.data?.docs ?? [])
+                .where((d) => ((d.data() as Map<String, dynamic>)['customerId'] ?? '').toString() == c.id)
+                .toList();
+            final paymentsDocs = (paymentSnap.data?.docs ?? [])
+                .where((d) => ((d.data() as Map<String, dynamic>)['customerId'] ?? '').toString() == c.id)
+                .toList();
 
             // Parse Raw Transactions
             final List<_LedgerEntry> rawEntries = [];

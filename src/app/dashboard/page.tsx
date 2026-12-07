@@ -927,9 +927,12 @@ function OperatorDashboardPage() {
 
     const isDealerRole = userRole ? /dealer|retailer/i.test(userRole) : false;
 
-    // Real-time listener for recharge_requests collection
+    // Real-time listener for recharge_requests collection (tenant-scoped unless SuperAdmin)
+    const rechargeRequestsRef = userRole === "SuperAdmin"
+      ? collection(db, "recharge_requests")
+      : query(collection(db, "recharge_requests"), where("userId", "==", currentUser.uid));
     const unsubRechargeRequestsGlobal = onSnapshot(
-      collection(db, "recharge_requests"),
+      rechargeRequestsRef,
       (snapshot) => {
         const list = snapshot.docs.map((docSnap) => ({
           id: docSnap.id,
@@ -1001,10 +1004,11 @@ function OperatorDashboardPage() {
     prevRequestCount.current = rechargeRequests.length;
   }, [rechargeRequests.length, userRole]);
 
-  // Subscribe to DishTV Customers for Top Universal Search
+  // Subscribe to DishTV Customers for Top Universal Search (tenant-scoped unless SuperAdmin)
   useEffect(() => {
     if (authLoading || !currentUser) return;
-    const qCust = (userRole === "Admin" || userRole === "Retailer")
+    const isSuper = userRole === "SuperAdmin";
+    const qCust = isSuper
       ? query(collection(db, "dishtv_customers"))
       : query(collection(db, "dishtv_customers"), where("userId", "==", currentUser.uid));
 
@@ -1014,10 +1018,12 @@ function OperatorDashboardPage() {
         ...docSnap.data(),
       })) as DishTvCustomer[];
       setAllDishTvCustomers(custs);
-    });
+    }, (err) => console.warn("dishtv_customers listener:", err.message));
 
-    // Subscribe to serviceRequests collection for Admin & Retailer visibility
-    const qSR = query(collection(db, "serviceRequests"));
+    // Subscribe to serviceRequests collection (tenant-scoped unless SuperAdmin)
+    const qSR = isSuper
+      ? query(collection(db, "serviceRequests"))
+      : query(collection(db, "serviceRequests"), where("userId", "==", currentUser.uid));
     const unsubSR = onSnapshot(qSR, (snapshot) => {
       const requests = snapshot.docs.map((docSnap) => ({
         id: docSnap.id,
@@ -1029,10 +1035,12 @@ function OperatorDashboardPage() {
         return tB - tA;
       });
       setLiveServiceRequests(requests);
-    });
+    }, (err) => console.warn("serviceRequests listener:", err.message));
 
-    // Subscribe to newConnectionRequests
-    const qNC = query(collection(db, "newConnectionRequests"));
+    // Subscribe to newConnectionRequests (tenant-scoped unless SuperAdmin)
+    const qNC = isSuper
+      ? query(collection(db, "newConnectionRequests"))
+      : query(collection(db, "newConnectionRequests"), where("userId", "==", currentUser.uid));
     const unsubNC = onSnapshot(qNC, (snapshot) => {
       const ncs = snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
       ncs.sort((a: any, b: any) => {
@@ -1041,7 +1049,7 @@ function OperatorDashboardPage() {
         return tB - tA;
       });
       setLiveNewConnections(ncs);
-    });
+    }, (err) => console.warn("newConnectionRequests listener:", err.message));
 
     // Subscribe to dishtv_retailers collection to match retailer contact numbers
     const unsubRetailers = onSnapshot(collection(db, "dishtv_retailers"), (snapshot) => {

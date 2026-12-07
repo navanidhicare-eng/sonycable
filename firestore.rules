@@ -116,14 +116,12 @@ service cloud.firestore {
     }
 
     match /payments/{docId} {
-      allow read: if isSignedIn();
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.collectedBy == request.auth.uid);
     }
 
     match /recharges/{docId} {
-      allow read: if isSignedIn();
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
 
@@ -168,9 +166,8 @@ service cloud.firestore {
     }
 
     match /recharge_requests/{docId} {
-      allow read: if isSignedIn();
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || isSignedIn();
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
 
     match /rechargeOffers/{docId} {
@@ -179,15 +176,13 @@ service cloud.firestore {
     }
 
     match /dishtv_customers/{docId} {
-      allow read: if isSignedIn();
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || isSignedIn();
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
 
     match /dishtv_recharges/{docId} {
-      allow read: if isSignedIn();
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || isSignedIn();
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
 
     match /dishtv_dealers/{docId} {
@@ -201,15 +196,13 @@ service cloud.firestore {
     }
 
     match /serviceRequests/{docId} {
-      allow read: if isSignedIn();
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || isSignedIn();
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
 
     match /newConnectionRequests/{docId} {
-      allow read: if isSignedIn();
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || isSignedIn();
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
 
     match /commission_transactions/{docId} {
