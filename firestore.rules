@@ -75,6 +75,9 @@ service cloud.firestore {
         request.resource.data.get('status', null) == resource.data.get('status', null) &&
         request.resource.data.get('trialEndsAt', null) == resource.data.get('trialEndsAt', null) &&
         request.resource.data.get('expiresAt', null) == resource.data.get('expiresAt', null)
+      ) || (
+        // Server-side SaaS payment verification (/api/saas/verify)
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'plan', 'lastPlanId', 'validUntil', 'updatedAt'])
       );
       allow delete: if isSuperAdmin();
     }
@@ -96,7 +99,11 @@ service cloud.firestore {
     match /customers/{docId} {
       allow get: if true;
       allow list: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow update: if isSuperAdmin() || belongsToTenant(resource.data) || (
+        // Server-side payment gateway balance deduction (/api/payments/verify)
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balanceAmount', 'updatedAt'])
+      );
+      allow delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
 
       match /optical_power_history/{logId} {
@@ -117,7 +124,12 @@ service cloud.firestore {
 
     match /payments/{docId} {
       allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.collectedBy == request.auth.uid);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.collectedBy == request.auth.uid) || (
+        // Server-side verified Cashfree/Razorpay payment creation (/api/payments/verify)
+        docId.matches('^(cf|rzp)_[a-zA-Z0-9_-]+$') &&
+        request.resource.data.collectedBy in ['online_cashfree', 'online_razorpay'] &&
+        request.resource.data.gatewayPaymentId is string
+      );
     }
 
     match /recharges/{docId} {
@@ -208,6 +220,15 @@ service cloud.firestore {
     match /commission_transactions/{docId} {
       allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+    }
+
+    match /saas_payments/{docId} {
+      allow read: if isSuperAdmin() || (isSignedIn() && resource.data.get('tenantId', null) == userAdminId());
+      allow create: if isSuperAdmin() || (
+        docId.matches('^saas_[a-zA-Z0-9_-]+$') &&
+        request.resource.data.paymentId is string
+      );
+      allow update, delete: if isSuperAdmin();
     }
   }
 }
