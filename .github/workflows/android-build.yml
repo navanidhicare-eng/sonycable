@@ -39,12 +39,13 @@ jobs:
       - name: Build Flutter Release APK
         run: |
           cd flutter_operator_app
-          flutter build apk --release --android-skip-build-dependency-validation
+          flutter build apk --release --split-per-abi --tree-shake-icons --android-skip-build-dependency-validation
 
       - name: Prepare Release Artifacts
         run: |
-          cp flutter_operator_app/build/app/outputs/flutter-apk/app-release.apk SonyCable_Operator.apk
-          cp flutter_operator_app/build/app/outputs/flutter-apk/app-release.apk public/downloads/SonyCable_Operator.apk
+          cp flutter_operator_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk SonyCable_Operator.apk
+          cp flutter_operator_app/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk SonyCable_Operator_32bit.apk
+          cp flutter_operator_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk public/downloads/SonyCable_Operator.apk
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
@@ -53,15 +54,18 @@ jobs:
           name: "Sony Cable Operator App (v1.0.${{ github.run_number }})"
           body: |
             ### 📱 Sony Cable Operator Mobile App
-            - Low-size optimized Release APK
+            - Low-size optimized Release APK (`arm64-v8a` ~22-26 MB)
             - In-App Auto Update & Check for Updates
+            - NXT Digital Direct Multi-Pack Recharge & Live Wallet Balance
             - Recharge Expenses & Profit Statement
             - Live MSO Rates Management
             - Camera Barcode Scanner for STB & VC
             - 100% English User Interface
             
-            **Download SonyCable_Operator.apk below to install or update on your Android device.**
-          files: SonyCable_Operator.apk
+            **Download `SonyCable_Operator.apk` for modern Android phones (or `SonyCable_Operator_32bit.apk` for older 32-bit devices).**
+          files: |
+            SonyCable_Operator.apk
+            SonyCable_Operator_32bit.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -71,7 +75,7 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           git reset --hard origin/main
-          cp flutter_operator_app/build/app/outputs/flutter-apk/app-release.apk public/downloads/SonyCable_Operator.apk
+          cp flutter_operator_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk public/downloads/SonyCable_Operator.apk
           git add public/downloads/SonyCable_Operator.apk
           git commit -m "Update public SonyCable_Operator.apk [skip ci]" || echo "No changes to commit"
           git push origin main
