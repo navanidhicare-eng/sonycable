@@ -73,12 +73,83 @@ class NxtTrackResult {
   });
 }
 
+class NxtPlan {
+  final String planId;
+  final String planName;
+  final String planType; // BASE, PACKAGE
+  final String planCode;
+  final double lcoPrice;
+  final double ncfPrice;
+  final String tariffPeriod;
+  final String numChannels;
+
+  NxtPlan({
+    required this.planId,
+    required this.planName,
+    required this.planType,
+    required this.planCode,
+    required this.lcoPrice,
+    required this.ncfPrice,
+    required this.tariffPeriod,
+    required this.numChannels,
+  });
+
+  double get totalLcoCost => lcoPrice + ncfPrice;
+
+  factory NxtPlan.fromJson(Map<String, dynamic> json) {
+    double parseNum(dynamic v) => double.tryParse(v?.toString() ?? '') ?? 0.0;
+    return NxtPlan(
+      planId: (json['planid'] ?? '').toString().trim(),
+      planName: (json['planname'] ?? '').toString().trim(),
+      planType: (json['plantype'] ?? 'BASE').toString().trim().toUpperCase(),
+      planCode: (json['plancode'] ?? '').toString().trim(),
+      lcoPrice: parseNum(json['lco_content_price'] ?? json['lcoprice']),
+      ncfPrice: parseNum(json['lco_ncf_price'] ?? json['ncfprice']),
+      tariffPeriod: (json['tariffperiod'] ?? '1').toString().trim(),
+      numChannels: (json['numchannels'] ?? '0').toString().trim(),
+    );
+  }
+
+  Map<String, dynamic> toStorageMap() => {
+        'planid': planId,
+        'planname': planName,
+        'plantype': planType,
+        'plancode': planCode,
+        'lcoprice': lcoPrice,
+        'ncfprice': ncfPrice,
+        'tariffperiod': tariffPeriod,
+      };
+}
+
+class NxtRechargeResult {
+  final bool isSuccess;
+  final String message;
+  final String? validity;
+  final double totalPlanPrice;
+  final List<String> activationIds;
+  final String? customerCan;
+  final String? error;
+  final int statusCode;
+
+  NxtRechargeResult({
+    required this.isSuccess,
+    required this.message,
+    this.validity,
+    this.totalPlanPrice = 0.0,
+    this.activationIds = const [],
+    this.customerCan,
+    this.error,
+    required this.statusCode,
+  });
+}
+
 class NxtDigitalService {
   static const String _keyUsername = 'nxt_username';
   static const String _keyPassword = 'nxt_password';
   static const String _baseUrl = 'https://lcoportalnew6.nxtdigital.in';
   
   static String? _cachedSessionCookie;
+  static List<NxtPlan>? _cachedPlans;
 
   /// Check if operator credentials are saved
   static Future<bool> hasCredentials() async {
@@ -153,7 +224,7 @@ class NxtDigitalService {
             final request = http.MultipartRequest('POST', url);
             request.headers.addAll(reqHeaders);
             body.forEach((key, val) => request.fields[key] = val.toString());
-            final streamed = await client.send(request).timeout(const Duration(seconds: 10));
+            final streamed = await client.send(request).timeout(const Duration(seconds: 25));
             final res = await http.Response.fromStream(streamed);
 
             return {
@@ -166,13 +237,20 @@ class NxtDigitalService {
               url,
               headers: reqHeaders,
               body: body != null ? jsonEncode(body) : null,
-            ).timeout(const Duration(seconds: 10));
+            ).timeout(const Duration(seconds: 25));
             return {
               'status': res.statusCode,
               'cookies': [res.headers['set-cookie'] ?? ''],
               'body': res.body,
             };
           }
+        } else if (method == 'DELETE') {
+          final res = await client.delete(url, headers: reqHeaders).timeout(const Duration(seconds: 10));
+          return {
+            'status': res.statusCode,
+            'cookies': [res.headers['set-cookie'] ?? ''],
+            'body': res.body,
+          };
         } else {
           final res = await client.get(url, headers: reqHeaders).timeout(const Duration(seconds: 10));
           return {
@@ -509,6 +587,393 @@ class NxtDigitalService {
         error: e.toString(),
         latencyMs: stopwatch.elapsedMilliseconds,
         rawResponse: e.toString(),
+      );
+    }
+  }
+
+  static bool _isSessionInvalid(int status, String body) {
+    return status == 401 ||
+        body.contains("No valid session") ||
+        body.contains("Session expired");
+  }
+
+  /// Fetch active BASE & INDIGITAL (Addon/Local) plans from NXT Digital portal
+  static Future<List<NxtPlan>> fetchPlans({bool forceRefresh = false}) async {
+    if (!forceRefresh && _cachedPlans != null && _cachedPlans!.isNotEmpty) {
+      return _cachedPlans!;
+    }
+
+    final hasSession = await _ensureSession();
+    if (!hasSession) {
+      throw Exception("NXT Digital authentication failed. Please check credentials in Settings.");
+    }
+
+    final Map<String, NxtPlan> byId = {};
+
+    Future<void> loadCategory(String planTypeParam) async {
+      for (int page = 1; page <= 12; page++) {
+        final endpoint =
+            '/lco/v1/plan.php?plantype=$planTypeParam&region=NXTDIGITAL${page == 1 ? '' : '&page=$page'}';
+        var res = await _sendRequest(
+          endpoint: endpoint,
+          method: 'GET',
+          headers: {
+            if (_cachedSessionCookie != null) 'Cookie': _cachedSessionCookie!,
+          },
+        );
+
+        var body = res['body']?.toString() ?? '';
+        if (_isSessionInvalid(res['status'] ?? 0, body)) {
+          _cachedSessionCookie = null;
+          final relogin = await login();
+          if (!relogin.isSuccess) {
+            throw Exception(relogin.error ?? "NXT Digital session expired.");
+          }
+          res = await _sendRequest(
+            endpoint: endpoint,
+            method: 'GET',
+            headers: {
+              if (_cachedSessionCookie != null) 'Cookie': _cachedSessionCookie!,
+            },
+          );
+          body = res['body']?.toString() ?? '';
+        }
+
+        dynamic decoded;
+        try {
+          decoded = jsonDecode(body);
+        } catch (_) {
+          break;
+        }
+
+        if (decoded is! List || decoded.isEmpty) {
+          break;
+        }
+
+        int addedOnPage = 0;
+        for (final item in decoded) {
+          if (item is Map<String, dynamic>) {
+            final status = (item['status'] ?? '').toString().toUpperCase();
+            if (status == 'ACTIVE' || status.isEmpty) {
+              final plan = NxtPlan.fromJson(item);
+              if (plan.planId.isNotEmpty && !byId.containsKey(plan.planId)) {
+                byId[plan.planId] = plan;
+                addedOnPage++;
+              }
+            }
+          }
+        }
+
+        if (addedOnPage == 0) {
+          break;
+        }
+      }
+    }
+
+    await loadCategory('BASE');
+    await loadCategory('INDIGITAL');
+    await loadCategory('BROADCASTER');
+    await loadCategory('ALACARTE');
+    await loadCategory('ADDON');
+
+    final list = byId.values.toList()
+      ..sort((a, b) {
+        if (a.planType != b.planType) {
+          return a.planType == 'BASE' ? -1 : 1;
+        }
+        return a.planName.toLowerCase().compareTo(b.planName.toLowerCase());
+      });
+
+    if (list.isNotEmpty) {
+      _cachedPlans = list;
+    }
+    return list;
+  }
+
+  /// Extract top-level JSON objects from NXT checkout's chunked response
+  /// (e.g. `{...}/ r/ n{...}/ r/ nnull`).
+  static List<Map<String, dynamic>> _parseChunkedJsonObjects(String raw) {
+    final List<Map<String, dynamic>> objects = [];
+    int depth = 0;
+    int start = -1;
+    bool inString = false;
+    bool escaped = false;
+
+    for (int i = 0; i < raw.length; i++) {
+      final ch = raw[i];
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (ch == '\\' && inString) {
+        escaped = true;
+        continue;
+      }
+      if (ch == '"') {
+        inString = !inString;
+        continue;
+      }
+      if (inString) continue;
+
+      if (ch == '{') {
+        if (depth == 0) start = i;
+        depth++;
+      } else if (ch == '}') {
+        depth--;
+        if (depth == 0 && start != -1) {
+          final slice = raw.substring(start, i + 1);
+          try {
+            final parsed = jsonDecode(slice);
+            if (parsed is Map<String, dynamic>) {
+              objects.add(parsed);
+            }
+          } catch (_) {}
+          start = -1;
+        }
+      }
+    }
+    return objects;
+  }
+
+  /// Recharge an STB/VC on NXT Digital portal using mapped planIds
+  static Future<NxtRechargeResult> rechargeStb({
+    required String stbOrVcNumber,
+    required List<String> planIds,
+    bool retriedAuth = false,
+  }) async {
+    final cleanId = stbOrVcNumber.trim();
+    if (cleanId.isEmpty) {
+      return NxtRechargeResult(
+        isSuccess: false,
+        message: "Customer STB/VC number is missing.",
+        error: "Missing STB/VC",
+        statusCode: 400,
+      );
+    }
+    final cleanPlans = planIds.map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    if (cleanPlans.isEmpty) {
+      return NxtRechargeResult(
+        isSuccess: false,
+        message: "No NXT Digital packs linked to this package.",
+        error: "No plans linked",
+        statusCode: 400,
+      );
+    }
+
+    final hasSession = await _ensureSession();
+    if (!hasSession) {
+      return NxtRechargeResult(
+        isSuccess: false,
+        message: "NXT Digital authentication failed. Please check credentials in Settings.",
+        error: "Auth Failed",
+        statusCode: 401,
+      );
+    }
+
+    try {
+      // Step 1: Fetch customer CAN (customerid) from STB/VC number
+      final detailsRes = await _sendRequest(
+        endpoint: '/lco/v1/hardware/getdevicedetails?customerno=${Uri.encodeComponent(cleanId)}',
+        method: 'GET',
+        headers: {
+          if (_cachedSessionCookie != null) 'Cookie': _cachedSessionCookie!,
+        },
+      );
+      final detailsBody = detailsRes['body']?.toString() ?? '';
+      if (!retriedAuth && _isSessionInvalid(detailsRes['status'] ?? 0, detailsBody)) {
+        _cachedSessionCookie = null;
+        final relogin = await login();
+        if (relogin.isSuccess) {
+          return await rechargeStb(stbOrVcNumber: cleanId, planIds: cleanPlans, retriedAuth: true);
+        }
+      }
+
+      String? customerCan;
+      String? detailsError;
+      try {
+        final dJson = jsonDecode(detailsBody);
+        if (dJson is Map<String, dynamic>) {
+          customerCan = dJson['customercan']?.toString().trim();
+          if (dJson['error'] != null) {
+            detailsError = dJson['error'].toString();
+          }
+        }
+      } catch (_) {}
+
+      if (customerCan == null || customerCan.isEmpty || customerCan == 'null') {
+        return NxtRechargeResult(
+          isSuccess: false,
+          message: detailsError ?? "Box Not Found / Not Mapped on NXT Digital ($cleanId).",
+          error: detailsError ?? "CAN not found",
+          statusCode: detailsRes['status'] ?? 404,
+        );
+      }
+
+      // Step 1.5: Clear any leftover items in NXT cart so another STB is never checked out
+      try {
+        await _sendRequest(
+          endpoint: '/lco/v1/cart',
+          method: 'DELETE',
+          headers: {
+            if (_cachedSessionCookie != null) 'Cookie': _cachedSessionCookie!,
+          },
+        );
+      } catch (_) {}
+
+      // Verify cart does not still contain items for a different STB
+      try {
+        final preCartRes = await _sendRequest(
+          endpoint: '/lco/v1/cart',
+          method: 'GET',
+          headers: {
+            if (_cachedSessionCookie != null) 'Cookie': _cachedSessionCookie!,
+          },
+        );
+        final preCartBody = preCartRes['body']?.toString() ?? '';
+        final decodedCart = jsonDecode(preCartBody);
+        if (decodedCart is List && decodedCart.isNotEmpty) {
+          final foreignItems = decodedCart.where((item) {
+            if (item is Map) {
+              final eid = item['enteredid']?.toString().trim() ?? '';
+              return eid.isNotEmpty && eid != cleanId;
+            }
+            return true;
+          }).toList();
+          if (foreignItems.isNotEmpty) {
+            return NxtRechargeResult(
+              isSuccess: false,
+              message: "NXT Portal 'MY CART' already has another box's packs. Please clear MY CART on NXT website first.",
+              error: "Foreign items in NXT cart",
+              customerCan: customerCan,
+              statusCode: 409,
+            );
+          }
+        }
+      } catch (_) {}
+
+      // Step 2: Add all mapped packs to NXT cart in a single request
+      final Map<String, dynamic> cartBody = {
+        for (int i = 0; i < cleanPlans.length; i++) 'planlist[$i]': cleanPlans[i],
+        'customerid': customerCan,
+        'type': 'NEW',
+        'enteredid': cleanId,
+      };
+
+      final cartRes = await _sendRequest(
+        endpoint: '/lco/v1/cart',
+        method: 'POST',
+        isFormData: true,
+        body: cartBody,
+        headers: {
+          if (_cachedSessionCookie != null) 'Cookie': _cachedSessionCookie!,
+        },
+      );
+      final cartStatus = cartRes['status'] ?? 0;
+      final cartText = cartRes['body']?.toString() ?? '';
+      if (cartStatus >= 400) {
+        return NxtRechargeResult(
+          isSuccess: false,
+          message: "Failed to add packs to NXT cart ($cartStatus).",
+          error: cartText,
+          customerCan: customerCan,
+          statusCode: cartStatus,
+        );
+      }
+      try {
+        final cJson = jsonDecode(cartText);
+        if (cJson is Map<String, dynamic> && cJson['error'] != null) {
+          return NxtRechargeResult(
+            isSuccess: false,
+            message: cJson['error'].toString(),
+            error: cJson['error'].toString(),
+            customerCan: customerCan,
+            statusCode: cartStatus,
+          );
+        }
+      } catch (_) {}
+
+      // Step 3: Checkout cart (empty POST using authenticated session cookie)
+      final checkoutRes = await _sendRequest(
+        endpoint: '/lco/v1/cart/checkout',
+        method: 'POST',
+        headers: {
+          if (_cachedSessionCookie != null) 'Cookie': _cachedSessionCookie!,
+        },
+      );
+      final checkoutStatus = checkoutRes['status'] ?? 0;
+      final checkoutText = checkoutRes['body']?.toString() ?? '';
+
+      final chunks = _parseChunkedJsonObjects(checkoutText);
+      if (chunks.isEmpty) {
+        return NxtRechargeResult(
+          isSuccess: false,
+          message: checkoutText.isNotEmpty
+              ? "NXT Checkout error: $checkoutText"
+              : "Empty response from NXT Checkout.",
+          error: checkoutText,
+          customerCan: customerCan,
+          statusCode: checkoutStatus,
+        );
+      }
+
+      final List<String> activationIds = [];
+      final List<String> errors = [];
+      String? validity;
+      double totalPlanPrice = 0.0;
+
+      for (final chunk in chunks) {
+        final resObj = chunk['result'];
+        if (resObj is Map<String, dynamic>) {
+          if (resObj['error'] != null) {
+            errors.add(resObj['error'].toString());
+          } else if (resObj['failed'] != null) {
+            errors.add(resObj['failed'].toString());
+          } else if (resObj['success'] != null) {
+            final actId = resObj['activationid']?.toString();
+            if (actId != null && actId.isNotEmpty) {
+              activationIds.add(actId);
+            }
+            if (resObj['validity'] != null) {
+              validity = resObj['validity'].toString();
+            }
+            final priceVal = double.tryParse(resObj['planprice']?.toString() ?? '');
+            if (priceVal != null) {
+              totalPlanPrice += priceVal;
+            }
+          }
+        } else if (chunk['error'] != null) {
+          errors.add(chunk['error'].toString());
+        }
+      }
+
+      if (activationIds.isNotEmpty && errors.isEmpty) {
+        return NxtRechargeResult(
+          isSuccess: true,
+          message: "NXT Recharge Successful (${activationIds.length}/${cleanPlans.length} packs activated)",
+          validity: validity,
+          totalPlanPrice: totalPlanPrice,
+          activationIds: activationIds,
+          customerCan: customerCan,
+          statusCode: checkoutStatus,
+        );
+      }
+
+      return NxtRechargeResult(
+        isSuccess: false,
+        message: errors.isNotEmpty
+            ? "NXT Recharge Failed: ${errors.join(' | ')}"
+            : "NXT Recharge did not return activation confirmation.",
+        error: errors.join(' | '),
+        activationIds: activationIds,
+        customerCan: customerCan,
+        statusCode: checkoutStatus,
+      );
+    } catch (e) {
+      return NxtRechargeResult(
+        isSuccess: false,
+        message: "NXT Digital connection error: $e",
+        error: e.toString(),
+        statusCode: 500,
       );
     }
   }

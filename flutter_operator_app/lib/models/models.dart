@@ -70,6 +70,7 @@ class CablePackage {
   final double? twelveMonthPrice;
   final String? type;
   final String? operatorUid;
+  final List<Map<String, dynamic>> nxtPlans;
 
   CablePackage({
     required this.id,
@@ -82,7 +83,15 @@ class CablePackage {
     this.twelveMonthPrice,
     this.type,
     this.operatorUid,
+    this.nxtPlans = const [],
   });
+
+  bool get hasNxtPlans => nxtPlans.isNotEmpty;
+
+  List<String> get nxtPlanIds => nxtPlans
+      .map((p) => p['planid']?.toString() ?? '')
+      .where((id) => id.isNotEmpty)
+      .toList();
 
   /// Effective MSO cost configured on the package (0 if not set, never hardcoded).
   double get effectiveMsoAmount => msoAmount > 0 ? msoAmount : 0.0;
@@ -107,6 +116,13 @@ class CablePackage {
     final p3 = parseDouble(data['threeMonthAmount']);
     final p6 = parseDouble(data['sixMonthAmount']);
     final p12 = parseDouble(data['twelveMonthAmount']);
+    final rawNxt = data['nxtPlans'];
+    final parsedNxtPlans = rawNxt is List
+        ? rawNxt
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : <Map<String, dynamic>>[];
 
     return CablePackage(
       id: doc.id,
@@ -119,6 +135,7 @@ class CablePackage {
       twelveMonthPrice: p12 > 0 ? p12 : null,
       type: data['type']?.toString(),
       operatorUid: data['operatorUid']?.toString(),
+      nxtPlans: parsedNxtPlans,
     );
   }
 }

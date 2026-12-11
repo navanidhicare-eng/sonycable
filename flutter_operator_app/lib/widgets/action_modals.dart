@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
+import '../services/nxt_digital_service.dart';
 import '../services/sound_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
@@ -457,6 +458,9 @@ class ActionModals {
         effectivePackages.isNotEmpty ? effectivePackages.first : null;
     int selectedMonths = 1;
     bool isSubmitting = false;
+    bool rechargeOnNxt = true;
+    final bool hasNxtCreds = await NxtDigitalService.hasCredentials();
+    if (!context.mounted) return;
     final idSearchController = TextEditingController(
       text: preSelectedCustomer != null ? preSelectedCustomer.displayId : "",
     );
@@ -472,6 +476,19 @@ class ActionModals {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            int? lockedNxtMonths;
+            if (hasNxtCreds &&
+                rechargeOnNxt &&
+                selectedCustomer != null &&
+                selectedPackage != null &&
+                selectedPackage!.hasNxtPlans &&
+                (selectedCustomer!.customerType?.toUpperCase() != 'DTH') &&
+                (selectedCustomer!.stbId ?? '').trim().isNotEmpty) {
+              final rawPeriod = int.tryParse(selectedPackage!.nxtPlans.first['tariffperiod']?.toString() ?? '1') ?? 1;
+              lockedNxtMonths = [1, 3, 6, 12].contains(rawPeriod) ? rawPeriod : 1;
+              selectedMonths = lockedNxtMonths;
+            }
+
             double totalAmount;
             if (selectedPackage != null) {
               if (selectedMonths == 3 && selectedPackage!.threeMonthPrice != null && selectedPackage!.threeMonthPrice! > 0) {
@@ -634,11 +651,22 @@ class ActionModals {
                       const SizedBox(height: 16),
 
                       // Months validity
-                      const Text("Validity Period", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text("Validity Period", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
+                          if (lockedNxtMonths != null)
+                            Text(
+                              "Locked to ${lockedNxtMonths}M (NXT pack)",
+                              style: const TextStyle(color: Color(0xFF1D4ED8), fontSize: 11, fontWeight: FontWeight.w600),
+                            ),
+                        ],
+                      ),
                     const SizedBox(height: 6),
                     Row(
                       children: [1, 3, 6, 12].map((m) {
                         final isSelected = selectedMonths == m;
+                        final isDisabled = lockedNxtMonths != null && lockedNxtMonths != m;
                         return Expanded(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -646,19 +674,25 @@ class ActionModals {
                               label: Text("$m Mo"),
                               selected: isSelected,
                               selectedColor: const Color(0xFF10B981),
-                              backgroundColor: const Color(0xFFF8FAFC),
+                              backgroundColor: isDisabled ? const Color(0xFFF1F5F9) : const Color(0xFFF8FAFC),
                               side: BorderSide(
-                                color: isSelected ? const Color(0xFF10B981) : const Color(0xFFCBD5E1),
+                                color: isSelected
+                                    ? const Color(0xFF10B981)
+                                    : (isDisabled ? const Color(0xFFE2E8F0) : const Color(0xFFCBD5E1)),
                                 width: 1.2,
                               ),
                               labelStyle: TextStyle(
-                                color: isSelected ? Colors.white : const Color(0xFF334155),
+                                color: isSelected
+                                    ? Colors.white
+                                    : (isDisabled ? const Color(0xFF94A3B8) : const Color(0xFF334155)),
                                 fontWeight: FontWeight.bold,
                                 fontSize: 12,
                               ),
-                              onSelected: (_) {
-                                setModalState(() => selectedMonths = m);
-                              },
+                              onSelected: isDisabled
+                                  ? null
+                                  : (_) {
+                                      setModalState(() => selectedMonths = m);
+                                    },
                             ),
                           ),
                         );
@@ -788,7 +822,58 @@ class ActionModals {
                       );
                     }),
                     ],
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
+
+                    if (selectedCustomer != null &&
+                        selectedPackage != null &&
+                        selectedPackage!.hasNxtPlans &&
+                        (selectedCustomer!.customerType?.toUpperCase() != 'DTH')) ...[
+                      Builder(builder: (_) {
+                        final stb = (selectedCustomer!.stbId ?? '').trim();
+                        if (!hasNxtCreds || stb.isEmpty) {
+                          return Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: AppColors.warningBg,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.warningBorder),
+                            ),
+                            child: Text(
+                              !hasNxtCreds
+                                  ? "NXT Portal Sync: Add NXT login in Settings to auto-recharge on NXT."
+                                  : "NXT Portal Sync: Customer STB/VC number missing — CableKhata only.",
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF92400E)),
+                            ),
+                          );
+                        }
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEFF6FF),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFFBFDBFE)),
+                          ),
+                          child: SwitchListTile(
+                            dense: true,
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                            activeThumbColor: const Color(0xFF1D4ED8),
+                            title: Text(
+                              "Auto-Recharge on NXT (${selectedPackage!.nxtPlanIds.length} packs)",
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF1E3A8A)),
+                            ),
+                            subtitle: Text(
+                              "STB: $stb",
+                              style: const TextStyle(fontSize: 11, color: Color(0xFF3B82F6)),
+                            ),
+                            value: rechargeOnNxt,
+                            onChanged: isSubmitting ? null : (v) => setModalState(() => rechargeOnNxt = v),
+                          ),
+                        );
+                      }),
+                    ] else
+                      const SizedBox(height: 4),
 
                     // Submit & WhatsApp Button
                     SizedBox(
@@ -814,8 +899,42 @@ class ActionModals {
                                   final now = DateTime.now();
                                   final currentExp = selectedCustomer!.expiryDate ?? now;
                                   final baseStart = currentExp.isAfter(now) ? currentExp : now;
-                                  final newExpiry = baseStart.add(Duration(days: 30 * selectedMonths));
+                                  DateTime newExpiry = baseStart.add(Duration(days: 30 * selectedMonths));
                                   final newBalance = selectedCustomer!.balanceAmount + totalAmount;
+
+                                  final stbId = (selectedCustomer!.stbId ?? '').trim();
+                                  final shouldCallNxt = hasNxtCreds &&
+                                      rechargeOnNxt &&
+                                      (selectedPackage?.hasNxtPlans ?? false) &&
+                                      stbId.isNotEmpty &&
+                                      (selectedCustomer!.customerType?.toUpperCase() != 'DTH');
+
+                                  NxtRechargeResult? nxtResult;
+                                  if (shouldCallNxt) {
+                                    nxtResult = await NxtDigitalService.rechargeStb(
+                                      stbOrVcNumber: stbId,
+                                      planIds: selectedPackage!.nxtPlanIds,
+                                    );
+                                    if (!nxtResult.isSuccess) {
+                                      if (context.mounted) {
+                                        setModalState(() => isSubmitting = false);
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(nxtResult.message),
+                                            backgroundColor: Colors.red,
+                                            duration: const Duration(seconds: 5),
+                                          ),
+                                        );
+                                      }
+                                      return;
+                                    }
+                                    if (nxtResult.validity != null) {
+                                      final parsedValidity = DateTime.tryParse(nxtResult.validity!);
+                                      if (parsedValidity != null) {
+                                        newExpiry = DateTime(parsedValidity.year, parsedValidity.month, parsedValidity.day, 23, 59, 59);
+                                      }
+                                    }
+                                  }
 
                                   // 1. Update Customer document in Firestore (expiry & new balance due)
                                   await FirebaseFirestore.instance
@@ -847,6 +966,11 @@ class ActionModals {
                                     'adminId': selectedCustomer!.adminId,
                                     'type': 'Recharge',
                                     'paymentReceived': false,
+                                    if (nxtResult != null && nxtResult.isSuccess) ...{
+                                      'nxtSynced': true,
+                                      'nxtCan': nxtResult.customerCan,
+                                      'nxtActivationIds': nxtResult.activationIds,
+                                    },
                                   });
 
                                   if (context.mounted) {
@@ -861,7 +985,7 @@ class ActionModals {
                                       context,
                                       customer: selectedCustomer!,
                                       amountPaid: totalAmount,
-                                      paymentMethod: "Billed to Due",
+                                      paymentMethod: (nxtResult != null && nxtResult.isSuccess) ? "NXT + Due" : "Billed to Due",
                                       remainingBalance: newBalance,
                                       previousBalance: selectedCustomer!.balanceAmount,
                                       operatorName: operatorName,
@@ -870,9 +994,12 @@ class ActionModals {
                                     );
                                   }
                                 } catch (e) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
-                                  );
+                                  if (context.mounted) {
+                                    setModalState(() => isSubmitting = false);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
+                                    );
+                                  }
                                 }
                               },
                       ),
