@@ -7,30 +7,45 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
+  query,
   setDoc,
   Timestamp,
   updateDoc,
+  where,
 } from "firebase/firestore";
 import { fetchLiveSaasPlans } from "@/lib/saas-plans";
 import {
   Building2,
   CalendarClock,
   CheckCircle2,
+  CreditCard,
   Crown,
+  Eye,
+  Layers,
   Loader2,
   MapPin,
   Phone,
   Search,
   ShieldAlert,
   Sparkles,
+  Tv,
   UserCheck,
+  Users,
   XCircle,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 
 interface TenantDoc {
@@ -45,6 +60,27 @@ interface TenantDoc {
   status: string;
   expiresAt: Date | null;
   createdAt: Date | null;
+}
+
+interface OperatorPaymentItem {
+  id: string;
+  amount: number;
+  planName: string;
+  status: string;
+  gateway: string;
+  paidAt: Date | null;
+}
+
+interface OperatorDetailsData {
+  totalCustomers: number;
+  activeCustomers: number;
+  expiredCustomers: number;
+  cableCustomers: number;
+  dthCustomers: number;
+  staffCount: number;
+  packageCount: number;
+  payments: OperatorPaymentItem[];
+  totalPaidToUs: number;
 }
 
 function parseTs(val: any): Date | null {
@@ -71,6 +107,79 @@ export default function SaasOperatorsPage() {
   const [yearlyDays, setYearlyDays] = useState("365");
   const [trialDays, setTrialDays] = useState("14");
   const [savingPlans, setSavingPlans] = useState(false);
+  const [selectedOperator, setSelectedOperator] = useState<TenantDoc | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [operatorDetails, setOperatorDetails] = useState<OperatorDetailsData | null>(null);
+
+  async function openOperatorDetails(t: TenantDoc) {
+    setSelectedOperator(t);
+    setDetailsLoading(true);
+    setOperatorDetails(null);
+    try {
+      const targetAdminId = t.adminId || t.id;
+      const [custSnap, staffSnap, pkgSnap, paySnap] = await Promise.all([
+        getDocs(query(collection(db, "customers"), where("adminId", "==", targetAdminId))),
+        getDocs(query(collection(db, "staff"), where("adminId", "==", targetAdminId))),
+        getDocs(query(collection(db, "packages"), where("operatorUid", "==", targetAdminId))),
+        getDocs(query(collection(db, "saas_payments"), where("tenantId", "==", t.id))),
+      ]);
+
+      const now = new Date();
+      let activeCustomers = 0;
+      let expiredCustomers = 0;
+      let cableCustomers = 0;
+      let dthCustomers = 0;
+
+      custSnap.forEach((d) => {
+        const data = d.data();
+        const exp = parseTs(data.expiryDate);
+        if (exp && exp >= now) activeCustomers++;
+        else if (exp && exp < now) expiredCustomers++;
+
+        const cType = (data.customerType || "").toString().toUpperCase();
+        if (cType === "DTH") dthCustomers++;
+        else cableCustomers++;
+      });
+
+      const paymentsList: OperatorPaymentItem[] = paySnap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            amount: Number(data.amount || 0),
+            planName: (data.planName || data.plan || "Subscription").toString(),
+            status: (data.status || "pending").toString().toLowerCase(),
+            gateway: (data.gateway || data.paymentMethod || "Online").toString(),
+            paidAt: parseTs(data.paidAt) || parseTs(data.createdAt),
+          };
+        })
+        .sort((a, b) => (b.paidAt?.getTime() || 0) - (a.paidAt?.getTime() || 0));
+
+      const totalPaidToUs = paymentsList
+        .filter((p) => ["paid", "success", "captured"].includes(p.status))
+        .reduce((acc, p) => acc + p.amount, 0);
+
+      setOperatorDetails({
+        totalCustomers: custSnap.size,
+        activeCustomers,
+        expiredCustomers,
+        cableCustomers,
+        dthCustomers,
+        staffCount: staffSnap.size,
+        packageCount: pkgSnap.size,
+        payments: paymentsList,
+        totalPaidToUs,
+      });
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Failed to Load Details",
+        description: err?.message || "Could not fetch operator stats.",
+      });
+    } finally {
+      setDetailsLoading(false);
+    }
+  }
 
   useEffect(() => {
     fetchLiveSaasPlans().then((cfg) => {
@@ -450,11 +559,18 @@ export default function SaasOperatorsPage() {
             const isBusy = busyId === t.id;
 
             return (
-              <Card key={t.id} className="border-slate-200 shadow-xs">
+              <Card
+                key={t.id}
+                className="border-slate-200 shadow-xs hover:border-teal-300 transition-colors"
+              >
                 <CardContent className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                  <div className="space-y-1 min-w-0">
+                  <div
+                    onClick={() => openOperatorDetails(t)}
+                    className="space-y-1 min-w-0 flex-1 cursor-pointer group"
+                    title="Click to view operator details"
+                  >
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-bold text-base text-[#0F2A44]">
+                      <h3 className="font-bold text-base text-[#0F2A44] group-hover:text-teal-700 transition-colors">
                         {t.businessName}
                       </h3>
                       <Badge variant="outline" className={`uppercase text-[10px] font-bold ${badgeClass}`}>
@@ -500,6 +616,15 @@ export default function SaasOperatorsPage() {
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <Button
                       size="sm"
+                      variant="outline"
+                      onClick={() => openOperatorDetails(t)}
+                      className="border-teal-200 text-teal-700 hover:bg-teal-50"
+                    >
+                      <Eye className="h-3.5 w-3.5 mr-1" />
+                      Details
+                    </Button>
+                    <Button
+                      size="sm"
                       disabled={isBusy}
                       onClick={() => extendPlan(t, 30, "pro")}
                       className="bg-[#0F2A44] hover:bg-[#0F2A44]/90 text-white"
@@ -534,6 +659,190 @@ export default function SaasOperatorsPage() {
           })
         )}
       </div>
+
+      {/* Operator Details Dialog */}
+      <Dialog
+        open={!!selectedOperator}
+        onOpenChange={(open) => {
+          if (!open) setSelectedOperator(null);
+        }}
+      >
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          {selectedOperator && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-xl font-black text-[#0F2A44] flex items-center gap-2 flex-wrap">
+                  <Building2 className="h-5 w-5 text-teal-600" />
+                  <span>{selectedOperator.businessName}</span>
+                  <Badge variant="secondary" className="uppercase text-[10px]">
+                    Plan: {selectedOperator.plan}
+                  </Badge>
+                  <Badge variant="outline" className="uppercase text-[10px]">
+                    {selectedOperator.status}
+                  </Badge>
+                </DialogTitle>
+                <DialogDescription asChild>
+                  <div className="text-xs text-slate-600 space-y-1 pt-1">
+                    <div>
+                      Owner: <strong className="text-slate-800">{selectedOperator.ownerName}</strong>
+                      {selectedOperator.ownerEmail ? ` • ${selectedOperator.ownerEmail}` : ""}
+                      {selectedOperator.helpline ? ` • ${selectedOperator.helpline}` : ""}
+                    </div>
+                    {selectedOperator.location && (
+                      <div className="inline-flex items-center gap-1 text-slate-500">
+                        <MapPin className="h-3.5 w-3.5 text-teal-600" />
+                        {selectedOperator.location}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap gap-4 pt-1 text-[11px] text-slate-500">
+                      <span>
+                        Joined:{" "}
+                        <strong className="text-slate-700">
+                          {selectedOperator.createdAt
+                            ? selectedOperator.createdAt.toLocaleDateString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })
+                            : "—"}
+                        </strong>
+                      </span>
+                      <span>
+                        Valid Until:{" "}
+                        <strong className="text-slate-700">
+                          {selectedOperator.expiresAt
+                            ? selectedOperator.expiresAt.toLocaleDateString("en-IN", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })
+                            : "Lifetime / Not Set"}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+                </DialogDescription>
+              </DialogHeader>
+
+              {detailsLoading ? (
+                <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500">
+                  <Loader2 className="h-7 w-7 animate-spin text-teal-600" />
+                  <p className="text-xs">Loading operator customers &amp; payments...</p>
+                </div>
+              ) : operatorDetails ? (
+                <div className="space-y-5 pt-2">
+                  {/* KPI Summary Grid */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
+                        <Tv className="h-3.5 w-3.5 text-teal-600" />
+                        Customers
+                      </div>
+                      <div className="text-2xl font-black text-[#0F2A44] mt-1">
+                        {operatorDetails.totalCustomers}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        {operatorDetails.activeCustomers} Active • {operatorDetails.expiredCustomers} Exp
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        Cable / DTH
+                      </div>
+                      <div className="text-lg font-black text-[#0F2A44] mt-1">
+                        {operatorDetails.cableCustomers} / {operatorDetails.dthCustomers}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        Cable TV • DishTV
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                      <div className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
+                        <Users className="h-3.5 w-3.5 text-sky-600" />
+                        Staff &amp; Packs
+                      </div>
+                      <div className="text-lg font-black text-[#0F2A44] mt-1">
+                        {operatorDetails.staffCount} / {operatorDetails.packageCount}
+                      </div>
+                      <div className="text-[10px] text-slate-500 mt-0.5">
+                        Staff • Packages
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+                      <div className="text-[11px] font-semibold text-emerald-700 flex items-center gap-1">
+                        <CreditCard className="h-3.5 w-3.5" />
+                        Paid to App
+                      </div>
+                      <div className="text-2xl font-black text-emerald-800 mt-1">
+                        ₹{operatorDetails.totalPaidToUs.toLocaleString("en-IN")}
+                      </div>
+                      <div className="text-[10px] text-emerald-700 mt-0.5">
+                        {operatorDetails.payments.length} payment(s)
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* App Subscription Payment History */}
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wide text-slate-600 flex items-center gap-1.5">
+                      <Layers className="h-3.5 w-3.5 text-teal-600" />
+                      App Subscription Payments
+                    </h4>
+                    {operatorDetails.payments.length === 0 ? (
+                      <div className="p-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-center text-xs text-slate-500">
+                        No subscription payments recorded yet (Trial / Manual activation).
+                      </div>
+                    ) : (
+                      <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100">
+                        {operatorDetails.payments.map((p) => (
+                          <div
+                            key={p.id}
+                            className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs bg-white"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold text-slate-800 truncate">
+                                {p.planName}
+                              </div>
+                              <div className="text-[11px] text-slate-500">
+                                {p.paidAt
+                                  ? p.paidAt.toLocaleDateString("en-IN", {
+                                      day: "2-digit",
+                                      month: "short",
+                                      year: "numeric",
+                                    })
+                                  : "—"}{" "}
+                                • {p.gateway} • <span className="font-mono text-[10px]">{p.id}</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <Badge
+                                variant="outline"
+                                className={
+                                  ["paid", "success", "captured"].includes(p.status)
+                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 uppercase text-[10px]"
+                                    : "bg-amber-50 text-amber-700 border-amber-200 uppercase text-[10px]"
+                                }
+                              >
+                                {p.status}
+                              </Badge>
+                              <span className="font-black text-sm text-[#0F2A44]">
+                                ₹{p.amount.toLocaleString("en-IN")}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : null}
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
