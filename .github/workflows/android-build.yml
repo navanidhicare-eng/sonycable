@@ -69,7 +69,9 @@ jobs:
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git reset --hard origin/main
+          cp flutter_operator_app/build/app/outputs/flutter-apk/app-release.apk public/downloads/SonyCable_Operator.apk
           git add public/downloads/SonyCable_Operator.apk
           git commit -m "Update public SonyCable_Operator.apk [skip ci]" || echo "No changes to commit"
-          git pull --rebase origin main
           git push origin main
