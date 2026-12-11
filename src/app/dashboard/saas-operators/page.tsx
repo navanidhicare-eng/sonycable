@@ -117,12 +117,34 @@ export default function SaasOperatorsPage() {
     setOperatorDetails(null);
     try {
       const targetAdminId = t.adminId || t.id;
+      const deniedCollections: string[] = [];
+
+      async function safeQuery(label: string, q: ReturnType<typeof query>) {
+        try {
+          return await getDocs(q);
+        } catch (e: any) {
+          if (e?.code === "permission-denied" || String(e?.message || "").includes("permissions")) {
+            deniedCollections.push(label);
+            return null;
+          }
+          throw e;
+        }
+      }
+
       const [custSnap, staffSnap, pkgSnap, paySnap] = await Promise.all([
-        getDocs(query(collection(db, "customers"), where("adminId", "==", targetAdminId))),
-        getDocs(query(collection(db, "staff"), where("adminId", "==", targetAdminId))),
-        getDocs(query(collection(db, "packages"), where("operatorUid", "==", targetAdminId))),
-        getDocs(query(collection(db, "saas_payments"), where("tenantId", "==", t.id))),
+        safeQuery("customers", query(collection(db, "customers"), where("adminId", "==", targetAdminId))),
+        safeQuery("staff", query(collection(db, "staff"), where("adminId", "==", targetAdminId))),
+        safeQuery("packages", query(collection(db, "packages"), where("operatorUid", "==", targetAdminId))),
+        safeQuery("saas_payments", query(collection(db, "saas_payments"), where("tenantId", "==", t.id))),
       ]);
+
+      if (deniedCollections.length > 0) {
+        toast({
+          variant: "destructive",
+          title: "Firestore Rules Update Needed",
+          description: `Permission denied for: ${deniedCollections.join(", ")}. Please publish latest firestore.rules in Firebase Console.`,
+        });
+      }
 
       const now = new Date();
       let activeCustomers = 0;
@@ -130,8 +152,8 @@ export default function SaasOperatorsPage() {
       let cableCustomers = 0;
       let dthCustomers = 0;
 
-      custSnap.forEach((d) => {
-        const data = d.data();
+      custSnap?.forEach((d) => {
+        const data = d.data() as Record<string, any>;
         const exp = parseTs(data.expiryDate);
         if (exp && exp >= now) activeCustomers++;
         else if (exp && exp < now) expiredCustomers++;
@@ -141,9 +163,9 @@ export default function SaasOperatorsPage() {
         else cableCustomers++;
       });
 
-      const paymentsList: OperatorPaymentItem[] = paySnap.docs
+      const paymentsList: OperatorPaymentItem[] = (paySnap?.docs || [])
         .map((d) => {
-          const data = d.data();
+          const data = d.data() as Record<string, any>;
           return {
             id: d.id,
             amount: Number(data.amount || 0),
@@ -160,13 +182,13 @@ export default function SaasOperatorsPage() {
         .reduce((acc, p) => acc + p.amount, 0);
 
       setOperatorDetails({
-        totalCustomers: custSnap.size,
+        totalCustomers: custSnap?.size ?? 0,
         activeCustomers,
         expiredCustomers,
         cableCustomers,
         dthCustomers,
-        staffCount: staffSnap.size,
-        packageCount: pkgSnap.size,
+        staffCount: staffSnap?.size ?? 0,
+        packageCount: pkgSnap?.size ?? 0,
         payments: paymentsList,
         totalPaidToUs,
       });
