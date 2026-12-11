@@ -50,6 +50,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final GlobalKey _bottomNavKey = GlobalKey();
   int _currentTabIndex = 0;
   bool _shownExpiryPopup = false;
+  String? _nxtWalletBalance;
+  bool _isLoadingNxtWallet = false;
 
   @override
   void initState() {
@@ -58,8 +60,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
       UpdateService.checkOnStartup(context);
       _maybeShowExpiryReminder();
       _maybeStartOnboardingTour();
+      _loadNxtWalletBalance();
     });
     widget.authService.addListener(_onAuthChanged);
+  }
+
+  Future<void> _loadNxtWalletBalance({bool forceRefresh = false}) async {
+    if (!await NxtDigitalService.hasCredentials()) return;
+    if (mounted) setState(() => _isLoadingNxtWallet = true);
+    final bal = await NxtDigitalService.fetchWalletBalance(forceRefresh: forceRefresh);
+    if (mounted) {
+      setState(() {
+        if (bal != null) _nxtWalletBalance = bal;
+        _isLoadingNxtWallet = false;
+      });
+    }
   }
 
   Future<void> _maybeStartOnboardingTour() async {
@@ -906,6 +921,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         kpiSectionKey: _kpiSectionKey,
         quickActionsKey: _quickActionsKey,
         stbLocatorKey: _stbLocatorKey,
+        nxtWalletBalance: _nxtWalletBalance,
+        isLoadingNxtWallet: _isLoadingNxtWallet,
+        onRefreshNxtWallet: () => _loadNxtWalletBalance(forceRefresh: true),
       ),
       CustomersScreen(
         operatorName: operatorName,
@@ -1027,6 +1045,9 @@ class _DashboardHomeTab extends StatelessWidget {
   final GlobalKey? kpiSectionKey;
   final GlobalKey? quickActionsKey;
   final GlobalKey? stbLocatorKey;
+  final String? nxtWalletBalance;
+  final bool isLoadingNxtWallet;
+  final VoidCallback? onRefreshNxtWallet;
 
   const _DashboardHomeTab({
     required this.operatorName,
@@ -1039,6 +1060,9 @@ class _DashboardHomeTab extends StatelessWidget {
     this.kpiSectionKey,
     this.quickActionsKey,
     this.stbLocatorKey,
+    this.nxtWalletBalance,
+    this.isLoadingNxtWallet = false,
+    this.onRefreshNxtWallet,
   });
 
   @override
@@ -1357,6 +1381,51 @@ class _DashboardHomeTab extends StatelessWidget {
             ],
           ),
         ),
+        if (nxtWalletBalance != null || isLoadingNxtWallet) ...[
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: isLoadingNxtWallet ? null : onRefreshNxtWallet,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0FDF4),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFF86EFAC), width: 1.2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.account_balance_wallet_rounded, size: 11, color: Color(0xFF15803D)),
+                      SizedBox(width: 3),
+                      Text(
+                        "NXT WALLET",
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.4,
+                          color: Color(0xFF166534),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    isLoadingNxtWallet ? "..." : "₹$nxtWalletBalance",
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF15803D),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

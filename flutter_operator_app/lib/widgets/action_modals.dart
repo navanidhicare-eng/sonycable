@@ -460,6 +460,8 @@ class ActionModals {
     bool isSubmitting = false;
     bool rechargeOnNxt = true;
     final bool hasNxtCreds = await NxtDigitalService.hasCredentials();
+    String? nxtWalletBalance;
+    bool startedWalletFetch = false;
     if (!context.mounted) return;
     final idSearchController = TextEditingController(
       text: preSelectedCustomer != null ? preSelectedCustomer.displayId : "",
@@ -476,6 +478,14 @@ class ActionModals {
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
+            if (hasNxtCreds && !startedWalletFetch) {
+              startedWalletFetch = true;
+              NxtDigitalService.fetchWalletBalance().then((bal) {
+                if (context.mounted && bal != null) {
+                  setModalState(() => nxtWalletBalance = bal);
+                }
+              });
+            }
             int? lockedNxtMonths;
             if (hasNxtCreds &&
                 rechargeOnNxt &&
@@ -864,7 +874,9 @@ class ActionModals {
                               style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Color(0xFF1E3A8A)),
                             ),
                             subtitle: Text(
-                              "STB: $stb",
+                              nxtWalletBalance != null
+                                  ? "STB: $stb • NXT Wallet: ₹$nxtWalletBalance"
+                                  : "STB: $stb",
                               style: const TextStyle(fontSize: 11, color: Color(0xFF3B82F6)),
                             ),
                             value: rechargeOnNxt,

@@ -150,6 +150,7 @@ class NxtDigitalService {
   
   static String? _cachedSessionCookie;
   static List<NxtPlan>? _cachedPlans;
+  static String? _cachedWalletBalance;
 
   /// Check if operator credentials are saved
   static Future<bool> hasCredentials() async {
@@ -331,12 +332,14 @@ class NxtDigitalService {
       }
 
       if (status == 200 && (json.containsKey('frcode') || json.containsKey('lcosubuserid') || json.containsKey('lcoid'))) {
+        final bal = json['credit']?.toString() ?? json['amount']?.toString() ?? '0.00';
+        _cachedWalletBalance = bal;
         return NxtLoginResult(
           isSuccess: true,
           operatorName: json['contactname']?.toString() ?? json['lconame']?.toString() ?? 'NXT Operator',
           lcoCode: json['frcode']?.toString() ?? '',
           subuserCode: json['subuserfrcode']?.toString() ?? u,
-          balance: json['credit']?.toString() ?? json['amount']?.toString() ?? '0.00',
+          balance: bal,
           statusCode: status,
         );
       }
@@ -947,6 +950,7 @@ class NxtDigitalService {
       }
 
       if (activationIds.isNotEmpty && errors.isEmpty) {
+        _cachedWalletBalance = null; // Force fresh wallet balance after recharge
         return NxtRechargeResult(
           isSuccess: true,
           message: "NXT Recharge Successful (${activationIds.length}/${cleanPlans.length} packs activated)",
@@ -976,6 +980,19 @@ class NxtDigitalService {
         statusCode: 500,
       );
     }
+  }
+
+  /// Fetch current NXT Digital LCO wallet balance
+  static Future<String?> fetchWalletBalance({bool forceRefresh = false}) async {
+    if (!forceRefresh && _cachedWalletBalance != null) {
+      return _cachedWalletBalance;
+    }
+    if (!await hasCredentials()) return null;
+    final res = await login();
+    if (res.isSuccess) {
+      return res.balance;
+    }
+    return _cachedWalletBalance;
   }
 }
 
