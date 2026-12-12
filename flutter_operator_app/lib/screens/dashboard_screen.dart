@@ -52,6 +52,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _shownExpiryPopup = false;
   String? _nxtWalletBalance;
   bool _isLoadingNxtWallet = false;
+  bool _hasPaymentGateway = false;
+  String _gatewayProvider = '';
+  bool _hasNxtActive = false;
 
   @override
   void initState() {
@@ -61,8 +64,55 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _maybeShowExpiryReminder();
       _maybeStartOnboardingTour();
       _loadNxtWalletBalance();
+      _loadIntegrationHealth();
     });
     widget.authService.addListener(_onAuthChanged);
+  }
+
+  Future<void> _loadIntegrationHealth() async {
+    final operator = widget.authService.currentOperator;
+    final adminId = (operator?.adminId.isNotEmpty == true)
+        ? operator!.adminId
+        : (widget.authService.currentUser?.uid ?? '');
+    if (adminId.isEmpty) return;
+
+    bool gwActive = false;
+    String gwProv = '';
+    bool nxtActive = await NxtDigitalService.hasCredentials();
+
+    try {
+      final gwSnap = await FirebaseFirestore.instance
+          .collection('tenant_payment_configs')
+          .doc(adminId)
+          .get();
+      if (gwSnap.exists) {
+        final d = gwSnap.data() ?? {};
+        gwActive = d['enabled'] != false && (d['encryptedCreds'] ?? '').toString().isNotEmpty;
+        gwProv = (d['provider'] ?? '').toString().toUpperCase();
+      }
+    } catch (_) {}
+
+    if (!nxtActive) {
+      try {
+        final nxtSnap = await FirebaseFirestore.instance
+            .collection('tenant_nxt_configs')
+            .doc(adminId)
+            .get();
+        if (nxtSnap.exists) {
+          final d = nxtSnap.data() ?? {};
+          nxtActive = d['enabled'] != false && (d['encryptedCreds'] ?? '').toString().isNotEmpty;
+        }
+      } catch (_) {}
+    }
+
+    WhatsAppService.hasPaymentGateway = gwActive;
+    if (mounted) {
+      setState(() {
+        _hasPaymentGateway = gwActive;
+        _gatewayProvider = gwProv;
+        _hasNxtActive = nxtActive;
+      });
+    }
   }
 
   Future<void> _loadNxtWalletBalance({bool forceRefresh = false}) async {
@@ -739,15 +789,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     );
                   },
                 ),
-                _buildDrawerItem(
-                  icon: Icons.satellite_alt_rounded,
-                  label: "NXT Digital Portal Login",
-                  iconColor: const Color(0xFF0284C7),
-                  onTap: () {
-                    Navigator.pop(context);
-                    NxtDigitalModals.showSettingsModal(context);
-                  },
-                ),
 
                 _buildDrawerSectionHeader("ACCOUNT & PLAN"),
                 _buildDrawerItem(
@@ -924,6 +965,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
         nxtWalletBalance: _nxtWalletBalance,
         isLoadingNxtWallet: _isLoadingNxtWallet,
         onRefreshNxtWallet: () => _loadNxtWalletBalance(forceRefresh: true),
+        hasPaymentGateway: _hasPaymentGateway,
+        gatewayProvider: _gatewayProvider,
+        hasNxtActive: _hasNxtActive,
+        onOpenGatewaySetup: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => OperatorProfileScreen(
+                operator: operator,
+                operatorUid: operatorUid,
+              ),
+            ),
+          );
+          _loadIntegrationHealth();
+          _loadNxtWalletBalance(forceRefresh: true);
+        },
       ),
       CustomersScreen(
         operatorName: operatorName,
@@ -1048,6 +1105,10 @@ class _DashboardHomeTab extends StatelessWidget {
   final String? nxtWalletBalance;
   final bool isLoadingNxtWallet;
   final VoidCallback? onRefreshNxtWallet;
+  final bool hasPaymentGateway;
+  final String gatewayProvider;
+  final bool hasNxtActive;
+  final VoidCallback? onOpenGatewaySetup;
 
   const _DashboardHomeTab({
     required this.operatorName,
@@ -1063,6 +1124,10 @@ class _DashboardHomeTab extends StatelessWidget {
     this.nxtWalletBalance,
     this.isLoadingNxtWallet = false,
     this.onRefreshNxtWallet,
+    this.hasPaymentGateway = false,
+    this.gatewayProvider = '',
+    this.hasNxtActive = false,
+    this.onOpenGatewaySetup,
   });
 
   @override
@@ -1178,6 +1243,8 @@ class _DashboardHomeTab extends StatelessWidget {
                             children: [
                               // Top App Bar
                               _buildTopBar(context),
+                              const SizedBox(height: 10),
+                              _buildHealthStatusStrip(),
                               if (subscription != null && subscription!.expiresAt != null) ...[
                                 const SizedBox(height: 12),
                                 _buildSubscriptionBanner(subscription!),
@@ -1426,6 +1493,96 @@ class _DashboardHomeTab extends StatelessWidget {
             ),
           ),
         ],
+      ],
+    );
+  }
+
+  Widget _buildHealthStatusStrip() {
+    Widget pill({
+      required String label,
+      required bool active,
+      required String statusText,
+      required IconData icon,
+    }) {
+      return Expanded(
+        child: InkWell(
+          onTap: onOpenGatewaySetup,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: active ? const Color(0xFFF0FDF4) : const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: active ? const Color(0xFFBBF7D0) : const Color(0xFFFDE68A),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: active ? const Color(0xFF16A34A) : const Color(0xFFD97706),
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Icon(
+                  icon,
+                  size: 14,
+                  color: active ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        statusText,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w800,
+                          color: active ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        pill(
+          label: "Payment Gateway",
+          active: hasPaymentGateway,
+          statusText: hasPaymentGateway
+              ? (gatewayProvider.isNotEmpty ? "Active ($gatewayProvider)" : "Active")
+              : "Not Set • Tap",
+          icon: Icons.qr_code_2_rounded,
+        ),
+        const SizedBox(width: 10),
+        pill(
+          label: "NXT Portal",
+          active: hasNxtActive,
+          statusText: hasNxtActive ? "Active" : "Not Set • Tap",
+          icon: Icons.satellite_alt_rounded,
+        ),
       ],
     );
   }

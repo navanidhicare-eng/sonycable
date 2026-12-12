@@ -1,13 +1,16 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../firebase_options.dart';
 import '../models/models.dart';
+import '../services/nxt_digital_service.dart';
 import '../services/sms_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
@@ -42,6 +45,19 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   String _subStatus = '';
   DateTime? _expiresAt;
 
+  // Per-operator Payment Gateway & NXT Self-Recharge sync
+  final _gwKeyIdController = TextEditingController();
+  final _gwSecretController = TextEditingController();
+  final _nxtUserController = TextEditingController();
+  final _nxtPassController = TextEditingController();
+  String _gwProvider = 'cashfree';
+  String _gwEnv = 'production';
+  bool _gwConfigured = false;
+  String _gwMaskedKey = '';
+  bool _nxtSynced = false;
+  bool _isSavingGateway = false;
+  bool _isSyncingNxt = false;
+
   String get _tenantAdminId =>
       (widget.operator?.adminId.isNotEmpty == true)
           ? widget.operator!.adminId
@@ -66,6 +82,155 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
       text: widget.operator?.helpline ?? widget.operator?.mobile ?? '9010737882',
     );
     _loadTenantDetails();
+    _loadSelfPayConfigs();
+    NxtDigitalService.getCredentials().then((creds) {
+      if (!mounted) return;
+      _nxtUserController.text = creds['username'] ?? '';
+      _nxtPassController.text = creds['password'] ?? '';
+    });
+  }
+
+  String get _apiBaseUrl {
+    const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+    if (definedBaseUrl.isNotEmpty) return definedBaseUrl;
+    return (DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
+        ? 'http://localhost:9002'
+        : WhatsAppService.publicBaseUrl;
+  }
+
+  Future<void> _loadSelfPayConfigs() async {
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) return;
+      final headers = {'Authorization': 'Bearer $token'};
+      final results = await Future.wait([
+        http.get(Uri.parse('$_apiBaseUrl/api/operator/payment-config'), headers: headers),
+        http.get(Uri.parse('$_apiBaseUrl/api/operator/nxt-config'), headers: headers),
+      ]);
+      if (!mounted) return;
+      if (results[0].statusCode == 200) {
+        final d = jsonDecode(results[0].body) as Map<String, dynamic>;
+        setState(() {
+          _gwConfigured = d['configured'] == true;
+          if (_gwConfigured) WhatsAppService.hasPaymentGateway = true;
+          if (d['provider'] != null) _gwProvider = d['provider'].toString();
+          if (d['environment'] != null) _gwEnv = d['environment'].toString();
+          _gwMaskedKey = (d['maskedKey'] ?? '').toString();
+        });
+      }
+      if (results[1].statusCode == 200) {
+        final d = jsonDecode(results[1].body) as Map<String, dynamic>;
+        setState(() {
+          _nxtSynced = d['configured'] == true;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _savePaymentGatewayConfig() async {
+    final keyId = _gwKeyIdController.text.trim();
+    final keySecret = _gwSecretController.text.trim();
+    if (keyId.isEmpty || keySecret.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter both App ID / Key ID and Secret Key.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
+    setState(() => _isSavingGateway = true);
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) throw Exception('Not signed in');
+      final res = await http.post(
+        Uri.parse('$_apiBaseUrl/api/operator/payment-config'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'provider': _gwProvider,
+          'environment': _gwEnv,
+          'keyId': keyId,
+          'keySecret': keySecret,
+        }),
+      );
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200 || data['success'] != true) {
+        throw Exception(data['error'] ?? 'Failed to save gateway config');
+      }
+      if (!mounted) return;
+      WhatsAppService.hasPaymentGateway = true;
+      setState(() {
+        _gwConfigured = true;
+        _gwMaskedKey = (data['maskedKey'] ?? '').toString();
+        _gwKeyIdController.clear();
+        _gwSecretController.clear();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Payment Gateway saved & encrypted! ✅'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingGateway = false);
+    }
+  }
+
+  Future<void> _syncNxtForSelfRecharge() async {
+    final u = _nxtUserController.text.trim();
+    final p = _nxtPassController.text.trim();
+    if (u.isEmpty || p.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter your NXT Portal Username and Password.'),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
+    setState(() => _isSyncingNxt = true);
+    try {
+      await NxtDigitalService.saveCredentials(u, p);
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) throw Exception('Not signed in');
+      final res = await http.post(
+        Uri.parse('$_apiBaseUrl/api/operator/nxt-config'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'username': u, 'password': p, 'enabled': true}),
+      );
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200 || data['success'] != true) {
+        throw Exception(data['error'] ?? 'Failed to verify & sync NXT login');
+      }
+      if (!mounted) return;
+      setState(() => _nxtSynced = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('NXT Portal Login verified, saved & synced! ✅'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.danger),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSyncingNxt = false);
+    }
   }
 
   Future<void> _loadTenantDetails() async {
@@ -702,7 +867,211 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
               ),
               const SizedBox(height: 20),
 
-              // 4. Live Customer Message Preview
+              // 4. Customer Self-Pay Gateway & NXT Sync (Admin only)
+              if (role.toLowerCase() == 'admin' || role.toLowerCase() == 'superadmin') ...[
+                _buildSectionHeading("Customer Self-Pay & Gateway"),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.qr_code_2_rounded, color: AppColors.primary, size: 20),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              "Your Payment Gateway Keys",
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: _gwConfigured ? const Color(0xFFF0FDF4) : AppColors.warningBg,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              _gwConfigured ? "${_gwProvider.toUpperCase()} ($_gwMaskedKey)" : "Not Set",
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: _gwConfigured ? const Color(0xFF15803D) : const Color(0xFF92400E),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        "Customer online payments go directly to your bank account via your own Cashfree or Razorpay keys.",
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _gwProvider,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: "Gateway",
+                                isDense: true,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              items: const [
+                                DropdownMenuItem(value: 'cashfree', child: Text('Cashfree', overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'razorpay', child: Text('Razorpay', overflow: TextOverflow.ellipsis)),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) setState(() => _gwProvider = v);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: DropdownButtonFormField<String>(
+                              initialValue: _gwEnv,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: "Mode",
+                                isDense: true,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                              items: const [
+                                DropdownMenuItem(value: 'production', child: Text('Live (Prod)', overflow: TextOverflow.ellipsis)),
+                                DropdownMenuItem(value: 'sandbox', child: Text('Test (Sandbox)', overflow: TextOverflow.ellipsis)),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) setState(() => _gwEnv = v);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _gwKeyIdController,
+                        decoration: InputDecoration(
+                          labelText: _gwProvider == 'cashfree' ? "Cashfree App ID" : "Razorpay Key ID",
+                          isDense: true,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _gwSecretController,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: _gwProvider == 'cashfree' ? "Cashfree Secret Key" : "Razorpay Key Secret",
+                          isDense: true,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 42,
+                        child: ElevatedButton.icon(
+                          onPressed: _isSavingGateway ? null : _savePaymentGatewayConfig,
+                          icon: _isSavingGateway
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : const Icon(Icons.lock_outline_rounded, size: 16),
+                          label: const Text("Save Encrypted Gateway Keys", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryDark,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      const Divider(),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          const Icon(Icons.satellite_alt_rounded, color: Color(0xFF0284C7), size: 18),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              "NXT Digital Portal Login",
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: _nxtSynced ? const Color(0xFFF0FDF4) : AppColors.warningBg,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              _nxtSynced ? "Active" : "Not Set",
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.bold,
+                                color: _nxtSynced ? const Color(0xFF15803D) : const Color(0xFF92400E),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        "Used for operator recharges, live wallet balance & customer self-recharge.",
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _nxtUserController,
+                        decoration: InputDecoration(
+                          labelText: "NXT LCO / Subuser ID (e.g. LCO200031351)",
+                          isDense: true,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _nxtPassController,
+                        obscureText: true,
+                        decoration: InputDecoration(
+                          labelText: "NXT Portal Password",
+                          isDense: true,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 42,
+                        child: OutlinedButton.icon(
+                          onPressed: _isSyncingNxt ? null : _syncNxtForSelfRecharge,
+                          icon: _isSyncingNxt
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                              : const Icon(Icons.verified_user_outlined, size: 16),
+                          label: Text(
+                            _isSyncingNxt ? "Verifying & Syncing..." : "Verify, Save & Sync NXT Login",
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF0284C7),
+                            side: const BorderSide(color: Color(0xFF7DD3FC), width: 1.3),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
+
+              // 5. Live Customer Message Preview
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(

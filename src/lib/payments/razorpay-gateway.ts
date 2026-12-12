@@ -8,12 +8,23 @@ import {
   VerifyPaymentInput,
 } from "./types";
 
+export interface RazorpayConfigOverride {
+  keyId: string;
+  keySecret: string;
+}
+
 export class RazorpayGateway extends BasePaymentGateway {
   readonly name = "razorpay" as const;
+  private readonly override?: RazorpayConfigOverride;
+
+  constructor(override?: RazorpayConfigOverride) {
+    super();
+    this.override = override;
+  }
 
   private getCredentials() {
-    const keyId = process.env.RAZORPAY_KEY_ID?.trim() || "";
-    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim() || "";
+    const keyId = (this.override?.keyId ?? process.env.RAZORPAY_KEY_ID ?? "").trim();
+    const keySecret = (this.override?.keySecret ?? process.env.RAZORPAY_KEY_SECRET ?? "").trim();
     if (!keyId || !keySecret) {
       throw new PaymentValidationError(
         "Razorpay API credentials (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET) are not configured.",

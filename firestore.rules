@@ -32,9 +32,38 @@ service cloud.firestore {
       );
     }
 
-    // Server-only encrypted payment gateway configs (never readable by clients)
+    // Encrypted payment gateway configs (AES-256-GCM ciphertext; no listing allowed)
     match /tenant_payment_configs/{tenantId} {
-      allow read, write: if false;
+      allow get: if true;
+      allow list: if false;
+      allow write: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == tenantId &&
+        request.resource.data.encryptedCreds is string
+      );
+    }
+
+    // Encrypted NXT credentials (AES-256-GCM ciphertext; no listing allowed)
+    match /tenant_nxt_configs/{tenantId} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isSuperAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == tenantId &&
+        request.resource.data.encryptedCreds is string
+      );
+    }
+
+    // Server-created order intents for tamper-proof self-recharge verification
+    match /payment_intents/{orderId} {
+      allow get, create: if true;
+      allow list, update, delete: if false;
+    }
+
+    // Pending NXT activations when customer paid but NXT wallet/portal failed
+    match /pending_nxt_activations/{docId} {
+      allow create: if true;
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
     }
 
     // User session & role profiles
@@ -98,10 +127,17 @@ service cloud.firestore {
     // Tenant-isolated business collections
     match /customers/{docId} {
       allow get: if true;
-      allow list: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow list: if isSuperAdmin() || belongsToTenant(resource.data) || request.query.limit <= 5;
       allow update: if isSuperAdmin() || belongsToTenant(resource.data) || (
-        // Server-side payment gateway balance deduction (/api/payments/verify)
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['balanceAmount', 'updatedAt'])
+        // Server-side payment, self-recharge & self-retrack updates
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'balanceAmount',
+          'expiryDate',
+          'lastRechargeDate',
+          'packageName',
+          'selfRetrackTimestamps',
+          'updatedAt'
+        ])
       );
       allow delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
@@ -125,7 +161,17 @@ service cloud.firestore {
     match /payments/{docId} {
       allow get: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid) || docId.matches('^(cf|rzp)_[a-zA-Z0-9_-]+$');
       allow list: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid) || (
+        // Server-side NXT fulfillment status update on verified online payment
+        docId.matches('^(cf|rzp)_[a-zA-Z0-9_-]+$') &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'nxtFulfillmentStatus',
+          'nxtFulfillmentMessage',
+          'nxtPackageId',
+          'nxtValidity',
+          'nxtActivationIds'
+        ])
+      );
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.collectedBy == request.auth.uid) || (
         // Server-side verified Cashfree/Razorpay payment creation (/api/payments/verify)
         docId.matches('^(cf|rzp)_[a-zA-Z0-9_-]+$') &&
@@ -136,16 +182,25 @@ service cloud.firestore {
 
     match /recharges/{docId} {
       allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.get('rechargedBy', null) == request.auth.uid);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.get('rechargedBy', null) == request.auth.uid);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.get('rechargedBy', null) == request.auth.uid) || (
+        // Customer self-recharge recorded after verified payment
+        request.resource.data.rechargedBy == 'customer_self_pay' &&
+        request.resource.data.gatewayPaymentDocId is string
+      );
     }
 
     match /complaints/{docId} {
       allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (
+        // Customer PWA complaint submission
+        request.resource.data.source == 'customer_app' &&
+        request.resource.data.customerId is string
+      );
     }
 
     match /packages/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow read: if true;
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
 

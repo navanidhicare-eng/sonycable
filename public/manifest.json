@@ -1,8 +1,9 @@
 {
-  "name": "Sony Cable Network",
-  "short_name": "Sony Cable",
-  "description": "Sony Cable Network & DishTV Management Portal",
-  "start_url": "/",
+  "name": "CableKhata Customer App",
+  "short_name": "CableKhata",
+  "description": "Online Cable TV Recharge, Bill Payment & Box Refresh",
+  "start_url": "/pay",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#081a44",
   "theme_color": "#081a44",

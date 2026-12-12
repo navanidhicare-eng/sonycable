@@ -9,13 +9,27 @@ import {
 
 const CASHFREE_API_VERSION = "2023-08-01";
 
+export interface CashfreeConfigOverride {
+  appId: string;
+  secretKey: string;
+  environment: "sandbox" | "production";
+}
+
 export class CashfreeGateway extends BasePaymentGateway {
   readonly name = "cashfree" as const;
+  private readonly override?: CashfreeConfigOverride;
+
+  constructor(override?: CashfreeConfigOverride) {
+    super();
+    this.override = override;
+  }
 
   private getConfig() {
-    const appId = process.env.CASHFREE_APP_ID?.trim() || "";
-    const secretKey = process.env.CASHFREE_SECRET_KEY?.trim() || "";
-    const envRaw = (process.env.CASHFREE_ENV || "sandbox").trim().toLowerCase();
+    const appId = (this.override?.appId ?? process.env.CASHFREE_APP_ID ?? "").trim();
+    const secretKey = (this.override?.secretKey ?? process.env.CASHFREE_SECRET_KEY ?? "").trim();
+    const envRaw = (this.override?.environment ?? process.env.CASHFREE_ENV ?? "sandbox")
+      .trim()
+      .toLowerCase();
     const environment: "sandbox" | "production" =
       envRaw === "production" || envRaw === "prod" ? "production" : "sandbox";
 
