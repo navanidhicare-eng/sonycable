@@ -156,11 +156,22 @@ async function run() {
 
   for (const colName of TENANT_COLLECTIONS) {
     const seen = new Map();
-    for (const field of ['adminId', 'operatorUid', 'userId', 'collectedBy']) {
+    for (const field of ['adminId', 'operatorUid', 'userId', 'collectedBy', 'rechargedBy']) {
       try {
         const snap = await getDocs(query(collection(db, colName), where(field, '==', adminUid)));
         for (const d of snap.docs) seen.set(d.id, d);
       } catch (_) {}
+    }
+    if (colName === 'payments') {
+      for (const onlineTag of ['online_cashfree', 'online_razorpay']) {
+        try {
+          const snap = await getDocs(query(collection(db, colName), where('collectedBy', '==', onlineTag)));
+          for (const d of snap.docs) {
+            const curA = (d.data().adminId || '').toString().trim();
+            if (!curA) seen.set(d.id, d);
+          }
+        } catch (_) {}
+      }
     }
 
     const docs = Array.from(seen.values());
@@ -168,7 +179,7 @@ async function run() {
       const data = d.data();
       const curAdmin = (data.adminId || '').toString().trim();
       const curUser = (data.userId || '').toString().trim();
-      return !curAdmin || curUser !== adminUid;
+      return curAdmin !== adminUid || curUser !== adminUid;
     });
     console.log(`[${colName}] accessible=${docs.length}, needs adminId/userId sync=${missing.length}`);
 
@@ -178,7 +189,7 @@ async function run() {
       for (const d of missing) {
         const data = d.data();
         const patch = { updatedAt: serverTimestamp() };
-        if (!(data.adminId || '').toString().trim()) patch.adminId = adminUid;
+        if ((data.adminId || '').toString().trim() !== adminUid) patch.adminId = adminUid;
         if ((data.userId || '').toString().trim() !== adminUid) patch.userId = adminUid;
         try {
           await updateDoc(doc(db, colName, d.id), patch);

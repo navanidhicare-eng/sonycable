@@ -17,7 +17,7 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 
 async function run() {
-  const email = (await ask('Email [9010@gmail.com]: ')) || '9010@gmail.com';
+  const email = '9010@gmail.com';
   const pass = await ask(`Password for ${email}: `);
   const cred = await signInWithEmailAndPassword(auth, email, pass);
   const uid = cred.user.uid;
@@ -47,13 +47,45 @@ async function run() {
     ['payments (adminId)', query(collection(db, 'payments'), where('adminId', '==', uid))],
     ['payments (userId)', query(collection(db, 'payments'), where('userId', '==', uid))],
     ['payments (collectedBy)', query(collection(db, 'payments'), where('collectedBy', '==', uid))],
+    ['payments (online_cashfree)', query(collection(db, 'payments'), where('collectedBy', '==', 'online_cashfree'))],
+    ['payments (online_razorpay)', query(collection(db, 'payments'), where('collectedBy', '==', 'online_razorpay'))],
     ['complaints (adminId)', query(collection(db, 'complaints'), where('adminId', '==', uid))],
+    ['recharges (adminId)', query(collection(db, 'recharges'), where('adminId', '==', uid))],
     ['settlements (adminId)', query(collection(db, 'settlements'), where('adminId', '==', uid))],
     ['dishtv_customers (all)', query(collection(db, 'dishtv_customers'))],
   ]) {
     try {
       const snap = await getDocs(q);
       console.log(`${name}: OK (${snap.size} docs)`);
+      if (name === 'recharges (adminId)') {
+        const sample = snap.docs.slice(0, 5).map((d) => ({
+          id: d.id,
+          customerId: d.data().customerId,
+          customerName: d.data().customerName,
+          amount: d.data().amount,
+          packageName: d.data().packageName,
+        }));
+        console.log('  sample recharges (first 5):', sample);
+      }
+      if (name === 'payments (online_cashfree)' || name === 'payments (online_razorpay)') {
+        for (const d of snap.docs) {
+          const pd = d.data();
+          console.log(`  -> ${d.id}: customer="${pd.customerName}" amount=${pd.amount} adminId="${pd.adminId || ''}" userId="${pd.userId || ''}"`);
+        }
+      }
+      if (name === 'customers (adminId)') {
+        const areaCounts = {};
+        const typeCounts = {};
+        for (const d of snap.docs) {
+          const data = d.data();
+          const t = (data.customerType || data.connectionType || '<empty>').toString();
+          const a = (data.area || '<empty>').toString();
+          typeCounts[t] = (typeCounts[t] || 0) + 1;
+          areaCounts[a] = (areaCounts[a] || 0) + 1;
+        }
+        console.log('  customerTypes:', typeCounts);
+        console.log('  areas:', areaCounts);
+      }
     } catch (e) {
       console.log(`${name}: ERROR -> ${e.code} | ${e.message}`);
     }
