@@ -54,7 +54,10 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   String _gwEnv = 'production';
   bool _gwConfigured = false;
   String _gwMaskedKey = '';
+  bool _isEditingGateway = false;
   bool _nxtSynced = false;
+  bool _nxtLocalConfigured = false;
+  bool _isEditingNxt = false;
   bool _isSavingGateway = false;
   bool _isSyncingNxt = false;
 
@@ -83,10 +86,11 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     );
     _loadTenantDetails();
     _loadSelfPayConfigs();
-    NxtDigitalService.getCredentials().then((creds) {
+    NxtDigitalService.hasCredentials().then((hasLocal) {
       if (!mounted) return;
-      _nxtUserController.text = creds['username'] ?? '';
-      _nxtPassController.text = creds['password'] ?? '';
+      setState(() {
+        _nxtLocalConfigured = hasLocal;
+      });
     });
   }
 
@@ -164,6 +168,7 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
       WhatsAppService.hasPaymentGateway = true;
       setState(() {
         _gwConfigured = true;
+        _isEditingGateway = false;
         _gwMaskedKey = (data['maskedKey'] ?? '').toString();
         _gwKeyIdController.clear();
         _gwSecretController.clear();
@@ -215,7 +220,13 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
         throw Exception(data['error'] ?? 'Failed to verify & sync NXT login');
       }
       if (!mounted) return;
-      setState(() => _nxtSynced = true);
+      setState(() {
+        _nxtSynced = true;
+        _nxtLocalConfigured = true;
+        _isEditingNxt = false;
+        _nxtUserController.clear();
+        _nxtPassController.clear();
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('NXT Portal Login verified, saved & synced! ✅'),
@@ -929,9 +940,11 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                                 DropdownMenuItem(value: 'cashfree', child: Text('Cashfree', overflow: TextOverflow.ellipsis)),
                                 DropdownMenuItem(value: 'razorpay', child: Text('Razorpay', overflow: TextOverflow.ellipsis)),
                               ],
-                              onChanged: (v) {
-                                if (v != null) setState(() => _gwProvider = v);
-                              },
+                              onChanged: (_gwConfigured && !_isEditingGateway)
+                                  ? null
+                                  : (v) {
+                                      if (v != null) setState(() => _gwProvider = v);
+                                    },
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -948,49 +961,116 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                                 DropdownMenuItem(value: 'production', child: Text('Live (Prod)', overflow: TextOverflow.ellipsis)),
                                 DropdownMenuItem(value: 'sandbox', child: Text('Test (Sandbox)', overflow: TextOverflow.ellipsis)),
                               ],
-                              onChanged: (v) {
-                                if (v != null) setState(() => _gwEnv = v);
-                              },
+                              onChanged: (_gwConfigured && !_isEditingGateway)
+                                  ? null
+                                  : (v) {
+                                      if (v != null) setState(() => _gwEnv = v);
+                                    },
                             ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 10),
-                      TextField(
-                        controller: _gwKeyIdController,
-                        decoration: InputDecoration(
-                          labelText: _gwProvider == 'cashfree' ? "Cashfree App ID" : "Razorpay Key ID",
-                          isDense: true,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: _gwSecretController,
-                        obscureText: true,
-                        decoration: InputDecoration(
-                          labelText: _gwProvider == 'cashfree' ? "Cashfree Secret Key" : "Razorpay Key Secret",
-                          isDense: true,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 42,
-                        child: ElevatedButton.icon(
-                          onPressed: _isSavingGateway ? null : _savePaymentGatewayConfig,
-                          icon: _isSavingGateway
-                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                              : const Icon(Icons.lock_outline_rounded, size: 16),
-                          label: const Text("Save Encrypted Gateway Keys", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: AppColors.primaryDark,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      if (_gwConfigured && !_isEditingGateway) ...[
+                        TextFormField(
+                          key: const ValueKey('gw_masked_id'),
+                          initialValue: '••••••••••••',
+                          readOnly: true,
+                          decoration: InputDecoration(
+                            labelText: _gwProvider == 'cashfree' ? "Cashfree App ID (Configured)" : "Razorpay Key ID (Configured)",
+                            isDense: true,
+                            filled: true,
+                            fillColor: AppColors.surfaceSecondary,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           ),
                         ),
-                      ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          key: const ValueKey('gw_masked_secret'),
+                          initialValue: '••••••••••••••••••••',
+                          readOnly: true,
+                          decoration: InputDecoration(
+                            labelText: _gwProvider == 'cashfree' ? "Cashfree Secret Key (Configured)" : "Razorpay Key Secret (Configured)",
+                            isDense: true,
+                            filled: true,
+                            fillColor: AppColors.surfaceSecondary,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 42,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              _gwKeyIdController.clear();
+                              _gwSecretController.clear();
+                              setState(() => _isEditingGateway = true);
+                            },
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text("Edit Gateway Keys", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primaryDark,
+                              side: const BorderSide(color: AppColors.border, width: 1.3),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        TextField(
+                          controller: _gwKeyIdController,
+                          decoration: InputDecoration(
+                            labelText: _gwProvider == 'cashfree' ? "Cashfree App ID" : "Razorpay Key ID",
+                            isDense: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _gwSecretController,
+                          obscureText: true,
+                          decoration: InputDecoration(
+                            labelText: _gwProvider == 'cashfree' ? "Cashfree Secret Key" : "Razorpay Key Secret",
+                            isDense: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            if (_gwConfigured) ...[
+                              TextButton(
+                                onPressed: _isSavingGateway
+                                    ? null
+                                    : () {
+                                        _gwKeyIdController.clear();
+                                        _gwSecretController.clear();
+                                        setState(() => _isEditingGateway = false);
+                                      },
+                                child: const Text("Cancel"),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Expanded(
+                              child: SizedBox(
+                                height: 42,
+                                child: ElevatedButton.icon(
+                                  onPressed: _isSavingGateway ? null : _savePaymentGatewayConfig,
+                                  icon: _isSavingGateway
+                                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                      : const Icon(Icons.lock_outline_rounded, size: 16),
+                                  label: const Text("Save Encrypted Gateway Keys", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: AppColors.primaryDark,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       const Divider(),
                       const SizedBox(height: 10),
@@ -1007,15 +1087,15 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: _nxtSynced ? const Color(0xFFF0FDF4) : AppColors.warningBg,
+                              color: (_nxtSynced || _nxtLocalConfigured) ? const Color(0xFFF0FDF4) : AppColors.warningBg,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              _nxtSynced ? "Active" : "Not Set",
+                              (_nxtSynced || _nxtLocalConfigured) ? "Active" : "Not Set",
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
-                                color: _nxtSynced ? const Color(0xFF15803D) : const Color(0xFF92400E),
+                                color: (_nxtSynced || _nxtLocalConfigured) ? const Color(0xFF15803D) : const Color(0xFF92400E),
                               ),
                             ),
                           ),
@@ -1027,44 +1107,109 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                         style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                       ),
                       const SizedBox(height: 10),
-                      TextField(
-                        controller: _nxtUserController,
-                        decoration: InputDecoration(
-                          labelText: "NXT LCO / Subuser ID (e.g. LCO200031351)",
-                          isDense: true,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      TextField(
-                        controller: _nxtPassController,
-                        obscureText: true,
-                        decoration: InputDecoration(
-                          labelText: "NXT Portal Password",
-                          isDense: true,
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        height: 42,
-                        child: OutlinedButton.icon(
-                          onPressed: _isSyncingNxt ? null : _syncNxtForSelfRecharge,
-                          icon: _isSyncingNxt
-                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(Icons.verified_user_outlined, size: 16),
-                          label: Text(
-                            _isSyncingNxt ? "Verifying & Syncing..." : "Verify, Save & Sync NXT Login",
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF0284C7),
-                            side: const BorderSide(color: Color(0xFF7DD3FC), width: 1.3),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      if ((_nxtSynced || _nxtLocalConfigured) && !_isEditingNxt) ...[
+                        TextFormField(
+                          key: const ValueKey('nxt_masked_user'),
+                          initialValue: '••••••••••••',
+                          readOnly: true,
+                          decoration: InputDecoration(
+                            labelText: "NXT LCO / Subuser ID (Configured)",
+                            isDense: true,
+                            filled: true,
+                            fillColor: AppColors.surfaceSecondary,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           ),
                         ),
-                      ),
+                        const SizedBox(height: 10),
+                        TextFormField(
+                          key: const ValueKey('nxt_masked_pass'),
+                          initialValue: '••••••••••••',
+                          readOnly: true,
+                          decoration: InputDecoration(
+                            labelText: "NXT Portal Password (Configured)",
+                            isDense: true,
+                            filled: true,
+                            fillColor: AppColors.surfaceSecondary,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 42,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              _nxtUserController.clear();
+                              _nxtPassController.clear();
+                              setState(() => _isEditingNxt = true);
+                            },
+                            icon: const Icon(Icons.edit_outlined, size: 16),
+                            label: const Text("Edit NXT Login", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xFF0284C7),
+                              side: const BorderSide(color: Color(0xFF7DD3FC), width: 1.3),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        TextField(
+                          controller: _nxtUserController,
+                          decoration: InputDecoration(
+                            labelText: "NXT LCO / Subuser ID (e.g. LCO200031351)",
+                            isDense: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _nxtPassController,
+                          obscureText: true,
+                          decoration: InputDecoration(
+                            labelText: "NXT Portal Password",
+                            isDense: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            if (_nxtSynced || _nxtLocalConfigured) ...[
+                              TextButton(
+                                onPressed: _isSyncingNxt
+                                    ? null
+                                    : () {
+                                        _nxtUserController.clear();
+                                        _nxtPassController.clear();
+                                        setState(() => _isEditingNxt = false);
+                                      },
+                                child: const Text("Cancel"),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Expanded(
+                              child: SizedBox(
+                                height: 42,
+                                child: OutlinedButton.icon(
+                                  onPressed: _isSyncingNxt ? null : _syncNxtForSelfRecharge,
+                                  icon: _isSyncingNxt
+                                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                                      : const Icon(Icons.verified_user_outlined, size: 16),
+                                  label: Text(
+                                    _isSyncingNxt ? "Verifying & Syncing..." : "Verify, Save & Sync NXT Login",
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF0284C7),
+                                    side: const BorderSide(color: Color(0xFF7DD3FC), width: 1.3),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ],
                   ),
                 ),

@@ -327,6 +327,75 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  Widget _buildSidebarHealthPill({
+    required String label,
+    required bool active,
+    required String statusText,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          decoration: BoxDecoration(
+            color: active ? const Color(0xFFF0FDF4) : const Color(0xFFFFFBEB),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active ? const Color(0xFFBBF7D0) : const Color(0xFFFDE68A),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: active ? const Color(0xFF16A34A) : const Color(0xFFD97706),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                icon,
+                size: 13,
+                color: active ? const Color(0xFF15803D) : const Color(0xFFB45309),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      statusText,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: active ? const Color(0xFF15803D) : const Color(0xFFB45309),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildDrawerSectionHeader(String title) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
@@ -619,8 +688,58 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // Scrollable Grouped Menu Items
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.only(top: 4, bottom: 16),
+              padding: const EdgeInsets.only(top: 8, bottom: 16),
               children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Row(
+                    children: [
+                      _buildSidebarHealthPill(
+                        label: "Gateway",
+                        active: _hasPaymentGateway,
+                        statusText: _hasPaymentGateway
+                            ? (_gatewayProvider.isNotEmpty ? _gatewayProvider : "Active")
+                            : "Not Set",
+                        icon: Icons.qr_code_2_rounded,
+                        onTap: () async {
+                          Navigator.pop(context);
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => OperatorProfileScreen(
+                                operator: operator,
+                                operatorUid: widget.authService.currentUser?.uid ?? "",
+                              ),
+                            ),
+                          );
+                          _loadIntegrationHealth();
+                          _loadNxtWalletBalance(forceRefresh: true);
+                        },
+                      ),
+                      const SizedBox(width: 8),
+                      _buildSidebarHealthPill(
+                        label: "NXT Portal",
+                        active: _hasNxtActive,
+                        statusText: _hasNxtActive ? "Active" : "Not Set",
+                        icon: Icons.satellite_alt_rounded,
+                        onTap: () async {
+                          Navigator.pop(context);
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => OperatorProfileScreen(
+                                operator: operator,
+                                operatorUid: widget.authService.currentUser?.uid ?? "",
+                              ),
+                            ),
+                          );
+                          _loadIntegrationHealth();
+                          _loadNxtWalletBalance(forceRefresh: true);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
                 _buildDrawerSectionHeader("DAILY OPERATIONS"),
                 _buildDrawerItem(
                   icon: Icons.dashboard_rounded,
@@ -1243,8 +1362,6 @@ class _DashboardHomeTab extends StatelessWidget {
                             children: [
                               // Top App Bar
                               _buildTopBar(context),
-                              const SizedBox(height: 10),
-                              _buildHealthStatusStrip(),
                               if (subscription != null && subscription!.expiresAt != null) ...[
                                 const SizedBox(height: 12),
                                 _buildSubscriptionBanner(subscription!),
@@ -1493,96 +1610,6 @@ class _DashboardHomeTab extends StatelessWidget {
             ),
           ),
         ],
-      ],
-    );
-  }
-
-  Widget _buildHealthStatusStrip() {
-    Widget pill({
-      required String label,
-      required bool active,
-      required String statusText,
-      required IconData icon,
-    }) {
-      return Expanded(
-        child: InkWell(
-          onTap: onOpenGatewaySetup,
-          borderRadius: BorderRadius.circular(12),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: active ? const Color(0xFFF0FDF4) : const Color(0xFFFFFBEB),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: active ? const Color(0xFFBBF7D0) : const Color(0xFFFDE68A),
-              ),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: active ? const Color(0xFF16A34A) : const Color(0xFFD97706),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Icon(
-                  icon,
-                  size: 14,
-                  color: active ? const Color(0xFF15803D) : const Color(0xFFB45309),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        label,
-                        style: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        statusText,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                          color: active ? const Color(0xFF15803D) : const Color(0xFFB45309),
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        pill(
-          label: "Payment Gateway",
-          active: hasPaymentGateway,
-          statusText: hasPaymentGateway
-              ? (gatewayProvider.isNotEmpty ? "Active ($gatewayProvider)" : "Active")
-              : "Not Set • Tap",
-          icon: Icons.qr_code_2_rounded,
-        ),
-        const SizedBox(width: 10),
-        pill(
-          label: "NXT Portal",
-          active: hasNxtActive,
-          statusText: hasNxtActive ? "Active" : "Not Set • Tap",
-          icon: Icons.satellite_alt_rounded,
-        ),
       ],
     );
   }

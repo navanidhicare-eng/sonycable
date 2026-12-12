@@ -31,7 +31,11 @@ export class CashfreeGateway extends BasePaymentGateway {
       .trim()
       .toLowerCase();
     const environment: "sandbox" | "production" =
-      envRaw === "production" || envRaw === "prod" ? "production" : "sandbox";
+      appId.startsWith("TEST")
+        ? "sandbox"
+        : envRaw === "production" || envRaw === "prod"
+          ? "production"
+          : "sandbox";
 
     if (!appId || !secretKey) {
       throw new PaymentValidationError(
