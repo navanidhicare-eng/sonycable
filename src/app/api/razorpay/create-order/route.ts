@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
 import { getRazorpayClient, getRazorpayCredentials } from "@/lib/razorpay-server";
+import { computeSelfRechargeQuote } from "@/lib/payments/self-recharge";
 
 const MIN_AMOUNT = 1;
 const MAX_AMOUNT = 50000;
@@ -10,27 +11,63 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const customerDocId = (body?.customerDocId || "").toString().trim();
-    const rawAmount = Number(body?.amount);
+    const mode = body?.mode === "recharge" ? "recharge" : "due_only";
+    const packageId = (body?.packageId || "").toString().trim();
 
     if (!customerDocId) {
       return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
     }
 
-    if (!Number.isFinite(rawAmount) || rawAmount < MIN_AMOUNT || rawAmount > MAX_AMOUNT) {
-      return NextResponse.json(
-        { error: `Amount must be between ₹${MIN_AMOUNT} and ₹${MAX_AMOUNT} (min 100 paise).` },
-        { status: 400 }
-      );
-    }
-
-    // Verify customer exists in Firestore before creating any Razorpay order
     const custSnap = await getDoc(doc(db, "customers", customerDocId));
     if (!custSnap.exists()) {
       return NextResponse.json({ error: "Customer account not found." }, { status: 404 });
     }
 
     const custData = custSnap.data();
-    const amountInPaise = Math.round(rawAmount * 100);
+    const adminId = String(custData.adminId || custData.userId || "");
+    let finalAmountRupees: number;
+
+    if (mode === "recharge") {
+      if (!packageId) {
+        return NextResponse.json({ error: "Package selection is required." }, { status: 400 });
+      }
+      const pkgSnap = await getDoc(doc(db, "packages", packageId));
+      if (!pkgSnap.exists()) {
+        return NextResponse.json({ error: "Selected package not found." }, { status: 404 });
+      }
+      const pkgData = pkgSnap.data();
+      const pkgOperator = String(pkgData.operatorUid || pkgData.adminId || "");
+      if (!adminId || pkgOperator !== adminId) {
+        return NextResponse.json({ error: "Package does not belong to this operator." }, { status: 403 });
+      }
+      const nxtPlans = Array.isArray(pkgData.nxtPlans) ? pkgData.nxtPlans : [];
+      if (nxtPlans.length === 0 || !String(custData.stbId || "").trim()) {
+        return NextResponse.json(
+          { error: "Self-recharge is not available for this box/package." },
+          { status: 400 }
+        );
+      }
+      const pkgPrice = Number(pkgData.packageAmount ?? pkgData.price ?? 0);
+      const quote = computeSelfRechargeQuote(Number(custData.balanceAmount ?? 0), pkgPrice);
+      if (quote.payableAmount < MIN_AMOUNT) {
+        return NextResponse.json(
+          { error: "Your advance balance already covers this recharge." },
+          { status: 400 }
+        );
+      }
+      finalAmountRupees = quote.payableAmount;
+    } else {
+      const rawAmount = Number(body?.amount);
+      if (!Number.isFinite(rawAmount) || rawAmount < MIN_AMOUNT || rawAmount > MAX_AMOUNT) {
+        return NextResponse.json(
+          { error: `Amount must be between ₹${MIN_AMOUNT} and ₹${MAX_AMOUNT} (min 100 paise).` },
+          { status: 400 }
+        );
+      }
+      finalAmountRupees = rawAmount;
+    }
+
+    const amountInPaise = Math.round(finalAmountRupees * 100);
     const { keyId } = getRazorpayCredentials();
     const razorpay = getRazorpayClient();
 
@@ -44,6 +81,17 @@ export async function POST(req: NextRequest) {
         customerName: (custData.name || "Customer").toString(),
       },
     });
+
+    if (mode === "recharge" && order?.id) {
+      await setDoc(doc(db, "payment_intents", order.id), {
+        customerDocId,
+        packageId,
+        mode: "recharge",
+        expectedAmount: finalAmountRupees,
+        adminId,
+        createdAt: Timestamp.now(),
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       orderId: order.id,

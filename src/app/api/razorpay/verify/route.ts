@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/firebase";
+import { doc, getDoc } from "firebase/firestore";
 import {
   getRazorpayClient,
   getRazorpayCredentials,
   recordVerifiedRazorpayPayment,
   verifyHmacSignature,
 } from "@/lib/razorpay-server";
+import { executeSelfRechargeFulfillment } from "@/lib/payments/self-recharge";
 
 export async function POST(req: NextRequest) {
   try {
@@ -55,6 +58,31 @@ export async function POST(req: NextRequest) {
       method: (payData.method || "UPI").toString().toUpperCase(),
       source: "checkout_verify",
     });
+
+    const intentSnap = await getDoc(doc(db, "payment_intents", razorpay_order_id)).catch(() => null);
+    const intentPkg =
+      intentSnap?.exists() && intentSnap.data()?.mode === "recharge"
+        ? String(intentSnap.data()?.packageId || "")
+        : "";
+
+    if (intentPkg) {
+      const safeRzpId = razorpay_payment_id.replace(/[^a-zA-Z0-9_-]/g, "");
+      const nxtOutcome = await executeSelfRechargeFulfillment({
+        paymentDocId: `rzp_${safeRzpId}`,
+        customerDocId: authoritativeDocId,
+        packageId: intentPkg,
+        amountPaid: result.amountPaid,
+      });
+      return NextResponse.json({
+        success: true,
+        ...result,
+        paymentId: razorpay_payment_id,
+        newBalance: nxtOutcome.finalBalance,
+        nxtActivated: nxtOutcome.nxtActivated,
+        nxtMessage: nxtOutcome.nxtMessage,
+        validity: nxtOutcome.validity,
+      });
+    }
 
     return NextResponse.json({
       success: true,

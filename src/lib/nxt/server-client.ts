@@ -1,0 +1,333 @@
+const NXT_BASE_URL = "https://lcoportalnew6.nxtdigital.in";
+
+const BROWSER_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+  Accept: "application/json, text/plain, */*",
+  Referer: `${NXT_BASE_URL}/`,
+  Origin: NXT_BASE_URL,
+};
+
+export interface NxtServerRechargeResult {
+  isSuccess: boolean;
+  message: string;
+  validity?: string;
+  customerCan?: string;
+  activationIds: string[];
+  totalPlanPrice: number;
+  error?: string;
+}
+
+export interface NxtServerRetrackResult {
+  isSuccess: boolean;
+  message: string;
+  transactionId?: string;
+  error?: string;
+}
+
+/**
+ * Parses NXT checkout's chunked JSON response (e.g. `{...}/ r/ n{...}/ r/ nnull`).
+ */
+export function parseNxtChunkedJson(raw: string): Array<Record<string, any>> {
+  const objects: Array<Record<string, any>> = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+
+    if (ch === "{") {
+      if (depth === 0) start = i;
+      depth++;
+    } else if (ch === "}") {
+      depth--;
+      if (depth === 0 && start !== -1) {
+        const slice = raw.substring(start, i + 1);
+        try {
+          const parsed = JSON.parse(slice);
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            objects.push(parsed as Record<string, any>);
+          }
+        } catch {
+          // ignore malformed chunk
+        }
+        start = -1;
+      }
+    }
+  }
+  return objects;
+}
+
+function extractLastPhpSessId(res: Response): string | null {
+  const setCookies =
+    typeof (res.headers as any).getSetCookie === "function"
+      ? ((res.headers as any).getSetCookie() as string[])
+      : [res.headers.get("set-cookie") || ""];
+  const combined = setCookies.join(", ");
+  const matches = [...combined.matchAll(/PHPSESSID=([^;, ]+)/g)];
+  if (matches.length === 0) return null;
+  const last = matches[matches.length - 1]?.[1];
+  return last ? `PHPSESSID=${last}` : null;
+}
+
+export async function nxtServerLogin(username: string, password: string): Promise<string> {
+  const u = username.trim();
+  const p = password.trim();
+  const isSubuser = !u.endsWith(".01");
+  const endpoint = isSubuser
+    ? `/lco/v1/subuser/login?frcode=${encodeURIComponent(u)}&password=${encodeURIComponent(p)}&logintype=WEB`
+    : `/lco/v1/login.php?frcode=${encodeURIComponent(u)}&password=${encodeURIComponent(p)}&logintype=WEB`;
+
+  const res = await fetch(`${NXT_BASE_URL}${endpoint}`, {
+    method: "GET",
+    headers: BROWSER_HEADERS,
+    signal: AbortSignal.timeout(12000),
+  });
+  const text = await res.text();
+  let json: Record<string, any> = {};
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // non-json
+  }
+  if (json.error) {
+    throw new Error(String(json.error));
+  }
+  const cookie = extractLastPhpSessId(res);
+  if (!cookie || !(json.frcode || json.lcosubuserid || json.lcoid)) {
+    throw new Error("NXT Digital login failed.");
+  }
+  return cookie;
+}
+
+export async function nxtServerRechargeStb(params: {
+  username: string;
+  password: string;
+  stbOrVcNumber: string;
+  planIds: string[];
+}): Promise<NxtServerRechargeResult> {
+  const cleanId = params.stbOrVcNumber.trim();
+  const cleanPlans = params.planIds.map((p) => p.trim()).filter(Boolean);
+
+  if (!cleanId || cleanPlans.length === 0) {
+    return {
+      isSuccess: false,
+      message: "Missing STB number or linked NXT packs.",
+      activationIds: [],
+      totalPlanPrice: 0,
+      error: "Invalid parameters",
+    };
+  }
+
+  try {
+    const cookie = await nxtServerLogin(params.username, params.password);
+
+    // 1. Resolve Customer CAN from STB/VC
+    const detRes = await fetch(
+      `${NXT_BASE_URL}/lco/v1/hardware/getdevicedetails?customerno=${encodeURIComponent(cleanId)}`,
+      {
+        method: "GET",
+        headers: { ...BROWSER_HEADERS, Cookie: cookie },
+        signal: AbortSignal.timeout(12000),
+      }
+    );
+    const detText = await detRes.text();
+    let detJson: Record<string, any> = {};
+    try {
+      detJson = JSON.parse(detText);
+    } catch {
+      // ignore
+    }
+    const customerCan = detJson.customercan ? String(detJson.customercan).trim() : "";
+    if (!customerCan || customerCan === "null") {
+      return {
+        isSuccess: false,
+        message: detJson.error
+          ? String(detJson.error)
+          : `Box not found or not mapped on NXT (${cleanId}).`,
+        activationIds: [],
+        totalPlanPrice: 0,
+        error: "CAN not found",
+      };
+    }
+
+    // 2. Clear cart & verify no foreign STB items remain
+    try {
+      await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
+        method: "DELETE",
+        headers: { ...BROWSER_HEADERS, Cookie: cookie },
+        signal: AbortSignal.timeout(10000),
+      });
+      const preCartRes = await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
+        method: "GET",
+        headers: { ...BROWSER_HEADERS, Cookie: cookie },
+        signal: AbortSignal.timeout(10000),
+      });
+      const preCartJson = await preCartRes.json().catch(() => null);
+      if (Array.isArray(preCartJson)) {
+        const foreign = preCartJson.some((item: any) => {
+          const eid = String(item?.enteredid || "").trim();
+          return eid && eid !== cleanId;
+        });
+        if (foreign) {
+          return {
+            isSuccess: false,
+            message: "NXT cart contains another box's pending items.",
+            customerCan,
+            activationIds: [],
+            totalPlanPrice: 0,
+            error: "Foreign cart items",
+          };
+        }
+      }
+    } catch {
+      // non-fatal pre-check
+    }
+
+    // 3. Add mapped packs to cart
+    const formData = new FormData();
+    cleanPlans.forEach((pid, idx) => formData.append(`planlist[${idx}]`, pid));
+    formData.append("customerid", customerCan);
+    formData.append("type", "NEW");
+    formData.append("enteredid", cleanId);
+
+    const cartRes = await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
+      method: "POST",
+      headers: { ...BROWSER_HEADERS, Cookie: cookie },
+      body: formData,
+      signal: AbortSignal.timeout(15000),
+    });
+    const cartText = await cartRes.text();
+    if (cartRes.status >= 400) {
+      return {
+        isSuccess: false,
+        message: `Failed to add packs to NXT cart (${cartRes.status}).`,
+        customerCan,
+        activationIds: [],
+        totalPlanPrice: 0,
+        error: cartText,
+      };
+    }
+
+    // 4. Checkout cart
+    const checkoutRes = await fetch(`${NXT_BASE_URL}/lco/v1/cart/checkout`, {
+      method: "POST",
+      headers: { ...BROWSER_HEADERS, Cookie: cookie },
+      signal: AbortSignal.timeout(25000),
+    });
+    const checkoutText = await checkoutRes.text();
+    const chunks = parseNxtChunkedJson(checkoutText);
+
+    const activationIds: string[] = [];
+    const errors: string[] = [];
+    let validity: string | undefined;
+    let totalPlanPrice = 0;
+
+    for (const chunk of chunks) {
+      const resObj = chunk.result;
+      if (resObj && typeof resObj === "object") {
+        if (resObj.error) errors.push(String(resObj.error));
+        else if (resObj.failed) errors.push(String(resObj.failed));
+        else if (resObj.success != null) {
+          if (resObj.activationid) activationIds.push(String(resObj.activationid));
+          if (resObj.validity) validity = String(resObj.validity);
+          const p = Number(resObj.planprice);
+          if (Number.isFinite(p)) totalPlanPrice += p;
+        }
+      } else if (chunk.error) {
+        errors.push(String(chunk.error));
+      }
+    }
+
+    if (activationIds.length > 0 && errors.length === 0) {
+      return {
+        isSuccess: true,
+        message: `NXT Recharge successful (${activationIds.length}/${cleanPlans.length} packs).`,
+        validity,
+        customerCan,
+        activationIds,
+        totalPlanPrice,
+      };
+    }
+
+    return {
+      isSuccess: false,
+      message: errors.join(" | ") || "NXT checkout did not confirm activation.",
+      customerCan,
+      activationIds,
+      totalPlanPrice,
+      error: errors.join(" | ") || checkoutText,
+    };
+  } catch (err: any) {
+    return {
+      isSuccess: false,
+      message: err?.message || "NXT Digital connection error.",
+      activationIds: [],
+      totalPlanPrice: 0,
+      error: String(err?.message || err),
+    };
+  }
+}
+
+export async function nxtServerRetrackStb(params: {
+  username: string;
+  password: string;
+  stbOrVcNumber: string;
+}): Promise<NxtServerRetrackResult> {
+  const cleanId = params.stbOrVcNumber.trim();
+  if (!cleanId) {
+    return { isSuccess: false, message: "STB/VC number is missing.", error: "Missing STB" };
+  }
+  try {
+    const cookie = await nxtServerLogin(params.username, params.password);
+    const formData = new FormData();
+    formData.append("customerno", cleanId);
+
+    const res = await fetch(`${NXT_BASE_URL}/lco/v1/hardware/retrack`, {
+      method: "POST",
+      headers: { ...BROWSER_HEADERS, Cookie: cookie },
+      body: formData,
+      signal: AbortSignal.timeout(12000),
+    });
+    const text = await res.text();
+    let json: Record<string, any> = {};
+    try {
+      json = JSON.parse(text);
+    } catch {
+      // ignore
+    }
+    if (json.success || String(json.status || "").toUpperCase() === "SUCCESS") {
+      return {
+        isSuccess: true,
+        message: "Signal refreshed! Keep your TV & Set-Top Box ON for 2 minutes.",
+        transactionId: json.transactionid ? String(json.transactionid) : undefined,
+      };
+    }
+    return {
+      isSuccess: false,
+      message: json.error ? String(json.error) : "Box refresh failed. Please contact helpline.",
+      error: text,
+    };
+  } catch (err: any) {
+    return {
+      isSuccess: false,
+      message: err?.message || "Failed to connect to NXT Digital.",
+      error: String(err?.message || err),
+    };
+  }
+}

@@ -5,9 +5,11 @@ class WhatsAppService {
   static const String publicBaseUrl = 'https://sony.navanidhi.org';
   static String helpline = '9010737882';
   static String businessName = 'SONY CABLE & DTH SERVICE';
+  static bool hasPaymentGateway = false;
 
-  /// Only Sony Cable Network has an active customer online payment gateway for now.
+  /// Visible for operators who configured their Payment Gateway (or Sony Cable).
   static bool isCustomerPayLinkEnabled([String? customBusinessName]) {
+    if (hasPaymentGateway) return true;
     final name = (customBusinessName != null && customBusinessName.isNotEmpty)
         ? customBusinessName
         : businessName;

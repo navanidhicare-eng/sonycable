@@ -15,27 +15,49 @@ import {
   Phone,
   Tv,
   BookOpen,
+  Download,
+  RefreshCw,
+  LogOut,
+  Zap,
 } from "lucide-react";
 import { PolicyFooter } from "@/components/policy-footer";
+import { CustomerLookupCard } from "@/components/customer-app/CustomerLookupCard";
+import { CustomerSupportTab } from "@/components/customer-app/CustomerSupportTab";
 
 const DEFAULT_BUSINESS_NAME = "CableKhata Billing";
 const DEFAULT_HELPLINE = "9010737882";
 const MIN_AMOUNT = 1;
 const MAX_AMOUNT = 50000;
+const STORAGE_CUSTOMER_KEY = "ck_customer_doc_id";
 
 interface CustomerRecord {
   id: string;
   name: string;
   customerId: string;
   mobile: string;
+  stbId: string;
+  packageName: string;
+  customerType: string;
   balanceAmount: number;
+  expiryDate: Date | null;
   adminId?: string;
+}
+
+interface NxtPackageOption {
+  id: string;
+  name: string;
+  price: number;
+  description: string;
+  isHd: boolean;
 }
 
 interface PaymentSuccessState {
   paymentId: string;
   amountPaid: number;
   newBalance: number;
+  nxtActivated?: boolean;
+  nxtMessage?: string;
+  validity?: string;
 }
 
 declare global {
@@ -43,6 +65,25 @@ declare global {
     Razorpay: any;
     Cashfree: any;
   }
+}
+
+function parseDateVal(val: any): Date | null {
+  if (!val) return null;
+  if (typeof val?.toDate === "function") return val.toDate();
+  if (val instanceof Date) return val;
+  if (typeof val === "string") {
+    const d = new Date(val);
+    return isNaN(d.getTime()) ? null : d;
+  }
+  return null;
+}
+
+function computeQuote(currentBalance: number, packagePrice: number) {
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const pendingDue = round2(Math.max(0, currentBalance));
+  const advanceCredit = round2(Math.max(0, -currentBalance));
+  const payableAmount = round2(Math.max(0, pendingDue + packagePrice - advanceCredit));
+  return { pendingDue, advanceCredit, packagePrice: round2(packagePrice), payableAmount };
 }
 
 function loadScript(src: string, checkGlobal: () => boolean): Promise<boolean> {
@@ -68,12 +109,21 @@ function loadScript(src: string, checkGlobal: () => boolean): Promise<boolean> {
 
 function PayContent() {
   const searchParams = useSearchParams();
-  const customerParam = searchParams.get("id")?.trim() || "";
+  const urlCustomerParam = searchParams.get("id")?.trim() || "";
   const initialAmtParam = searchParams.get("amt")?.trim() || "";
   const returnOrderIdParam = searchParams.get("order_id")?.trim() || "";
+  const returnModeParam = searchParams.get("mode")?.trim() || "";
+  const returnPkgParam = searchParams.get("pkg")?.trim() || "";
 
+  const [activeCustomerId, setActiveCustomerId] = useState<string>(urlCustomerParam);
+  const [needsLookup, setNeedsLookup] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
+  const [nxtPackages, setNxtPackages] = useState<NxtPackageOption[]>([]);
+  const [selectedPkgId, setSelectedPkgId] = useState<string>("");
+  const [payMode, setPayMode] = useState<"recharge" | "due_only">("due_only");
+  const [activeTab, setActiveTab] = useState<"pay" | "support">("pay");
+
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [amountStr, setAmountStr] = useState<string>("");
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
@@ -82,93 +132,139 @@ function PayContent() {
   const [businessName, setBusinessName] = useState<string>(DEFAULT_BUSINESS_NAME);
   const [helpline, setHelpline] = useState<string>(DEFAULT_HELPLINE);
 
-  const initAmount = (cust: CustomerRecord, initialAmt: string) => {
-    const parsedInitial = parseFloat(initialAmt);
-    if (!isNaN(parsedInitial) && parsedInitial >= MIN_AMOUNT && parsedInitial <= MAX_AMOUNT) {
-      setAmountStr(parsedInitial.toFixed(0));
-    } else if (cust.balanceAmount > 0) {
-      setAmountStr(cust.balanceAmount.toFixed(0));
-    } else {
-      setAmountStr("300");
-    }
-  };
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
 
-  const verifyCashfreeOrder = useCallback(async (orderId: string, customerDocId: string) => {
-    setIsProcessing(true);
-    setPayError(null);
-    try {
-      const verifyRes = await fetch("/api/payments/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          provider: "cashfree",
-          orderId,
-          customerDocId,
-        }),
-      });
-      const verifyData = await verifyRes.json();
-      if (!verifyRes.ok || !verifyData?.success) {
-        setPayError(
-          verifyData?.error || "Payment verification is pending. Please check your passbook."
-        );
-      } else {
-        setCustomer((prev) =>
-          prev ? { ...prev, balanceAmount: verifyData.newBalance } : prev
-        );
-        setPaymentSuccess({
-          paymentId: verifyData.paymentId,
-          amountPaid: verifyData.amountPaid,
-          newBalance: verifyData.newBalance,
-        });
-      }
-    } catch (e: any) {
-      setPayError(e?.message || "Unable to verify payment right now. Please check your passbook.");
-    } finally {
-      setIsProcessing(false);
+  // Register Service Worker & capture PWA install prompt
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
+    const handler = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
+
+  // Resolve customer ID from URL or localStorage session
+  useEffect(() => {
+    if (urlCustomerParam) {
+      try {
+        localStorage.setItem(STORAGE_CUSTOMER_KEY, urlCustomerParam);
+      } catch {}
+      setActiveCustomerId(urlCustomerParam);
+      setNeedsLookup(false);
+    } else {
+      let saved = "";
+      try {
+        saved = localStorage.getItem(STORAGE_CUSTOMER_KEY) || "";
+      } catch {}
+      if (saved) {
+        setActiveCustomerId(saved);
+        setNeedsLookup(false);
+      } else {
+        setNeedsLookup(true);
+        setLoading(false);
+      }
+    }
+  }, [urlCustomerParam]);
+
+  const verifyCashfreeOrder = useCallback(
+    async (orderId: string, customerDocId: string, mode?: string, pkgId?: string) => {
+      setIsProcessing(true);
+      setPayError(null);
+      try {
+        const verifyRes = await fetch("/api/payments/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "cashfree",
+            orderId,
+            customerDocId,
+            mode: mode || undefined,
+            packageId: pkgId || undefined,
+          }),
+        });
+        const verifyData = await verifyRes.json();
+        if (!verifyRes.ok || !verifyData?.success) {
+          setPayError(
+            verifyData?.error || "Payment verification is pending. Please check your passbook."
+          );
+        } else {
+          setCustomer((prev) => {
+            if (!prev) return prev;
+            const nextExp = verifyData.validity
+              ? new Date(`${verifyData.validity}T23:59:59`)
+              : prev.expiryDate;
+            return {
+              ...prev,
+              balanceAmount: verifyData.newBalance,
+              expiryDate: nextExp && !isNaN(nextExp.getTime()) ? nextExp : prev.expiryDate,
+            };
+          });
+          setPaymentSuccess({
+            paymentId: verifyData.paymentId,
+            amountPaid: verifyData.amountPaid,
+            newBalance: verifyData.newBalance,
+            nxtActivated: verifyData.nxtActivated,
+            nxtMessage: verifyData.nxtMessage,
+            validity: verifyData.validity,
+          });
+        }
+      } catch (e: any) {
+        setPayError(e?.message || "Unable to verify payment right now. Please check your passbook.");
+      } finally {
+        setIsProcessing(false);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     async function loadCustomer() {
-      if (!customerParam) {
-        setFetchError("This payment link is invalid or incomplete.");
-        setLoading(false);
-        return;
-      }
+      if (!activeCustomerId) return;
 
       try {
         setLoading(true);
         setFetchError(null);
 
         let loadedCust: CustomerRecord | null = null;
+        const docSnap = await getDoc(doc(db, "customers", activeCustomerId));
 
-        const docSnap = await getDoc(doc(db, "customers", customerParam));
         if (docSnap.exists()) {
           const data = docSnap.data();
           loadedCust = {
             id: docSnap.id,
             name: data.name || "Subscriber",
-            customerId: data.customerId || customerParam,
-            mobile: data.mobile || "",
+            customerId: String(data.customerId || activeCustomerId),
+            mobile: String(data.mobile || ""),
+            stbId: String(data.stbId || "").trim(),
+            packageName: String(data.packageName || data.plan || "").trim(),
+            customerType: String(data.customerType || "CABLE").toUpperCase(),
             balanceAmount: Number(data.balanceAmount ?? 0),
-            adminId: (data.adminId || data.userId || "").toString(),
+            expiryDate: parseDateVal(data.expiryDate),
+            adminId: String(data.adminId || data.userId || ""),
           };
         } else {
-          const qByCustId = query(
-            collection(db, "customers"),
-            where("customerId", "==", customerParam)
+          const snapByCustId = await getDocs(
+            query(collection(db, "customers"), where("customerId", "==", activeCustomerId))
           );
-          const snapByCustId = await getDocs(qByCustId);
           if (!snapByCustId.empty) {
             const foundDoc = snapByCustId.docs[0];
             const data = foundDoc.data();
             loadedCust = {
               id: foundDoc.id,
               name: data.name || "Subscriber",
-              customerId: data.customerId || customerParam,
-              mobile: data.mobile || "",
+              customerId: String(data.customerId || activeCustomerId),
+              mobile: String(data.mobile || ""),
+              stbId: String(data.stbId || "").trim(),
+              packageName: String(data.packageName || data.plan || "").trim(),
+              customerType: String(data.customerType || "CABLE").toUpperCase(),
               balanceAmount: Number(data.balanceAmount ?? 0),
-              adminId: (data.adminId || data.userId || "").toString(),
+              expiryDate: parseDateVal(data.expiryDate),
+              adminId: String(data.adminId || data.userId || ""),
             };
           }
         }
@@ -178,24 +274,76 @@ function PayContent() {
           return;
         }
 
+        // Parallel fetch: Tenant branding + NXT-linked Cable Packages for fast load
         if (loadedCust.adminId) {
-          try {
-            const tenantSnap = await getDoc(doc(db, "tenants", loadedCust.adminId));
-            if (tenantSnap.exists()) {
-              const tData = tenantSnap.data();
-              if (tData.businessName) setBusinessName(String(tData.businessName));
-              if (tData.helpline) setHelpline(String(tData.helpline));
+          const [tenantSnap, pkgSnap] = await Promise.all([
+            getDoc(doc(db, "tenants", loadedCust.adminId)).catch(() => null),
+            loadedCust.stbId && loadedCust.customerType !== "DTH"
+              ? getDocs(
+                  query(
+                    collection(db, "packages"),
+                    where("operatorUid", "==", loadedCust.adminId)
+                  )
+                ).catch(() => null)
+              : Promise.resolve(null),
+          ]);
+
+          if (tenantSnap?.exists()) {
+            const tData = tenantSnap.data();
+            if (tData.businessName) setBusinessName(String(tData.businessName));
+            if (tData.helpline) setHelpline(String(tData.helpline));
+          }
+
+          if (pkgSnap) {
+            const pkgs: NxtPackageOption[] = pkgSnap.docs
+              .map((d) => {
+                const pd = d.data();
+                const nxtList = Array.isArray(pd.nxtPlans) ? pd.nxtPlans : [];
+                const type = String(pd.packageType || pd.type || "CABLE").toUpperCase();
+                if (type !== "CABLE" || nxtList.length === 0) return null;
+                const name = String(pd.packageName || pd.name || "Cable Pack");
+                const price = Number(pd.packageAmount ?? pd.price ?? 0);
+                if (!Number.isFinite(price) || price <= 0) return null;
+                return {
+                  id: d.id,
+                  name,
+                  price,
+                  description: String(pd.description || ""),
+                  isHd: name.toUpperCase().includes("HD"),
+                };
+              })
+              .filter(Boolean) as NxtPackageOption[];
+
+            setNxtPackages(pkgs);
+            if (pkgs.length > 0) {
+              const matched = pkgs.find(
+                (p) => p.name.toLowerCase() === loadedCust!.packageName.toLowerCase()
+              );
+              const defaultPkg = matched || pkgs[0];
+              setSelectedPkgId(defaultPkg.id);
+              setPayMode("recharge");
             }
-          } catch {
-            // Fall back cleanly to default branding
           }
         }
 
         setCustomer(loadedCust);
-        initAmount(loadedCust, initialAmtParam);
+        const parsedInitial = parseFloat(initialAmtParam);
+        if (!isNaN(parsedInitial) && parsedInitial >= MIN_AMOUNT && parsedInitial <= MAX_AMOUNT) {
+          setAmountStr(parsedInitial.toFixed(0));
+          setPayMode("due_only");
+        } else if (loadedCust.balanceAmount > 0) {
+          setAmountStr(loadedCust.balanceAmount.toFixed(0));
+        } else {
+          setAmountStr("300");
+        }
 
         if (returnOrderIdParam) {
-          await verifyCashfreeOrder(returnOrderIdParam, loadedCust.id);
+          await verifyCashfreeOrder(
+            returnOrderIdParam,
+            loadedCust.id,
+            returnModeParam,
+            returnPkgParam
+          );
         }
       } catch (err) {
         console.error("Error fetching customer:", err);
@@ -206,19 +354,55 @@ function PayContent() {
     }
 
     loadCustomer();
-  }, [customerParam, initialAmtParam, returnOrderIdParam, verifyCashfreeOrder]);
+  }, [
+    activeCustomerId,
+    initialAmtParam,
+    returnOrderIdParam,
+    returnModeParam,
+    returnPkgParam,
+    verifyCashfreeOrder,
+  ]);
+
+  const selectedPackage = useMemo(
+    () => nxtPackages.find((p) => p.id === selectedPkgId) || null,
+    [nxtPackages, selectedPkgId]
+  );
+
+  const rechargeQuote = useMemo(() => {
+    if (!customer || !selectedPackage) return null;
+    return computeQuote(customer.balanceAmount, selectedPackage.price);
+  }, [customer, selectedPackage]);
 
   const validAmount = useMemo(() => {
+    if (payMode === "recharge" && rechargeQuote) {
+      return rechargeQuote.payableAmount >= MIN_AMOUNT ? rechargeQuote.payableAmount : null;
+    }
     const num = parseFloat(amountStr);
     if (isNaN(num) || num < MIN_AMOUNT) return null;
     if (num > MAX_AMOUNT) return MAX_AMOUNT;
     return Math.round(num * 100) / 100;
-  }, [amountStr]);
+  }, [payMode, rechargeQuote, amountStr]);
 
   const remainingDue = useMemo(() => {
     if (!customer || validAmount === null) return null;
     return Math.round((customer.balanceAmount - validAmount) * 100) / 100;
   }, [customer, validAmount]);
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  };
+
+  const handleSwitchAccount = () => {
+    try {
+      localStorage.removeItem(STORAGE_CUSTOMER_KEY);
+    } catch {}
+    setCustomer(null);
+    setActiveCustomerId("");
+    setNeedsLookup(true);
+  };
 
   const handlePayNow = async () => {
     if (!customer || !validAmount) return;
@@ -232,6 +416,8 @@ function PayContent() {
         body: JSON.stringify({
           customerDocId: customer.id,
           amount: validAmount,
+          mode: payMode,
+          packageId: payMode === "recharge" ? selectedPkgId : undefined,
         }),
       });
       const orderData = await orderRes.json();
@@ -264,7 +450,12 @@ function PayContent() {
         }
 
         if (result?.paymentDetails) {
-          await verifyCashfreeOrder(orderData.orderId, customer.id);
+          await verifyCashfreeOrder(
+            orderData.orderId,
+            customer.id,
+            payMode,
+            payMode === "recharge" ? selectedPkgId : undefined
+          );
         } else {
           setIsProcessing(false);
         }
@@ -284,7 +475,10 @@ function PayContent() {
         amount: orderData.amount,
         currency: orderData.currency || "INR",
         name: businessName,
-        description: `Account #${customer.customerId}`,
+        description:
+          payMode === "recharge" && selectedPackage
+            ? `${selectedPackage.name} • #${customer.customerId}`
+            : `Account #${customer.customerId}`,
         order_id: orderData.orderId,
         prefill: {
           name: customer.name,
@@ -306,6 +500,8 @@ function PayContent() {
                 paymentId: response.razorpay_payment_id,
                 signature: response.razorpay_signature,
                 customerDocId: customer.id,
+                mode: payMode,
+                packageId: payMode === "recharge" ? selectedPkgId : undefined,
               }),
             });
             const verifyData = await verifyRes.json();
@@ -319,6 +515,9 @@ function PayContent() {
                 paymentId: response.razorpay_payment_id,
                 amountPaid: verifyData.amountPaid ?? validAmount,
                 newBalance: verifyData.newBalance,
+                nxtActivated: verifyData.nxtActivated,
+                nxtMessage: verifyData.nxtMessage,
+                validity: verifyData.validity,
               });
             }
           } catch (e: any) {
@@ -342,12 +541,26 @@ function PayContent() {
     }
   };
 
+  if (needsLookup && !activeCustomerId) {
+    return (
+      <CustomerLookupCard
+        onSuccess={(docId) => {
+          try {
+            localStorage.setItem(STORAGE_CUSTOMER_KEY, docId);
+          } catch {}
+          setNeedsLookup(false);
+          setActiveCustomerId(docId);
+        }}
+      />
+    );
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-b from-orange-50/60 via-white to-slate-50 flex items-start justify-center pt-20 px-4">
         <div className="bg-white px-6 py-4 rounded-2xl shadow-sm border border-orange-100 flex items-center gap-3 text-slate-700 text-sm font-medium">
           <Loader2 className="w-5 h-5 text-orange-500 animate-spin" />
-          <span>Loading your bill details...</span>
+          <span>Loading your TV account...</span>
         </div>
       </div>
     );
@@ -362,9 +575,16 @@ function PayContent() {
               <AlertCircle className="w-6 h-6" />
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-lg font-bold text-slate-900">Unable to Open Payment Link</h2>
+              <h2 className="text-lg font-bold text-slate-900">Unable to Open Account</h2>
               <p className="text-slate-600 text-sm leading-relaxed">{fetchError}</p>
             </div>
+            <button
+              type="button"
+              onClick={handleSwitchAccount}
+              className="w-full py-2.5 text-xs font-semibold text-orange-600 border border-orange-200 rounded-xl hover:bg-orange-50"
+            >
+              Login with Customer ID &amp; Mobile
+            </button>
             <a
               href={`tel:+91${helpline}`}
               className="w-full inline-flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-semibold py-3.5 px-4 rounded-xl shadow-sm transition"
@@ -388,13 +608,29 @@ function PayContent() {
               <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center mx-auto">
                 <CheckCircle2 className="w-7 h-7 text-white" />
               </div>
-              <h2 className="text-xl font-bold tracking-tight">Payment Successful!</h2>
+              <h2 className="text-xl font-bold tracking-tight">
+                {paymentSuccess.nxtActivated ? "TV Recharged & Active!" : "Payment Successful!"}
+              </h2>
               <p className="text-xs text-emerald-50 font-medium">
-                చెల్లింపు పూర్తయింది • Balance updated instantly
+                {paymentSuccess.nxtActivated
+                  ? `Set-Top Box activated${paymentSuccess.validity ? ` until ${paymentSuccess.validity}` : ""}`
+                  : "చెల్లింపు పూర్తయింది • Balance updated instantly"}
               </p>
             </div>
 
-            <div className="p-6 space-y-5">
+            <div className="p-6 space-y-4">
+              {paymentSuccess.nxtMessage && (
+                <div
+                  className={`p-3 rounded-xl text-xs font-semibold border ${
+                    paymentSuccess.nxtActivated
+                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                      : "bg-amber-50 text-amber-800 border-amber-200"
+                  }`}
+                >
+                  {paymentSuccess.nxtMessage}
+                </div>
+              )}
+
               <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-3 text-sm">
                 <div className="flex justify-between items-center gap-2">
                   <span className="text-slate-500">Customer</span>
@@ -438,7 +674,7 @@ function PayContent() {
                   onClick={() => setPaymentSuccess(null)}
                   className="w-full py-2 text-xs font-semibold text-slate-500 hover:text-slate-900 transition cursor-pointer"
                 >
-                  Make another payment
+                  Back to Home
                 </button>
               </div>
             </div>
@@ -449,10 +685,38 @@ function PayContent() {
     );
   }
 
+  const now = new Date();
+  const isBoxActive = customer.expiryDate ? customer.expiryDate >= now : false;
+  const expiryLabel = customer.expiryDate
+    ? customer.expiryDate.toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "—";
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-orange-50/70 via-slate-50 to-white px-3 sm:px-6 pt-4 sm:pt-8 pb-10 antialiased">
-      <div className="max-w-[460px] w-full mx-auto space-y-4">
-        {/* Top Brand Header matching Sony Cable Orange + Navy Theme */}
+    <div className="min-h-screen bg-gradient-to-b from-orange-50/70 via-slate-50 to-white px-3 sm:px-6 pt-4 sm:pt-6 pb-10 antialiased">
+      <div className="max-w-[460px] w-full mx-auto space-y-3.5">
+        {/* Optional PWA Install App Banner */}
+        {installPrompt && (
+          <div className="bg-slate-900 text-white rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-md">
+            <div className="text-xs">
+              <p className="font-bold">Install {businessName} App</p>
+              <p className="text-[11px] text-slate-300">Fast 1-tap recharge &amp; box refresh</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleInstallPwa}
+              className="inline-flex items-center gap-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shrink-0 cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Install
+            </button>
+          </div>
+        )}
+
+        {/* Top Brand Header */}
         <header className="bg-white rounded-2xl px-4 py-3 shadow-sm border border-orange-100 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-orange-600 text-white flex items-center justify-center shadow-sm shrink-0">
@@ -465,140 +729,292 @@ function PayContent() {
                 </h1>
                 <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
               </div>
-              <p className="text-[11px] sm:text-xs text-slate-500 truncate">
-                Official Online Bill Payment Portal
-              </p>
+              <p className="text-[11px] text-slate-500 truncate">Customer Self-Service App</p>
             </div>
           </div>
 
-          <a
-            href={`tel:+91${helpline}`}
-            className="inline-flex items-center gap-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-xs font-semibold px-3 py-1.5 rounded-full transition shrink-0"
-          >
-            <Phone className="w-3.5 h-3.5" />
-            <span>Help</span>
-          </a>
-        </header>
-
-        {/* Main Checkout Card (Top-aligned, Responsive) */}
-        <main className="bg-white rounded-2xl shadow-[0_10px_35px_rgba(15,23,42,0.08)] border border-slate-200/90 overflow-hidden">
-          {/* Dark Navy Customer Summary Banner (matches Sony Cable theme) */}
-          <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-orange-300">
-                Customer Details
-              </p>
-              <h2 className="text-base sm:text-lg font-bold text-white truncate mt-0.5">
-                {customer.name}
-              </h2>
-              <p className="text-xs text-slate-300 mt-0.5 font-mono truncate">
-                ID: {customer.customerId}
-                {customer.mobile ? ` • ${customer.mobile}` : ""}
-              </p>
-            </div>
-
-            <div className="text-right shrink-0 bg-white/10 px-3.5 py-2 rounded-xl border border-white/15">
-              <p className="text-[10px] sm:text-[11px] font-medium text-slate-300">
-                Pending Due (బాకీ)
-              </p>
-              <p
-                className={`text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 ${
-                  customer.balanceAmount > 0 ? "text-orange-400" : "text-emerald-400"
-                }`}
-              >
-                ₹{customer.balanceAmount.toLocaleString("en-IN")}
-              </p>
-            </div>
-          </div>
-
-          {/* Payment Input & CTA */}
-          <div className="p-5 sm:p-6 space-y-4">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor="amount-input"
-                  className="text-xs sm:text-sm font-semibold text-slate-700"
-                >
-                  Pay Amount (చెల్లించాల్సిన మొత్తం)
-                </label>
-                {customer.balanceAmount > 0 && validAmount !== customer.balanceAmount && (
-                  <button
-                    type="button"
-                    onClick={() => setAmountStr(customer.balanceAmount.toFixed(0))}
-                    className="text-xs font-semibold text-orange-600 hover:text-orange-700 underline underline-offset-2 transition cursor-pointer"
-                  >
-                    Pay Full ₹{customer.balanceAmount.toLocaleString("en-IN")}
-                  </button>
-                )}
-              </div>
-
-              <div className="relative group">
-                <span className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-2xl font-bold text-orange-500 group-focus-within:text-orange-600 transition-colors">
-                  ₹
-                </span>
-                <input
-                  id="amount-input"
-                  type="number"
-                  inputMode="decimal"
-                  min={MIN_AMOUNT}
-                  max={MAX_AMOUNT}
-                  value={amountStr}
-                  onChange={(e) => setAmountStr(e.target.value.replace(/[^0-9.]/g, ""))}
-                  placeholder="0"
-                  className="w-full pl-10 pr-4 py-3.5 text-3xl font-bold tracking-tight tabular-nums text-slate-900 bg-orange-50/30 border-2 border-orange-200 rounded-xl focus:outline-none focus:bg-white focus:ring-4 focus:ring-orange-500/15 focus:border-orange-500 transition"
-                />
-              </div>
-
-              {validAmount !== null && remainingDue !== null && (
-                <div
-                  className={`flex items-center gap-2 text-xs font-medium px-3 py-2 rounded-lg border ${
-                    remainingDue === 0
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                      : remainingDue < 0
-                      ? "bg-sky-50 text-sky-700 border-sky-200"
-                      : "bg-amber-50 text-amber-800 border-amber-200"
-                  }`}
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {remainingDue === 0
-                      ? "Full pending due will be cleared"
-                      : remainingDue < 0
-                      ? `Includes ₹${Math.abs(remainingDue).toLocaleString("en-IN")} advance credit`
-                      : `Remaining due after payment: ₹${remainingDue.toLocaleString("en-IN")}`}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {payError && (
-              <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{payError}</span>
-              </div>
-            )}
-
+          <div className="flex items-center gap-1.5 shrink-0">
+            <a
+              href={`tel:+91${helpline}`}
+              className="inline-flex items-center gap-1 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-xs font-semibold px-2.5 py-1.5 rounded-full transition"
+            >
+              <Phone className="w-3.5 h-3.5" />
+              <span>Help</span>
+            </a>
             <button
               type="button"
-              disabled={!validAmount || isProcessing}
-              onClick={handlePayNow}
-              className="w-full min-h-[52px] flex items-center justify-center gap-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 active:scale-[0.99] disabled:from-slate-300 disabled:to-slate-300 disabled:text-slate-500 text-white font-bold py-3.5 px-5 rounded-xl shadow-md shadow-orange-500/25 transition-all text-sm sm:text-base cursor-pointer"
+              onClick={handleSwitchAccount}
+              title="Switch Customer"
+              className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
             >
-              {isProcessing ? (
-                <>
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                  <span>Processing securely...</span>
-                </>
-              ) : (
-                <>
-                  <Lock className="w-4 h-4 opacity-90" />
-                  <span className="tabular-nums">
-                    Pay ₹{validAmount ? validAmount.toLocaleString("en-IN") : 0} Now (చెల్లించండి)
-                  </span>
-                  <ArrowRight className="w-4 h-4 opacity-90" />
-                </>
-              )}
+              <LogOut className="w-3.5 h-3.5" />
             </button>
+          </div>
+        </header>
+
+        {/* Main Card */}
+        <main className="bg-white rounded-2xl shadow-[0_10px_35px_rgba(15,23,42,0.08)] border border-slate-200/90 overflow-hidden">
+          {/* Dark Navy Customer Banner */}
+          <div className="bg-slate-900 text-white px-5 py-4 space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                      isBoxActive
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
+                        : "bg-rose-500/20 text-rose-300 border border-rose-400/30"
+                    }`}
+                  >
+                    {isBoxActive ? "ACTIVE" : "EXPIRED"}
+                  </span>
+                  <span className="text-[11px] text-slate-300">Exp: {expiryLabel}</span>
+                </div>
+                <h2 className="text-base sm:text-lg font-bold text-white truncate mt-1">
+                  {customer.name}
+                </h2>
+                <p className="text-xs text-slate-300 font-mono truncate">
+                  ID: {customer.customerId}
+                  {customer.stbId ? ` • STB: ${customer.stbId}` : ""}
+                </p>
+              </div>
+
+              <div className="text-right shrink-0 bg-white/10 px-3.5 py-2 rounded-xl border border-white/15">
+                <p className="text-[10px] font-medium text-slate-300">Pending Due (బాకీ)</p>
+                <p
+                  className={`text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 ${
+                    customer.balanceAmount > 0 ? "text-orange-400" : "text-emerald-400"
+                  }`}
+                >
+                  ₹{customer.balanceAmount.toLocaleString("en-IN")}
+                </p>
+              </div>
+            </div>
+
+            {/* 2-Tab Navigation */}
+            <div className="grid grid-cols-2 gap-1.5 bg-white/10 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setActiveTab("pay")}
+                className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  activeTab === "pay" ? "bg-orange-500 text-white shadow" : "text-slate-300"
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5" />
+                Recharge &amp; Pay
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab("support")}
+                className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                  activeTab === "support" ? "bg-orange-500 text-white shadow" : "text-slate-300"
+                }`}
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Refresh &amp; Help
+              </button>
+            </div>
+          </div>
+
+          <div className="p-5 sm:p-6 space-y-4">
+            {activeTab === "support" ? (
+              <CustomerSupportTab customerDocId={customer.id} hasStb={Boolean(customer.stbId)} />
+            ) : (
+              <>
+                {nxtPackages.length > 0 && customer.stbId && (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPayMode("recharge")}
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                        payMode === "recharge"
+                          ? "bg-orange-50 border-orange-500 text-orange-700"
+                          : "bg-slate-50 border-slate-200 text-slate-600"
+                      }`}
+                    >
+                      Self-Recharge TV
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPayMode("due_only")}
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                        payMode === "due_only"
+                          ? "bg-orange-50 border-orange-500 text-orange-700"
+                          : "bg-slate-50 border-slate-200 text-slate-600"
+                      }`}
+                    >
+                      Pay Old Due Only
+                    </button>
+                  </div>
+                )}
+
+                {payMode === "recharge" && nxtPackages.length > 0 ? (
+                  <div className="space-y-3">
+                    <label className="text-xs font-semibold text-slate-700 block">
+                      Select TV Pack (ప్యాక్ ఎంచుకోండి)
+                    </label>
+                    <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                      {nxtPackages.map((pkg) => {
+                        const isSelected = pkg.id === selectedPkgId;
+                        const isCurrent =
+                          customer.packageName &&
+                          pkg.name.toLowerCase() === customer.packageName.toLowerCase();
+                        return (
+                          <button
+                            key={pkg.id}
+                            type="button"
+                            onClick={() => setSelectedPkgId(pkg.id)}
+                            className={`w-full text-left p-3 rounded-xl border-2 flex items-center justify-between gap-2 transition cursor-pointer ${
+                              isSelected
+                                ? "border-orange-500 bg-orange-50/50"
+                                : "border-slate-200 hover:border-orange-200"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-sm text-slate-900">{pkg.name}</span>
+                                {isCurrent && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                                    Current
+                                  </span>
+                                )}
+                                {pkg.isHd && (
+                                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">
+                                    HD Box Only
+                                  </span>
+                                )}
+                              </div>
+                              {pkg.description && (
+                                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                  {pkg.description}
+                                </p>
+                              )}
+                            </div>
+                            <span className="font-black text-base text-slate-900 shrink-0">
+                              ₹{pkg.price}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {rechargeQuote && (
+                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-xs">
+                        <div className="flex justify-between text-slate-600">
+                          <span>Selected Pack</span>
+                          <span className="font-bold">₹{rechargeQuote.packagePrice}</span>
+                        </div>
+                        {rechargeQuote.pendingDue > 0 && (
+                          <div className="flex justify-between text-amber-700 font-semibold">
+                            <span>Old Pending Due (₹0 Rule)</span>
+                            <span>+ ₹{rechargeQuote.pendingDue}</span>
+                          </div>
+                        )}
+                        {rechargeQuote.advanceCredit > 0 && (
+                          <div className="flex justify-between text-emerald-700 font-semibold">
+                            <span>Advance Credit Applied</span>
+                            <span>- ₹{rechargeQuote.advanceCredit}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between pt-2 border-t border-slate-200 text-sm font-black text-slate-900">
+                          <span>Total Payable (చెల్లించాల్సింది)</span>
+                          <span className="text-orange-600">₹{rechargeQuote.payableAmount}</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor="amount-input"
+                        className="text-xs sm:text-sm font-semibold text-slate-700"
+                      >
+                        Pay Amount (చెల్లించాల్సిన మొత్తం)
+                      </label>
+                      {customer.balanceAmount > 0 && validAmount !== customer.balanceAmount && (
+                        <button
+                          type="button"
+                          onClick={() => setAmountStr(customer.balanceAmount.toFixed(0))}
+                          className="text-xs font-semibold text-orange-600 hover:text-orange-700 underline underline-offset-2 transition cursor-pointer"
+                        >
+                          Pay Full ₹{customer.balanceAmount.toLocaleString("en-IN")}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="relative group">
+                      <span className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-2xl font-bold text-orange-500">
+                        ₹
+                      </span>
+                      <input
+                        id="amount-input"
+                        type="number"
+                        inputMode="decimal"
+                        min={MIN_AMOUNT}
+                        max={MAX_AMOUNT}
+                        value={amountStr}
+                        onChange={(e) => setAmountStr(e.target.value.replace(/[^0-9.]/g, ""))}
+                        placeholder="0"
+                        className="w-full pl-10 pr-4 py-3.5 text-3xl font-bold tracking-tight tabular-nums text-slate-900 bg-orange-50/30 border-2 border-orange-200 rounded-xl focus:outline-none focus:bg-white focus:ring-4 focus:ring-orange-500/15 focus:border-orange-500 transition"
+                      />
+                    </div>
+
+                    {validAmount !== null && remainingDue !== null && (
+                      <div
+                        className={`flex items-center gap-2 text-xs font-medium px-3 py-2 rounded-lg border ${
+                          remainingDue === 0
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : remainingDue < 0
+                            ? "bg-sky-50 text-sky-700 border-sky-200"
+                            : "bg-amber-50 text-amber-800 border-amber-200"
+                        }`}
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {remainingDue === 0
+                            ? "Full pending due will be cleared"
+                            : remainingDue < 0
+                            ? `Includes ₹${Math.abs(remainingDue).toLocaleString("en-IN")} advance credit`
+                            : `Remaining due after payment: ₹${remainingDue.toLocaleString("en-IN")}`}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {payError && (
+                  <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{payError}</span>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  disabled={!validAmount || isProcessing}
+                  onClick={handlePayNow}
+                  className="w-full min-h-[52px] flex items-center justify-center gap-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 active:scale-[0.99] disabled:from-slate-300 disabled:to-slate-300 disabled:text-slate-500 text-white font-bold py-3.5 px-5 rounded-xl shadow-md shadow-orange-500/25 transition-all text-sm sm:text-base cursor-pointer"
+                >
+                  {isProcessing ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      <span>Processing securely...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-4 h-4 opacity-90" />
+                      <span className="tabular-nums">
+                        {payMode === "recharge"
+                          ? `Pay ₹${validAmount ? validAmount.toLocaleString("en-IN") : 0} & Activate TV`
+                          : `Pay ₹${validAmount ? validAmount.toLocaleString("en-IN") : 0} Now`}
+                      </span>
+                      <ArrowRight className="w-4 h-4 opacity-90" />
+                    </>
+                  )}
+                </button>
+              </>
+            )}
 
             <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 flex-wrap">
@@ -621,18 +1037,17 @@ function PayContent() {
                 className="text-orange-600 hover:text-orange-700 font-semibold inline-flex items-center gap-1 transition"
               >
                 <BookOpen className="w-3.5 h-3.5" />
-                <span>View Passbook (పాస్‌బుక్)</span>
+                <span>Passbook (పాస్‌బుక్)</span>
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </a>
             </div>
           </div>
         </main>
 
-        {/* Trust & Policy Footer */}
         <div className="space-y-1.5 text-center pt-1">
           <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>100% Secure Payment • Instant Balance Update</span>
+            <span>100% Secure Payment • Instant Balance &amp; TV Update</span>
           </p>
           <PolicyFooter />
         </div>
