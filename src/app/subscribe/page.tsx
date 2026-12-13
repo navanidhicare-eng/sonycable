@@ -126,9 +126,17 @@ function SubscribeContent() {
         const res = await fetch(
           `/api/saas/tenant-info?tenantId=${encodeURIComponent(tenantId)}`
         );
-        const info = await res.json();
+        const contentType = res.headers.get("content-type") || "";
+        const info = contentType.includes("application/json")
+          ? await res.json()
+          : null;
         if (!res.ok || !info?.tenant) {
-          setError(info?.error || "Operator account not found.");
+          setError(
+            info?.error ||
+              (res.ok
+                ? "Operator account not found."
+                : "Unable to load subscription details right now. Please try again.")
+          );
           setLoading(false);
           return;
         }
