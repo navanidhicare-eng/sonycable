@@ -1,99 +1,18 @@
-import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
-import {
-  getRazorpayClient,
-  getRazorpayCredentials,
-  recordVerifiedRazorpayPayment,
-  verifyHmacSignature,
-} from "@/lib/razorpay-server";
-import { executeSelfRechargeFulfillment } from "@/lib/payments/self-recharge";
+import { NextRequest } from "next/server";
+import { POST as unifiedVerifyPost } from "@/app/api/payments/verify/route";
 
 export async function POST(req: NextRequest) {
+  const rawBody = await req.text();
+  let parsed: Record<string, any> = {};
   try {
-    const body = await req.json();
-    const razorpay_order_id = (body?.razorpay_order_id || "").toString().trim();
-    const razorpay_payment_id = (body?.razorpay_payment_id || "").toString().trim();
-    const razorpay_signature = (body?.razorpay_signature || "").toString().trim();
-    const customerDocId = (body?.customerDocId || "").toString().trim();
-
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !customerDocId) {
-      return NextResponse.json({ error: "Missing verification parameters." }, { status: 400 });
-    }
-
-    const { keySecret } = getRazorpayCredentials();
-    const isValid = verifyHmacSignature(
-      `${razorpay_order_id}|${razorpay_payment_id}`,
-      razorpay_signature,
-      keySecret
-    );
-
-    if (!isValid) {
-      return NextResponse.json({ error: "Invalid payment signature." }, { status: 400 });
-    }
-
-    // Fetch authoritative payment details from Razorpay SDK so amount cannot be spoofed
-    const razorpay = getRazorpayClient();
-    const payData: any = await razorpay.payments.fetch(razorpay_payment_id);
-
-    if (!payData?.id) {
-      return NextResponse.json({ error: "Could not verify payment with Razorpay." }, { status: 502 });
-    }
-
-    if (payData.status !== "captured" && payData.status !== "authorized") {
-      return NextResponse.json(
-        { error: `Payment is in "${payData.status}" state.` },
-        { status: 400 }
-      );
-    }
-
-    const authoritativeDocId = payData.notes?.customerDocId || customerDocId;
-    const amountInRupees = Number(payData.amount) / 100;
-
-    const result = await recordVerifiedRazorpayPayment({
-      paymentId: razorpay_payment_id,
-      orderId: razorpay_order_id,
-      customerDocId: authoritativeDocId,
-      amountInRupees,
-      method: (payData.method || "UPI").toString().toUpperCase(),
-      source: "checkout_verify",
-    });
-
-    const intentSnap = await getDoc(doc(db, "payment_intents", razorpay_order_id)).catch(() => null);
-    const intentPkg =
-      intentSnap?.exists() && intentSnap.data()?.mode === "recharge"
-        ? String(intentSnap.data()?.packageId || "")
-        : "";
-
-    if (intentPkg) {
-      const safeRzpId = razorpay_payment_id.replace(/[^a-zA-Z0-9_-]/g, "");
-      const nxtOutcome = await executeSelfRechargeFulfillment({
-        paymentDocId: `rzp_${safeRzpId}`,
-        customerDocId: authoritativeDocId,
-        packageId: intentPkg,
-        amountPaid: result.amountPaid,
-      });
-      return NextResponse.json({
-        success: true,
-        ...result,
-        paymentId: razorpay_payment_id,
-        newBalance: nxtOutcome.finalBalance,
-        nxtActivated: nxtOutcome.nxtActivated,
-        nxtMessage: nxtOutcome.nxtMessage,
-        validity: nxtOutcome.validity,
-      });
-    }
-
-    return NextResponse.json({
-      success: true,
-      ...result,
-      paymentId: razorpay_payment_id,
-    });
-  } catch (err: any) {
-    console.error("verify payment error:", err);
-    return NextResponse.json(
-      { error: err?.message || "Verification failed." },
-      { status: 500 }
-    );
+    parsed = rawBody ? JSON.parse(rawBody) : {};
+  } catch {
+    parsed = {};
   }
+  const forwarded = new NextRequest(req.url, {
+    method: "POST",
+    headers: req.headers,
+    body: JSON.stringify({ ...parsed, provider: "razorpay" }),
+  });
+  return unifiedVerifyPost(forwarded);
 }

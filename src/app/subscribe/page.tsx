@@ -2,11 +2,8 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
 import {
   buildSaasPlansConfig,
-  fetchLiveSaasPlans,
   SaasPlanConfig,
   SaasPlansConfig,
 } from "@/lib/saas-plans";
@@ -126,32 +123,32 @@ function SubscribeContent() {
         return;
       }
       try {
-        const [livePlans, snap] = await Promise.all([
-          fetchLiveSaasPlans(),
-          getDoc(doc(db, "tenants", tenantId)),
-        ]);
-        setPlansConfig(livePlans);
-        if (!snap.exists()) {
-          setError("Operator account not found.");
+        const res = await fetch(
+          `/api/saas/tenant-info?tenantId=${encodeURIComponent(tenantId)}`
+        );
+        const info = await res.json();
+        if (!res.ok || !info?.tenant) {
+          setError(info?.error || "Operator account not found.");
           setLoading(false);
           return;
         }
-        const d = snap.data();
-        const rawDate = d.validUntil || d.trialEndsAt;
-        const validUntil =
-          rawDate && typeof rawDate.toDate === "function" ? rawDate.toDate() : null;
+        if (info.plans) {
+          setPlansConfig(info.plans);
+        }
+        const t = info.tenant;
+        const validUntil = t.validUntil ? new Date(t.validUntil) : null;
 
         setTenant({
-          id: snap.id,
-          businessName: (d.businessName || "CableKhata Operator").toString(),
-          ownerName: (d.ownerName || "Operator").toString(),
-          ownerEmail: (d.ownerEmail || "").toString(),
-          status: (d.status || "trial").toString(),
-          validUntil,
+          id: String(t.id),
+          businessName: String(t.businessName || "CableKhata Operator"),
+          ownerName: String(t.ownerName || "Operator"),
+          ownerEmail: String(t.ownerEmail || ""),
+          status: String(t.status || "trial"),
+          validUntil: validUntil && !isNaN(validUntil.getTime()) ? validUntil : null,
         });
 
         if (returnOrderId) {
-          await verifyOrder(returnOrderId, snap.id, initialPlan);
+          await verifyOrder(returnOrderId, String(t.id), initialPlan);
         }
       } catch (e: any) {
         setError(e?.message || "Failed to load subscription account.");

@@ -6,6 +6,7 @@ import { db } from "@/lib/firebase";
 import { fetchLiveSaasPlans, SaasPlansConfig } from "@/lib/saas-plans";
 import { collection, doc, onSnapshot, Timestamp, updateDoc } from "firebase/firestore";
 import {
+  Activity,
   ArrowRight,
   Building2,
   CalendarClock,
@@ -14,10 +15,8 @@ import {
   IndianRupee,
   Loader2,
   MessageCircle,
-  Phone,
   ShieldAlert,
   Sparkles,
-  Tv,
   Users,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -240,12 +239,20 @@ export default function SuperAdminDashboard() {
           </div>
         </div>
 
-        <Link href="/dashboard/saas-operators">
-          <Button className="bg-[#0F2A44] hover:bg-[#163a5c] text-white gap-2">
-            Manage All Operators
-            <ArrowRight className="h-4 w-4" />
-          </Button>
-        </Link>
+        <div className="flex items-center gap-2">
+          <Link href="/dashboard/logs">
+            <Button variant="outline" className="gap-2 border-slate-300">
+              <Activity className="h-4 w-4 text-slate-700" />
+              System Logs
+            </Button>
+          </Link>
+          <Link href="/dashboard/saas-operators">
+            <Button className="bg-[#0F2A44] hover:bg-[#163a5c] text-white gap-2">
+              Manage All Operators
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* KPI Cards */}

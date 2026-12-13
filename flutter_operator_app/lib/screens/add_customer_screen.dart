@@ -5,7 +5,9 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../models/ap_locations.dart';
 import '../services/sound_service.dart';
+import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/barcode_scanner_modal.dart';
 
 class AddCustomerScreen extends StatefulWidget {
@@ -92,20 +94,16 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
 
   Future<void> _loadAreasAndPackages() async {
     try {
-      final areasSnap = await FirebaseFirestore.instance
-          .collection('areas')
-          .where('operatorUid', isEqualTo: widget.operatorUid)
-          .get();
+      final targetAdmin = TenantQueries.resolveAdminId(widget.adminId);
+      final areasSnap = await TenantQueries.areasGet(targetAdmin);
       final Set<String> areaSet = {};
       for (var d in areasSnap.docs) {
-        final name = (d.data()['name'] ?? d.data()['areaName'] ?? d.id).toString().trim();
+        final data = d.data() as Map<String, dynamic>;
+        final name = (data['name'] ?? data['areaName'] ?? d.id).toString().trim();
         if (name.isNotEmpty) areaSet.add(name);
       }
 
-      final packagesSnap = await FirebaseFirestore.instance
-          .collection('packages')
-          .where('operatorUid', isEqualTo: widget.operatorUid)
-          .get();
+      final packagesSnap = await TenantQueries.packagesGet(targetAdmin);
       final pkgList = packagesSnap.docs.map((d) => CablePackage.fromFirestore(d)).toList();
 
       final dthLocSnap = await FirebaseFirestore.instance.collection('dth_locations').get();
@@ -133,11 +131,9 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
 
   Future<void> _scanBarcodeFor({required bool isStb}) async {
     if (kIsWeb) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Barcode camera scan is optimized for Android mobile. Please enter ${isStb ? 'STB ID' : 'VC Number'} manually on Web."),
-          backgroundColor: AppColors.info,
-        ),
+      AppFeedback.info(
+        context,
+        "Camera scan works on Android mobile. Enter ${isStb ? 'STB ID' : 'VC Number'} manually on Web.",
       );
       return;
     }
@@ -215,9 +211,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       landmark = _landmarkController.text.trim();
 
       if (district.isEmpty || mandal.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Please select District and Mandal"), backgroundColor: AppColors.danger),
-        );
+        AppFeedback.error(context, "Please select District and Mandal.");
         return;
       }
       if (village.isEmpty) {
@@ -227,9 +221,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
     } else {
       area = _isCustomArea ? _customAreaController.text.trim() : (_selectedArea ?? "");
       if (area.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Please select or enter an Area / Line"), backgroundColor: AppColors.danger),
-        );
+        AppFeedback.error(context, "Please select or enter an Area / Line.");
         return;
       }
     }
@@ -249,12 +241,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       if (stbId.isEmpty && gtplId.isEmpty && _customerIdController.text.trim().isEmpty) {
         if (mounted) {
           setState(() => _isSubmitting = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("Please enter STB ID or STB VC Number"),
-              backgroundColor: AppColors.danger,
-            ),
-          );
+          AppFeedback.error(context, "Please enter STB ID or STB VC Number.");
         }
         return;
       }
@@ -275,11 +262,9 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       if (hasDup) {
         if (mounted) {
           setState(() => _isSubmitting = false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text("A customer with Customer ID '$customerId' already exists!"),
-              backgroundColor: AppColors.danger,
-            ),
+          AppFeedback.error(
+            context,
+            "Customer ID '$customerId' already exists.",
           );
         }
         return;
@@ -345,21 +330,14 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
       SoundService.playSuccessSound();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Customer '$name' added successfully! ✅"),
-            backgroundColor: AppColors.success,
-          ),
-        );
+        AppFeedback.success(context, "Customer '$name' added.");
         Navigator.pop(context, true);
       }
     } catch (e) {
       debugPrint("Error saving customer: $e");
       if (mounted) {
         setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Failed to save: $e"), backgroundColor: AppColors.danger),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     }
   }

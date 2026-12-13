@@ -5,6 +5,7 @@ import '../models/customer.dart';
 import '../models/ap_locations.dart';
 import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/barcode_scanner_modal.dart';
 
 class EditCustomerScreen extends StatefulWidget {
@@ -183,12 +184,7 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
   Future<void> _saveCustomer() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Customer name is required"),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+      AppFeedback.error(context, "Customer name is required.");
       return;
     }
 
@@ -248,23 +244,13 @@ class _EditCustomerScreenState extends State<EditCustomerScreen> {
           .update(updateData);
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Customer details updated successfully! ✅"),
-            backgroundColor: AppColors.success,
-          ),
-        );
+        AppFeedback.success(context, "Customer details updated.");
         Navigator.pop(context, true);
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Failed to update: $e"),
-            backgroundColor: AppColors.danger,
-          ),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     }
   }

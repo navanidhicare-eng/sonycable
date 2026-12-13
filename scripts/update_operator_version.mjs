@@ -30,15 +30,21 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.33',
-    latestVersion: '1.0.33',
-    buildNumber: 2035,
+    version: '1.0.36',
+    latestVersion: '1.0.36',
+    buildNumber: 2038,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
-    releaseNotes: '• Strict multi-tenant security for Customer Ledger & Web Dashboard\n• Improved tenant isolation across payments, recharges & DishTV requests',
+    releaseNotes:
+      '• Cleaner, consistent font and responsive layout across all phone sizes\n' +
+      '• Simplified 4-tab bottom bar (Dashboard, Customers, Reminders, Collections)\n' +
+      '• New top status alerts and modern confirmation dialogs\n' +
+      '• Bigger, smoother Package, Line, and NXT Digital Pack picker\n' +
+      '• Added 6-digit Email OTP signup verification & stricter account isolation\n' +
+      '• Added live app version display in Menu and Profile',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.33+2035 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.36+2038 successfully!');
   process.exit(0);
 }
 

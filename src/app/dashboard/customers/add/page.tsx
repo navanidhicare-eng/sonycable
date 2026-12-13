@@ -24,7 +24,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
 import { PlusCircle, Loader2, CalendarIcon } from "lucide-react";
-import { db, auth } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { collection, addDoc, query, where, onSnapshot, getDocs, Timestamp } from "firebase/firestore";
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/hooks/useAuth";
@@ -32,7 +32,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
 import { format } from "date-fns";
-import { createUserWithEmailAndPassword } from "firebase/auth";
 import { buildLocationsFromDocs, CustomLocation } from "@/lib/apLocations";
 
 // ── Schema ─────────────────────────────────────────────────────────────────────
@@ -203,21 +202,7 @@ export default function AddCustomerPage() {
         expiryDate.setDate(expiryDate.getDate() + 30);
       }
 
-      let customerAuthUid: string | undefined;
-      try {
-        const cred = await createUserWithEmailAndPassword(auth, `${data.mobileNumber}@sonycable.local`, "12345678");
-        customerAuthUid = cred.user.uid;
-      } catch (authError: any) {
-        if (authError.code === "auth/email-already-in-use") {
-          toast({ variant: "destructive", title: "Login Exists", description: "A login with this mobile number already exists." });
-          setIsSubmitting(false);
-          return;
-        }
-        throw authError;
-      }
-
       await addDoc(collection(db, "customers"), {
-        uid: customerAuthUid,
         customerType: data.customerType,
         name: data.customerName,
         mobile: data.mobileNumber,
@@ -232,6 +217,7 @@ export default function AddCustomerPage() {
         gtplId: data.gtplId ? data.gtplId.trim() : null,
         createdAt: Timestamp.fromDate(new Date()),
         userId: user.uid,
+        adminId: user.uid,
         lastRechargeDate: data.lastRechargeDate ? Timestamp.fromDate(data.lastRechargeDate) : null,
         expiryDate: expiryDate ? Timestamp.fromDate(expiryDate) : null,
         connectionReference: data.connectionReference || null,
@@ -239,7 +225,7 @@ export default function AddCustomerPage() {
         passwordChangeRequired: true,
       });
 
-      toast({ title: "Customer Added & Login Created", description: `${data.customerName} has been successfully added.` });
+      toast({ title: "Customer Added", description: `${data.customerName} has been successfully added.` });
       router.push("/dashboard/customers");
     } catch (error) {
       console.error(error);

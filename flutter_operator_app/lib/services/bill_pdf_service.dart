@@ -7,6 +7,8 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/customer.dart';
+import '../widgets/app_feedback.dart';
+import 'tenant_queries.dart';
 import 'whatsapp_service.dart';
 
 class BillPdfService {
@@ -687,12 +689,7 @@ class BillPdfService {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Error generating bill PDF: $e"),
-            backgroundColor: const Color(0xFFDC2626),
-          ),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     }
   }
@@ -730,12 +727,7 @@ class BillPdfService {
       );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Error previewing bill: $e"),
-            backgroundColor: const Color(0xFFDC2626),
-          ),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     }
   }
@@ -1118,13 +1110,28 @@ class BillPdfService {
           maxChildSize: 0.92,
           expand: false,
           builder: (_, scrollController) {
+            final effectiveAdminId = customer.adminId.isNotEmpty ? customer.adminId : null;
             return StreamBuilder<QuerySnapshot>(
-              stream: FirebaseFirestore.instance
-                  .collection('payments')
-                  .where('customerId', isEqualTo: customer.id)
-                  .snapshots(),
+              stream: TenantQueries.paymentsStream(effectiveAdminId),
               builder: (context, snapshot) {
-                final docs = snapshot.data?.docs ?? [];
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        "Unable to load payments: ${snapshot.error}",
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xFFDC2626), fontSize: 13),
+                      ),
+                    ),
+                  );
+                }
+
+                final docs = (snapshot.data?.docs ?? []).where((d) {
+                  final data = d.data() as Map<String, dynamic>;
+                  final cid = (data['customerId'] ?? '').toString().trim();
+                  return cid == customer.id || (customer.customerId.isNotEmpty && cid == customer.customerId);
+                }).toList();
 
                 // Parse and sort newest payments first
                 final List<Map<String, dynamic>> payments = [];

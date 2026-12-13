@@ -5,7 +5,7 @@ export default function TermsPage() {
     <PolicyPageShell title="Terms and Conditions">
       <p>
         Welcome to <strong>SONY CABLE &amp; DTH SERVICE</strong> (accessible at{" "}
-        <code>https://sony.navanidhi.org</code>). By accessing this portal or making an online bill
+        <code>https://cablekhata.navanidhi.org</code>). By accessing this portal or making an online bill
         payment, you agree to be bound by these Terms and Conditions.
       </p>
       <h2 className="text-base font-bold text-slate-900 pt-2">1. Services</h2>

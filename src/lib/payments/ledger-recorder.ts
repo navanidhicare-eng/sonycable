@@ -1,5 +1,4 @@
-import { db } from "@/lib/firebase";
-import { doc, runTransaction, Timestamp } from "firebase/firestore";
+import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
 import { PaymentProviderName, PaymentValidationError } from "./types";
 
 export interface RecordGatewayPaymentParams {
@@ -22,7 +21,7 @@ export interface RecordGatewayPaymentResult {
 }
 
 /**
- * Atomically and idempotently records a verified payment in Firestore.
+ * Atomically and idempotently records a verified payment in Firestore via Admin SDK.
  * Uses deterministic doc ID `<prefix>_<paymentId>` so concurrent checkout verify
  * and async webhook calls can never deduct a customer's balance twice.
  */
@@ -35,28 +34,29 @@ export async function recordVerifiedGatewayPayment(
     throw new PaymentValidationError("Invalid payment parameters for ledger recording.", 400);
   }
 
+  const adminDb = getAdminDb();
   const prefix = provider === "cashfree" ? "cf" : "rzp";
   const safePaymentId = paymentId.replace(/[^a-zA-Z0-9_-]/g, "");
   const paymentDocId = `${prefix}_${safePaymentId}`;
-  const paymentRef = doc(db, "payments", paymentDocId);
-  const customerRef = doc(db, "customers", customerDocId);
+  const paymentRef = adminDb.collection("payments").doc(paymentDocId);
+  const customerRef = adminDb.collection("customers").doc(customerDocId);
 
   const providerLabel = provider === "cashfree" ? "Cashfree" : "Razorpay";
 
-  return await runTransaction(db, async (tx) => {
+  return await adminDb.runTransaction(async (tx) => {
     const existingPayment = await tx.get(paymentRef);
     const customerSnap = await tx.get(customerRef);
 
-    if (!customerSnap.exists()) {
+    if (!customerSnap.exists) {
       throw new PaymentValidationError(`Customer document ${customerDocId} not found.`, 404);
     }
 
-    const custData = customerSnap.data();
+    const custData = customerSnap.data() || {};
     const currentBalance = Number(custData.balanceAmount ?? 0);
     const customerName = (custData.name || "Customer").toString();
 
-    if (existingPayment.exists()) {
-      const prevData = existingPayment.data();
+    if (existingPayment.exists) {
+      const prevData = existingPayment.data() || {};
       return {
         alreadyRecorded: true,
         newBalance: currentBalance,
@@ -71,7 +71,7 @@ export async function recordVerifiedGatewayPayment(
 
     tx.update(customerRef, {
       balanceAmount: newBalance,
-      updatedAt: Timestamp.now(),
+      updatedAt: AdminTimestamp.now(),
     });
 
     tx.set(paymentRef, {
@@ -82,7 +82,7 @@ export async function recordVerifiedGatewayPayment(
       newBalance,
       method: `${providerLabel} (${method || "UPI"})`,
       collectedBy: `online_${provider}`,
-      collectionDate: Timestamp.now(),
+      collectionDate: AdminTimestamp.now(),
       adminId: custData.adminId || custData.userId || "",
       gatewayProvider: provider,
       gatewayPaymentId: paymentId,

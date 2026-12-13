@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../firebase_options.dart';
@@ -14,6 +15,8 @@ import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../services/nxt_digital_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_confirm_dialog.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/action_modals.dart';
 import '../widgets/feature_spotlight_tour.dart';
 import '../widgets/nxt_digital_modals.dart';
@@ -55,10 +58,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _hasPaymentGateway = false;
   String _gatewayProvider = '';
   bool _hasNxtActive = false;
+  String _appVersion = '';
 
   @override
   void initState() {
     super.initState();
+    _loadAppVersion();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       UpdateService.checkOnStartup(context);
       _maybeShowExpiryReminder();
@@ -67,6 +72,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       _loadIntegrationHealth();
     });
     widget.authService.addListener(_onAuthChanged);
+  }
+
+  Future<void> _loadAppVersion() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      if (mounted) {
+        setState(() {
+          _appVersion = 'v${info.version} (${info.buildNumber})';
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadIntegrationHealth() async {
@@ -282,49 +298,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  void _confirmLogout(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: AppColors.border),
-        ),
-        title: const Row(
-          children: [
-            Icon(Icons.logout_rounded, color: AppColors.primary),
-            SizedBox(width: 8),
-            Text(
-              "Sign Out",
-              style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 18),
-            ),
-          ],
-        ),
-        content: const Text(
-          "Are you sure you want to sign out from CableKhata app?",
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text("Cancel", style: TextStyle(color: AppColors.textMuted)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              Navigator.of(context).pop(); // close drawer
-              widget.authService.logout();
-            },
-            child: const Text("Logout", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          ),
-        ],
-      ),
+  Future<void> _confirmLogout(BuildContext context) async {
+    final confirmed = await AppConfirmDialog.show(
+      context,
+      icon: Icons.logout_rounded,
+      title: "Sign Out?",
+      message: "You will need to log in again to access your customers and collections.",
+      confirmLabel: "Sign Out",
+      isDestructive: true,
     );
+    if (confirmed == true && context.mounted) {
+      Navigator.of(context).pop(); // close drawer
+      widget.authService.logout();
+    }
   }
 
   Widget _buildSidebarHealthPill({
@@ -504,7 +490,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final operatorMobile = operator?.mobile.isNotEmpty == true ? operator!.mobile : "9010737882";
     final areasCount = operator?.areas.length ?? 0;
     final sub = widget.authService.subscription;
-    final daysLeft = sub?.daysRemaining ?? 0;
     final isTrial = sub?.status == 'trial' || sub?.plan == 'trial';
 
     return Drawer(
@@ -676,7 +661,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ],
                           ),
                         ),
-                        const Icon(Icons.chevron_right_rounded, size: 18, color: Colors.white70),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              "Profile",
+                              style: GoogleFonts.plusJakartaSans(
+                                color: Colors.white70,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 2),
+                            const Icon(Icons.chevron_right_rounded, size: 17, color: Colors.white70),
+                          ],
+                        ),
                       ],
                     ),
                   ),
@@ -699,7 +698,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         active: _hasPaymentGateway,
                         statusText: _hasPaymentGateway
                             ? (_gatewayProvider.isNotEmpty ? _gatewayProvider : "Active")
-                            : "Not Set",
+                            : "Tap to Setup",
                         icon: Icons.qr_code_2_rounded,
                         onTap: () async {
                           Navigator.pop(context);
@@ -720,7 +719,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _buildSidebarHealthPill(
                         label: "NXT Portal",
                         active: _hasNxtActive,
-                        statusText: _hasNxtActive ? "Active" : "Not Set",
+                        statusText: _hasNxtActive ? "Active" : "Tap to Setup",
                         icon: Icons.satellite_alt_rounded,
                         onTap: () async {
                           Navigator.pop(context);
@@ -751,39 +750,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   },
                 ),
                 _buildDrawerItem(
-                  icon: Icons.people_alt_rounded,
-                  label: "Customers Directory",
-                  isActive: _currentTabIndex == 1,
-                  onTap: () {
-                    Navigator.pop(context);
-                    setState(() => _currentTabIndex = 1);
-                  },
-                ),
-                _buildDrawerItem(
-                  icon: Icons.notifications_active_rounded,
-                  label: "Recharge Reminders",
-                  isActive: _currentTabIndex == 2,
-                  onTap: () {
-                    Navigator.pop(context);
-                    setState(() => _currentTabIndex = 2);
-                  },
-                ),
-                _buildDrawerItem(
                   icon: Icons.message_rounded,
                   label: "Customer Complaints",
-                  isActive: _currentTabIndex == 3,
+                  iconColor: const Color(0xFFD97706),
                   onTap: () {
                     Navigator.pop(context);
-                    setState(() => _currentTabIndex = 3);
-                  },
-                ),
-                _buildDrawerItem(
-                  icon: Icons.history_rounded,
-                  label: "My Collections History",
-                  isActive: _currentTabIndex == 4,
-                  onTap: () {
-                    Navigator.pop(context);
-                    setState(() => _currentTabIndex = 4);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ComplaintsScreen(
+                          operatorName: operatorName,
+                          operatorUid: widget.authService.currentUser?.uid ?? "",
+                        ),
+                      ),
+                    );
                   },
                 ),
                 _buildDrawerItem(
@@ -909,59 +889,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   },
                 ),
 
-                _buildDrawerSectionHeader("ACCOUNT & PLAN"),
-                _buildDrawerItem(
-                  icon: Icons.workspace_premium_rounded,
-                  label: "My Plan / Renew Subscription",
-                  iconColor: AppColors.primary,
-                  trailing: sub != null
-                      ? Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: daysLeft <= 3 ? AppColors.dangerBg : AppColors.primaryBg,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: daysLeft <= 3 ? AppColors.dangerBorder : AppColors.primaryBorder,
-                            ),
-                          ),
-                          child: Text(
-                            daysLeft > 0 ? "${daysLeft}d" : "Renew",
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: daysLeft <= 3 ? AppColors.danger : AppColors.primary,
-                            ),
-                          ),
-                        )
-                      : null,
-                  onTap: () {
-                    Navigator.pop(context);
-                    final adminId = operator?.adminId.isNotEmpty == true
-                        ? operator!.adminId
-                        : (widget.authService.currentUser?.uid ?? '');
-                    if (adminId.isNotEmpty) {
-                      const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
-                      final baseUrl = definedBaseUrl.isNotEmpty
-                          ? definedBaseUrl
-                          : ((DefaultFirebaseOptions.isStaging || (kIsWeb && Uri.base.host == 'localhost'))
-                              ? 'http://localhost:9002'
-                              : WhatsAppService.publicBaseUrl);
-                      launchUrl(
-                        Uri.parse('$baseUrl/subscribe?tenantId=${Uri.encodeComponent(adminId)}&plan=monthly'),
-                        mode: LaunchMode.externalApplication,
-                      );
-                    }
-                  },
-                ),
-                _buildDrawerItem(
-                  icon: Icons.tour_rounded,
-                  label: "Replay App Tour",
-                  iconColor: AppColors.primary,
-                  onTap: () {
-                    Navigator.pop(context);
-                    _startFeatureTour();
-                  },
-                ),
                 _buildDrawerItem(
                   icon: Icons.system_update_rounded,
                   label: "Check for Updates",
@@ -996,54 +923,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFFEF2F2),
+                      color: AppColors.surfaceSecondary,
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFFECACA)),
+                      border: Border.all(color: AppColors.border),
                     ),
-                    child: Row(
+                    child: const Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Row(
+                        Row(
                           children: [
-                            Icon(Icons.logout_rounded, color: Color(0xFFDC2626), size: 18),
+                            Icon(Icons.logout_rounded, color: AppColors.danger, size: 18),
                             SizedBox(width: 10),
                             Text(
-                              "Logout",
+                              "Log Out",
                               style: TextStyle(
-                                color: Color(0xFF991B1B),
-                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w700,
                                 fontSize: 13.5,
                               ),
                             ),
                           ],
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFDC2626),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            "EXIT",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
+                        Icon(Icons.chevron_right_rounded, color: AppColors.textMuted, size: 18),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  "CableKhata • Support: 9010737882",
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: AppColors.textMuted,
-                    fontWeight: FontWeight.w500,
+                InkWell(
+                  onTap: () => WhatsAppService.makeCall("9010737882"),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Text(
+                      "CableKhata${_appVersion.isNotEmpty ? ' $_appVersion' : ''} • Tap to Call Support",
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 10.5,
+                        color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -1112,11 +1032,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         operatorUid: operatorUid,
         onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
       ),
-      ComplaintsScreen(
-        operatorName: operatorName,
-        operatorUid: operatorUid,
-        onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
-      ),
       MyCollectionsScreen(
         operatorName: operatorName,
         operatorUid: operatorUid,
@@ -1129,7 +1044,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       backgroundColor: AppColors.background,
       drawer: _buildSidebarDrawer(context, operator),
       body: IndexedStack(
-        index: _currentTabIndex,
+        index: _currentTabIndex.clamp(0, screens.length - 1),
         children: screens,
       ),
       bottomNavigationBar: _buildBottomNavBar(),
@@ -1141,7 +1056,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       {'icon': Icons.dashboard_rounded, 'label': 'Dashboard'},
       {'icon': Icons.people_alt_rounded, 'label': 'Customers'},
       {'icon': Icons.notifications_active_rounded, 'label': 'Reminders'},
-      {'icon': Icons.message_rounded, 'label': 'Complaints'},
       {'icon': Icons.history_rounded, 'label': 'Collections'},
     ];
 
@@ -1165,40 +1079,48 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: List.generate(navItems.length, (index) {
               final isSelected = _currentTabIndex == index;
               final item = navItems[index];
 
-              return InkWell(
-                onTap: () => setState(() => _currentTabIndex = index),
-                borderRadius: BorderRadius.circular(14),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: isSelected ? AppColors.primaryBg : Colors.transparent,
-                    borderRadius: BorderRadius.circular(14),
-                    border: isSelected ? Border.all(color: AppColors.primaryBorder) : null,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        item['icon'] as IconData,
-                        color: isSelected ? AppColors.primary : const Color(0xFF475569),
-                        size: 22,
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        item['label'] as String,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-                          color: isSelected ? AppColors.primary : const Color(0xFF475569),
+              return Expanded(
+                child: InkWell(
+                  onTap: () => setState(() => _currentTabIndex = index),
+                  borderRadius: BorderRadius.circular(14),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: isSelected ? AppColors.primaryBg : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
+                      border: isSelected ? Border.all(color: AppColors.primaryBorder) : null,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          item['icon'] as IconData,
+                          color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                          size: 21,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 3),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            item['label'] as String,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                              color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -1261,10 +1183,7 @@ class _DashboardHomeTab extends StatelessWidget {
               stream: TenantQueries.complaintsStream(),
               builder: (context, complaintsSnapshot) {
                 return StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('packages')
-                      .where('operatorUid', isEqualTo: operatorUid)
-                      .snapshots(),
+                  stream: TenantQueries.packagesStream(),
                   builder: (context, packagesSnapshot) {
                     final allCustomers = custSnapshot.hasData
                         ? custSnapshot.data!.docs.map((d) => Customer.fromFirestore(d)).toList()
@@ -1397,7 +1316,15 @@ class _DashboardHomeTab extends StatelessWidget {
                                           textColor: const Color(0xFF92400E),
                                           accentColor: const Color(0xFFD97706),
                                           borderColor: const Color(0xFFFDE68A),
-                                          onTap: () => onNavigateToTab(3),
+                                          onTap: () => Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => ComplaintsScreen(
+                                                operatorName: operatorName,
+                                                operatorUid: operatorUid,
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -1417,7 +1344,7 @@ class _DashboardHomeTab extends StatelessWidget {
                                           borderColor: AppColors.primaryBorder,
                                           sparklineData: last7Days,
                                           sparklineColor: AppColors.primary,
-                                          onTap: () => onNavigateToTab(4),
+                                          onTap: () => onNavigateToTab(3),
                                         ),
                                       ),
                                       const SizedBox(width: 12),
@@ -1439,7 +1366,7 @@ class _DashboardHomeTab extends StatelessWidget {
                                           ),
                                           sparklineData: last6Months,
                                           sparklineColor: Colors.white,
-                                          onTap: () => onNavigateToTab(4),
+                                          onTap: () => onNavigateToTab(3),
                                         ),
                                       ),
                                     ],
@@ -1681,7 +1608,7 @@ class _DashboardHomeTab extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
-                color: isUrgent ? AppColors.primary : const Color(0xFF0284C7),
+                color: isUrgent ? AppColors.primary : AppColors.primaryDark,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
@@ -2304,22 +2231,15 @@ class _DashboardHomeTab extends StatelessWidget {
                 InkWell(
                   onTap: () async {
                     if (cust.mobile.trim().isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
-                          backgroundColor: AppColors.warning,
-                        ),
+                      AppFeedback.warning(
+                        context,
+                        "Mobile number not added for ${cust.name}. Edit customer to add one.",
                       );
                       return;
                     }
                     final ok = await WhatsAppService.makeCall(cust.mobile);
                     if (!ok && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text("Unable to open phone dialer"),
-                          backgroundColor: AppColors.danger,
-                        ),
-                      );
+                      AppFeedback.error(context, "Unable to open phone dialer.");
                     }
                   },
                   borderRadius: BorderRadius.circular(16),
@@ -2338,11 +2258,9 @@ class _DashboardHomeTab extends StatelessWidget {
                 InkWell(
                   onTap: () async {
                     if (cust.mobile.trim().isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text("Mobile number not added for ${cust.name}. Please edit customer to add mobile."),
-                          backgroundColor: AppColors.warning,
-                        ),
+                      AppFeedback.warning(
+                        context,
+                        "Mobile number not added for ${cust.name}. Edit customer to add one.",
                       );
                       return;
                     }
@@ -2358,12 +2276,7 @@ class _DashboardHomeTab extends StatelessWidget {
                       message: msg,
                     );
                     if (!ok && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text("Unable to open WhatsApp"),
-                          backgroundColor: AppColors.danger,
-                        ),
-                      );
+                      AppFeedback.error(context, "Unable to open WhatsApp.");
                     }
                   },
                   borderRadius: BorderRadius.circular(16),
@@ -2446,11 +2359,9 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
   Future<void> _handleLocate() async {
     final text = _controller.text.trim();
     if (text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please enter an STB Number or VC / Smartcard ID."),
-          backgroundColor: AppColors.danger,
-        ),
+      AppFeedback.error(
+        context,
+        "Enter an STB Number or VC / Smartcard ID.",
       );
       return;
     }
@@ -2458,11 +2369,9 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
     final hasCreds = await NxtDigitalService.hasCredentials();
     if (!hasCreds) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please configure your NXT Digital username & password first."),
-          backgroundColor: Color(0xFFD97706),
-        ),
+      AppFeedback.warning(
+        context,
+        "Please add your NXT Digital username & password first.",
       );
       NxtDigitalModals.showSettingsModal(context);
       return;
@@ -2807,8 +2716,10 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                               InkWell(
                                 onTap: () {
                                   Clipboard.setData(ClipboardData(text: _result!.rawResponse));
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text("Debug response copied!"), duration: Duration(seconds: 1)),
+                                  AppFeedback.info(
+                                    context,
+                                    "Debug response copied.",
+                                    duration: const Duration(seconds: 2),
                                   );
                                 },
                                 child: const Icon(Icons.copy_rounded, color: Colors.white70, size: 14),

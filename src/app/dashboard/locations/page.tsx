@@ -323,6 +323,7 @@ export default function LocationsPage() {
         name,
         userId: user.uid,
         operatorUid: user.uid,
+        adminId: user.uid,
         createdAt: serverTimestamp(),
       });
       setNewAreaName("");

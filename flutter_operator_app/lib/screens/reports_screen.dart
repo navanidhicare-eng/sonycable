@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 import '../models/customer.dart';
 import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import 'customers_screen.dart';
 import 'reminders_screen.dart';
 import 'my_collections_screen.dart';
@@ -319,11 +320,9 @@ class _StbVcReportScreenState extends State<StbVcReportScreen> {
 
   Future<void> _generateAndSharePdf(List<Customer> customers) async {
     if (customers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("No customers with STB or VC numbers found to export!"),
-          backgroundColor: AppColors.danger,
-        ),
+      AppFeedback.warning(
+        context,
+        "No customers with STB or VC numbers found to export.",
       );
       return;
     }
@@ -479,9 +478,7 @@ class _StbVcReportScreenState extends State<StbVcReportScreen> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Error generating PDF: $e"), backgroundColor: AppColors.danger),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     } finally {
       if (mounted) setState(() => _isGeneratingPdf = false);

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../firebase_options.dart';
@@ -14,6 +15,7 @@ import '../services/nxt_digital_service.dart';
 import '../services/sms_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 
 class OperatorProfileScreen extends StatefulWidget {
   final OperatorModel? operator;
@@ -135,11 +137,9 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     final keyId = _gwKeyIdController.text.trim();
     final keySecret = _gwSecretController.text.trim();
     if (keyId.isEmpty || keySecret.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter both App ID / Key ID and Secret Key.'),
-          backgroundColor: AppColors.danger,
-        ),
+      AppFeedback.error(
+        context,
+        'Enter both your App ID / Key ID and Secret Key to save.',
       );
       return;
     }
@@ -173,17 +173,13 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
         _gwKeyIdController.clear();
         _gwSecretController.clear();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Payment Gateway saved & encrypted! ✅'),
-          backgroundColor: AppColors.success,
-        ),
+      AppFeedback.success(
+        context,
+        'Payment Gateway keys saved & encrypted.',
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.danger),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     } finally {
       if (mounted) setState(() => _isSavingGateway = false);
@@ -194,11 +190,9 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     final u = _nxtUserController.text.trim();
     final p = _nxtPassController.text.trim();
     if (u.isEmpty || p.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter your NXT Portal Username and Password.'),
-          backgroundColor: AppColors.danger,
-        ),
+      AppFeedback.error(
+        context,
+        'Enter both your NXT Portal Username and Password.',
       );
       return;
     }
@@ -227,17 +221,13 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
         _nxtUserController.clear();
         _nxtPassController.clear();
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('NXT Portal Login verified, saved & synced! ✅'),
-          backgroundColor: AppColors.success,
-        ),
+      AppFeedback.success(
+        context,
+        'NXT Portal login verified and synced.',
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.danger),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     } finally {
       if (mounted) setState(() => _isSyncingNxt = false);
@@ -350,31 +340,12 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
       HapticFeedback.lightImpact();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Row(
-              children: [
-                Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text("Profile & Network Info saved successfully!"),
-                ),
-              ],
-            ),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        AppFeedback.success(context, 'Profile & network settings saved.');
         Navigator.pop(context, true);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Error saving profile: $e"),
-            backgroundColor: AppColors.danger,
-          ),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -384,11 +355,9 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   Future<void> _sendPasswordReset() async {
     final email = _resolvedEmail;
     if (email.isEmpty || !email.contains('@')) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("No valid registered email found for this account."),
-          backgroundColor: AppColors.danger,
-        ),
+      AppFeedback.error(
+        context,
+        'No valid registered email found for this account.',
       );
       return;
     }
@@ -398,21 +367,16 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
       HapticFeedback.lightImpact();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Password reset link sent to $email (check Inbox/Spam)."),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
+        AppFeedback.success(
+          context,
+          "Password reset link sent to $email. Check Inbox or Spam.",
         );
       }
     } on FirebaseAuthException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message ?? "Could not send password reset email."),
-            backgroundColor: AppColors.danger,
-          ),
+        AppFeedback.error(
+          context,
+          e.message ?? "Could not send password reset email.",
         );
       }
     } finally {
@@ -767,8 +731,8 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                           child: TextFormField(
                             controller: _villageController,
                             decoration: _fieldDecoration(
-                              label: "Village / Town",
-                              hint: "Village",
+                              label: "Village",
+                              hint: "Village / Town",
                               icon: Icons.home_work_outlined,
                             ),
                           ),
@@ -1257,6 +1221,32 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                     ),
                   ],
                 ),
+              ),
+              const SizedBox(height: 20),
+              FutureBuilder<PackageInfo>(
+                future: PackageInfo.fromPlatform(),
+                builder: (context, snap) {
+                  if (!snap.hasData) return const SizedBox.shrink();
+                  final info = snap.data!;
+                  return Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppColors.surfaceSecondary,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Text(
+                        "CableKhata App v${info.version} (Build ${info.buildNumber})",
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 30),
             ],

@@ -1,7 +1,6 @@
 import crypto from "crypto";
 import Razorpay from "razorpay";
-import { db } from "@/lib/firebase";
-import { doc, runTransaction, Timestamp } from "firebase/firestore";
+import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
 
 export function getRazorpayCredentials() {
   const keyId = process.env.RAZORPAY_KEY_ID?.trim() || "";
@@ -47,7 +46,7 @@ export interface RecordPaymentResult {
 }
 
 /**
- * Atomically and idempotently records a verified Razorpay payment in Firestore.
+ * Atomically and idempotently records a verified Razorpay payment in Firestore via Admin SDK.
  * Uses deterministic payment doc ID `rzp_<paymentId>` inside a Firestore transaction
  * so concurrent `/verify` and `/webhook` calls can never deduct balance twice.
  */
@@ -60,23 +59,24 @@ export async function recordVerifiedRazorpayPayment(
     throw new Error("Invalid payment parameters for recording.");
   }
 
-  const paymentRef = doc(db, "payments", `rzp_${paymentId}`);
-  const customerRef = doc(db, "customers", customerDocId);
+  const adminDb = getAdminDb();
+  const paymentRef = adminDb.collection("payments").doc(`rzp_${paymentId}`);
+  const customerRef = adminDb.collection("customers").doc(customerDocId);
 
-  return await runTransaction(db, async (tx) => {
+  return await adminDb.runTransaction(async (tx) => {
     const existingPayment = await tx.get(paymentRef);
     const customerSnap = await tx.get(customerRef);
 
-    if (!customerSnap.exists()) {
+    if (!customerSnap.exists) {
       throw new Error(`Customer document ${customerDocId} not found.`);
     }
 
-    const custData = customerSnap.data();
+    const custData = customerSnap.data() || {};
     const currentBalance = Number(custData.balanceAmount ?? 0);
     const customerName = (custData.name || "Customer").toString();
 
-    if (existingPayment.exists()) {
-      const prevData = existingPayment.data();
+    if (existingPayment.exists) {
+      const prevData = existingPayment.data() || {};
       return {
         alreadyRecorded: true,
         newBalance: currentBalance,
@@ -90,7 +90,7 @@ export async function recordVerifiedRazorpayPayment(
 
     tx.update(customerRef, {
       balanceAmount: newBalance,
-      updatedAt: Timestamp.now(),
+      updatedAt: AdminTimestamp.now(),
     });
 
     tx.set(paymentRef, {
@@ -101,7 +101,7 @@ export async function recordVerifiedRazorpayPayment(
       newBalance,
       method: `Razorpay (${method || "UPI"})`,
       collectedBy: "online_razorpay",
-      collectionDate: Timestamp.now(),
+      collectionDate: AdminTimestamp.now(),
       adminId: custData.adminId || custData.userId || "",
       razorpayPaymentId: paymentId,
       razorpayOrderId: orderId,

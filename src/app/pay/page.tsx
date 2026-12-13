@@ -2,8 +2,6 @@
 
 import React, { Suspense, useEffect, useState, useMemo, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
-import { db } from "@/lib/firebase";
-import { doc, getDoc, collection, query, where, getDocs } from "firebase/firestore";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -29,6 +27,7 @@ const DEFAULT_HELPLINE = "9010737882";
 const MIN_AMOUNT = 1;
 const MAX_AMOUNT = 50000;
 const STORAGE_CUSTOMER_KEY = "ck_customer_doc_id";
+const STORAGE_TOKEN_KEY = "ck_customer_token";
 
 interface CustomerRecord {
   id: string;
@@ -110,12 +109,14 @@ function loadScript(src: string, checkGlobal: () => boolean): Promise<boolean> {
 function PayContent() {
   const searchParams = useSearchParams();
   const urlCustomerParam = searchParams.get("id")?.trim() || "";
+  const urlTokenParam = searchParams.get("token")?.trim() || "";
   const initialAmtParam = searchParams.get("amt")?.trim() || "";
   const returnOrderIdParam = searchParams.get("order_id")?.trim() || "";
   const returnModeParam = searchParams.get("mode")?.trim() || "";
   const returnPkgParam = searchParams.get("pkg")?.trim() || "";
 
   const [activeCustomerId, setActiveCustomerId] = useState<string>(urlCustomerParam);
+  const [customerToken, setCustomerToken] = useState<string>(urlTokenParam);
   const [needsLookup, setNeedsLookup] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
@@ -153,23 +154,30 @@ function PayContent() {
     if (urlCustomerParam) {
       try {
         localStorage.setItem(STORAGE_CUSTOMER_KEY, urlCustomerParam);
+        if (urlTokenParam) {
+          localStorage.setItem(STORAGE_TOKEN_KEY, urlTokenParam);
+        }
       } catch {}
       setActiveCustomerId(urlCustomerParam);
+      if (urlTokenParam) setCustomerToken(urlTokenParam);
       setNeedsLookup(false);
     } else {
       let saved = "";
+      let savedToken = "";
       try {
         saved = localStorage.getItem(STORAGE_CUSTOMER_KEY) || "";
+        savedToken = localStorage.getItem(STORAGE_TOKEN_KEY) || "";
       } catch {}
       if (saved) {
         setActiveCustomerId(saved);
+        setCustomerToken(savedToken);
         setNeedsLookup(false);
       } else {
         setNeedsLookup(true);
         setLoading(false);
       }
     }
-  }, [urlCustomerParam]);
+  }, [urlCustomerParam, urlTokenParam]);
 
   const verifyCashfreeOrder = useCallback(
     async (orderId: string, customerDocId: string, mode?: string, pkgId?: string) => {
@@ -230,100 +238,69 @@ function PayContent() {
         setLoading(true);
         setFetchError(null);
 
-        let loadedCust: CustomerRecord | null = null;
-        const docSnap = await getDoc(doc(db, "customers", activeCustomerId));
-
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          loadedCust = {
-            id: docSnap.id,
-            name: data.name || "Subscriber",
-            customerId: String(data.customerId || activeCustomerId),
-            mobile: String(data.mobile || ""),
-            stbId: String(data.stbId || "").trim(),
-            packageName: String(data.packageName || data.plan || "").trim(),
-            customerType: String(data.customerType || "CABLE").toUpperCase(),
-            balanceAmount: Number(data.balanceAmount ?? 0),
-            expiryDate: parseDateVal(data.expiryDate),
-            adminId: String(data.adminId || data.userId || ""),
-          };
-        } else {
-          const snapByCustId = await getDocs(
-            query(collection(db, "customers"), where("customerId", "==", activeCustomerId))
-          );
-          if (!snapByCustId.empty) {
-            const foundDoc = snapByCustId.docs[0];
-            const data = foundDoc.data();
-            loadedCust = {
-              id: foundDoc.id,
-              name: data.name || "Subscriber",
-              customerId: String(data.customerId || activeCustomerId),
-              mobile: String(data.mobile || ""),
-              stbId: String(data.stbId || "").trim(),
-              packageName: String(data.packageName || data.plan || "").trim(),
-              customerType: String(data.customerType || "CABLE").toUpperCase(),
-              balanceAmount: Number(data.balanceAmount ?? 0),
-              expiryDate: parseDateVal(data.expiryDate),
-              adminId: String(data.adminId || data.userId || ""),
-            };
-          }
+        const portalHeaders: Record<string, string> = {};
+        if (customerToken) {
+          portalHeaders["x-customer-token"] = customerToken;
         }
+        const portalRes = await fetch(
+          `/api/customer/portal?id=${encodeURIComponent(activeCustomerId)}`,
+          { headers: portalHeaders }
+        );
+        const portalData = await portalRes.json();
 
-        if (!loadedCust) {
-          setFetchError("Subscriber account not found. Please contact our helpline.");
+        if (portalRes.status === 401) {
+          try {
+            localStorage.removeItem(STORAGE_CUSTOMER_KEY);
+            localStorage.removeItem(STORAGE_TOKEN_KEY);
+          } catch {}
+          setCustomerToken("");
+          setActiveCustomerId("");
+          setNeedsLookup(true);
           return;
         }
 
-        // Parallel fetch: Tenant branding + NXT-linked Cable Packages for fast load
-        if (loadedCust.adminId) {
-          const [tenantSnap, pkgSnap] = await Promise.all([
-            getDoc(doc(db, "tenants", loadedCust.adminId)).catch(() => null),
-            loadedCust.stbId && loadedCust.customerType !== "DTH"
-              ? getDocs(
-                  query(
-                    collection(db, "packages"),
-                    where("operatorUid", "==", loadedCust.adminId)
-                  )
-                ).catch(() => null)
-              : Promise.resolve(null),
-          ]);
+        if (!portalRes.ok || !portalData?.customer) {
+          setFetchError(
+            portalData?.error || "Subscriber account not found. Please contact our helpline."
+          );
+          return;
+        }
+        if (portalData.actionToken) {
+          const tok = String(portalData.actionToken);
+          setCustomerToken(tok);
+          try {
+            localStorage.setItem(STORAGE_TOKEN_KEY, tok);
+          } catch {}
+        }
 
-          if (tenantSnap?.exists()) {
-            const tData = tenantSnap.data();
-            if (tData.businessName) setBusinessName(String(tData.businessName));
-            if (tData.helpline) setHelpline(String(tData.helpline));
-          }
+        const c = portalData.customer;
+        const loadedCust: CustomerRecord = {
+          id: String(c.id),
+          name: String(c.name || "Subscriber"),
+          customerId: String(c.customerId || activeCustomerId),
+          mobile: String(c.mobile || ""),
+          stbId: String(c.stbId || "").trim(),
+          packageName: String(c.packageName || "").trim(),
+          customerType: String(c.customerType || "CABLE").toUpperCase(),
+          balanceAmount: Number(c.balanceAmount ?? 0),
+          expiryDate: parseDateVal(c.expiryDate),
+          adminId: String(c.adminId || ""),
+        };
 
-          if (pkgSnap) {
-            const pkgs: NxtPackageOption[] = pkgSnap.docs
-              .map((d) => {
-                const pd = d.data();
-                const nxtList = Array.isArray(pd.nxtPlans) ? pd.nxtPlans : [];
-                const type = String(pd.packageType || pd.type || "CABLE").toUpperCase();
-                if (type !== "CABLE" || nxtList.length === 0) return null;
-                const name = String(pd.packageName || pd.name || "Cable Pack");
-                const price = Number(pd.packageAmount ?? pd.price ?? 0);
-                if (!Number.isFinite(price) || price <= 0) return null;
-                return {
-                  id: d.id,
-                  name,
-                  price,
-                  description: String(pd.description || ""),
-                  isHd: name.toUpperCase().includes("HD"),
-                };
-              })
-              .filter(Boolean) as NxtPackageOption[];
+        if (portalData.businessName) setBusinessName(String(portalData.businessName));
+        if (portalData.helpline) setHelpline(String(portalData.helpline));
 
-            setNxtPackages(pkgs);
-            if (pkgs.length > 0) {
-              const matched = pkgs.find(
-                (p) => p.name.toLowerCase() === loadedCust!.packageName.toLowerCase()
-              );
-              const defaultPkg = matched || pkgs[0];
-              setSelectedPkgId(defaultPkg.id);
-              setPayMode("recharge");
-            }
-          }
+        const pkgs: NxtPackageOption[] = Array.isArray(portalData.packages)
+          ? portalData.packages
+          : [];
+        setNxtPackages(pkgs);
+        if (pkgs.length > 0) {
+          const matched = pkgs.find(
+            (p) => p.name.toLowerCase() === loadedCust.packageName.toLowerCase()
+          );
+          const defaultPkg = matched || pkgs[0];
+          setSelectedPkgId(defaultPkg.id);
+          setPayMode("recharge");
         }
 
         setCustomer(loadedCust);
@@ -356,6 +333,7 @@ function PayContent() {
     loadCustomer();
   }, [
     activeCustomerId,
+    customerToken,
     initialAmtParam,
     returnOrderIdParam,
     returnModeParam,
@@ -398,9 +376,11 @@ function PayContent() {
   const handleSwitchAccount = () => {
     try {
       localStorage.removeItem(STORAGE_CUSTOMER_KEY);
+      localStorage.removeItem(STORAGE_TOKEN_KEY);
     } catch {}
     setCustomer(null);
     setActiveCustomerId("");
+    setCustomerToken("");
     setNeedsLookup(true);
   };
 
@@ -544,11 +524,13 @@ function PayContent() {
   if (needsLookup && !activeCustomerId) {
     return (
       <CustomerLookupCard
-        onSuccess={(docId) => {
+        onSuccess={(docId, accessToken) => {
           try {
             localStorage.setItem(STORAGE_CUSTOMER_KEY, docId);
+            if (accessToken) localStorage.setItem(STORAGE_TOKEN_KEY, accessToken);
           } catch {}
           setNeedsLookup(false);
+          if (accessToken) setCustomerToken(accessToken);
           setActiveCustomerId(docId);
         }}
       />
@@ -818,7 +800,11 @@ function PayContent() {
 
           <div className="p-5 sm:p-6 space-y-4">
             {activeTab === "support" ? (
-              <CustomerSupportTab customerDocId={customer.id} hasStb={Boolean(customer.stbId)} />
+              <CustomerSupportTab
+                customerDocId={customer.id}
+                actionToken={customerToken}
+                hasStb={Boolean(customer.stbId)}
+              />
             ) : (
               <>
                 {nxtPackages.length > 0 && customer.stbId && (
@@ -1033,7 +1019,7 @@ function PayContent() {
               </div>
 
               <a
-                href={`/passbook?id=${customer.id}`}
+                href={`/passbook?id=${encodeURIComponent(customer.id)}${customerToken ? `&token=${encodeURIComponent(customerToken)}` : ""}`}
                 className="text-orange-600 hover:text-orange-700 font-semibold inline-flex items-center gap-1 transition"
               >
                 <BookOpen className="w-3.5 h-3.5" />

@@ -80,7 +80,7 @@ export const getPublicBaseUrl = (): string => {
     origin.includes("192.168.") ||
     origin.includes("capacitor://")
   ) {
-    return "https://sony.navanidhi.org";
+    return "https://cablekhata.navanidhi.org";
   }
 
   return origin;
@@ -299,22 +299,29 @@ export default function PaymentSuccessReceiptModal({
   const [autoSmsSent, setAutoSmsSent] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!isOpen) return;
     try {
-      const unsub = onSnapshot(doc(db, "settings", "receipt_config"), (docSnap) => {
-        if (docSnap.exists()) {
-          const data = docSnap.data();
-          const msg = (data.enabled !== false && data.customMessage) ? String(data.customMessage) : "";
-          setLiveCustomMsg(msg);
-          if (typeof window !== "undefined") {
-            localStorage.setItem("receipt_custom_message", msg);
+      const unsub = onSnapshot(
+        doc(db, "settings", "receipt_config"),
+        (docSnap) => {
+          if (docSnap.exists()) {
+            const data = docSnap.data();
+            const msg = (data.enabled !== false && data.customMessage) ? String(data.customMessage) : "";
+            setLiveCustomMsg(msg);
+            if (typeof window !== "undefined") {
+              localStorage.setItem("receipt_custom_message", msg);
+            }
           }
+        },
+        (error) => {
+          console.warn("receipt_config listener warning:", error?.message || error);
         }
-      });
+      );
       return () => unsub();
     } catch (e) {
       console.error(e);
     }
-  }, []);
+  }, [isOpen]);
 
   const isRecharge = type === "recharge" || Boolean(rechargeData);
   const isExtraDue = Boolean(rechargeData?.isExtraDue) || (rechargeData?.packageName ? /service charge|extra due/i.test(rechargeData.packageName) : false);

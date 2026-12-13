@@ -63,10 +63,7 @@ class _RemindersScreenState extends State<RemindersScreen> with SingleTickerProv
         stream: TenantQueries.customersStream(),
         builder: (context, custSnap) {
           return StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('packages')
-                .where('operatorUid', isEqualTo: widget.operatorUid)
-                .snapshots(),
+            stream: TenantQueries.packagesStream(),
             builder: (context, pkgSnap) {
               if (custSnap.connectionState == ConnectionState.waiting && !custSnap.hasData) {
                 return const SkeletonListPlaceholder(itemCount: 5, cardHeight: 108);
@@ -111,6 +108,8 @@ class _RemindersScreenState extends State<RemindersScreen> with SingleTickerProv
                     color: Colors.white,
                     child: TabBar(
                       controller: _tabController,
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
                       indicatorColor: AppColors.primary,
                       indicatorWeight: 2.5,
                       labelColor: AppColors.primaryDark,

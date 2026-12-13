@@ -7,6 +7,7 @@ import '../firebase_options.dart';
 import '../services/auth_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 
 class SubscriptionGateScreen extends StatefulWidget {
   final AuthService authService;
@@ -51,11 +52,9 @@ class _SubscriptionGateScreenState extends State<SubscriptionGateScreen> {
     if (mounted) {
       setState(() => _refreshing = false);
       if (widget.authService.subscription?.isBlocked == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Subscription is still inactive. Please contact CableKhata support to renew."),
-            backgroundColor: AppColors.warning,
-          ),
+        AppFeedback.warning(
+          context,
+          "Subscription is still inactive. Contact CableKhata support to renew.",
         );
       }
     }

@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { Loader2, Search, Tv, ShieldCheck } from "lucide-react";
 
 interface CustomerLookupCardProps {
-  onSuccess: (customerDocId: string) => void;
+  onSuccess: (customerDocId: string, accessToken?: string) => void;
 }
 
 export function CustomerLookupCard({ onSuccess }: CustomerLookupCardProps) {
@@ -35,7 +35,7 @@ export function CustomerLookupCard({ onSuccess }: CustomerLookupCardProps) {
         setError(data?.error || "Account not found.");
         return;
       }
-      onSuccess(data.customerDocId);
+      onSuccess(data.customerDocId, data.accessToken);
     } catch {
       setError("Network error. Please try again.");
     } finally {

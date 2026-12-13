@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/otp_verification_sheet.dart';
 
 class SignupScreen extends StatefulWidget {
   final AuthService authService;
@@ -97,26 +98,39 @@ class _SignupScreenState extends State<SignupScreen> {
       _error = null;
     });
 
-    final err = await widget.authService.registerTenantOperator(
-      ownerName: _ownerCtrl.text.trim(),
-      businessName: _businessCtrl.text.trim(),
-      mobile: _mobileCtrl.text.trim(),
-      email: _emailCtrl.text.trim(),
-      password: _passCtrl.text.trim(),
-      state: state,
-      district: district,
-      mandal: mandal,
-      village: village,
-    );
-
+    final email = _emailCtrl.text.trim();
+    final sendErr = await widget.authService.sendSignupOtp(email: email);
     if (!mounted) return;
-    if (err != null) {
+
+    if (sendErr != null) {
       setState(() {
         _creating = false;
-        _error = err;
+        _error = sendErr;
       });
       return;
     }
+
+    setState(() => _creating = false);
+
+    final verified = await OtpVerificationSheet.show(
+      context,
+      email: email,
+      onVerify: (otp) => widget.authService.verifySignupOtpAndRegister(
+        email: email,
+        otp: otp,
+        ownerName: _ownerCtrl.text.trim(),
+        businessName: _businessCtrl.text.trim(),
+        mobile: _mobileCtrl.text.trim(),
+        password: _passCtrl.text.trim(),
+        state: state,
+        district: district,
+        mandal: mandal,
+        village: village,
+      ),
+      onResend: () => widget.authService.sendSignupOtp(email: email),
+    );
+
+    if (!mounted || !verified) return;
 
     // Mark spotlight tour pending for this newly registered operator
     final uid = widget.authService.currentUser?.uid;

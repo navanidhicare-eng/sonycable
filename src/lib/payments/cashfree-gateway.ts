@@ -175,18 +175,20 @@ export class CashfreeGateway extends BasePaymentGateway {
   ): Promise<VerifiedPaymentDetails | null> {
     const signature = headers.get("x-webhook-signature") || "";
     const timestamp = headers.get("x-webhook-timestamp") || "";
-    const webhookSecret =
-      process.env.CASHFREE_WEBHOOK_SECRET?.trim() ||
-      process.env.CASHFREE_SECRET_KEY?.trim() ||
-      "";
+    const candidateSecrets = this.override?.secretKey
+      ? [this.override.secretKey.trim(), process.env.CASHFREE_WEBHOOK_SECRET?.trim() || ""].filter(Boolean)
+      : [process.env.CASHFREE_WEBHOOK_SECRET?.trim() || "", process.env.CASHFREE_SECRET_KEY?.trim() || ""].filter(Boolean);
 
-    if (!webhookSecret) {
+    if (candidateSecrets.length === 0) {
       throw new PaymentValidationError("Cashfree webhook secret is not configured.", 500);
     }
 
     // Cashfree v3 webhook signature = Base64(HMAC-SHA256(timestamp + rawBody, secret))
     const signedPayload = `${timestamp}${rawBody}`;
-    if (!timestamp || !this.verifyHmac(signedPayload, signature, webhookSecret, "base64")) {
+    const signatureValid =
+      Boolean(timestamp) &&
+      candidateSecrets.some((sec) => this.verifyHmac(signedPayload, signature, sec, "base64"));
+    if (!signatureValid) {
       throw new PaymentValidationError("Invalid Cashfree webhook signature.", 400);
     }
 

@@ -1,9 +1,13 @@
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'nxt_http_client_stub.dart'
     if (dart.library.io) 'nxt_http_client_io.dart';
+import 'tenant_queries.dart';
 
 class NxtLoginResult {
   final bool isSuccess;
@@ -127,9 +131,13 @@ class NxtRechargeResult {
   final String? validity;
   final double totalPlanPrice;
   final List<String> activationIds;
+  final List<String> errors;
   final String? customerCan;
   final String? error;
+  final String rawResponse;
   final int statusCode;
+
+  bool get hasPartialSuccess => !isSuccess && activationIds.isNotEmpty;
 
   NxtRechargeResult({
     required this.isSuccess,
@@ -137,8 +145,10 @@ class NxtRechargeResult {
     this.validity,
     this.totalPlanPrice = 0.0,
     this.activationIds = const [],
+    this.errors = const [],
     this.customerCan,
     this.error,
+    this.rawResponse = '',
     required this.statusCode,
   });
 }
@@ -147,34 +157,99 @@ class NxtDigitalService {
   static const String _keyUsername = 'nxt_username';
   static const String _keyPassword = 'nxt_password';
   static const String _baseUrl = 'https://lcoportalnew6.nxtdigital.in';
-  
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+
   static String? _cachedSessionCookie;
   static List<NxtPlan>? _cachedPlans;
   static String? _cachedWalletBalance;
+  static String _cachedScope = '';
 
-  /// Check if operator credentials are saved
-  static Future<bool> hasCredentials() async {
-    final prefs = await SharedPreferences.getInstance();
-    final u = prefs.getString(_keyUsername) ?? '';
-    final p = prefs.getString(_keyPassword) ?? '';
-    return u.trim().isNotEmpty && p.trim().isNotEmpty;
+  static String credentialKey(String base, String tenantId) => '${base}_$tenantId';
+
+  static String _resolveTenantScope([String? explicitTenantId]) {
+    if (explicitTenantId != null && explicitTenantId.trim().isNotEmpty) {
+      return explicitTenantId.trim();
+    }
+    final resolved = TenantQueries.resolveAdminId().trim();
+    if (resolved.isNotEmpty) return resolved;
+    return FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
   }
 
-  /// Get saved credentials
-  static Future<Map<String, String>> getCredentials() async {
-    final prefs = await SharedPreferences.getInstance();
-    return {
-      'username': prefs.getString(_keyUsername) ?? '',
-      'password': prefs.getString(_keyPassword) ?? '',
-    };
+  static void clearSessionCache() {
+    _cachedSessionCookie = null;
+    _cachedPlans = null;
+    _cachedWalletBalance = null;
+    _cachedScope = '';
   }
 
-  /// Save credentials in local storage
-  static Future<void> saveCredentials(String username, String password) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyUsername, username.trim());
-    await prefs.setString(_keyPassword, password.trim());
-    _cachedSessionCookie = null; // Clear old session cache
+  static void _ensureScopeMatch(String scope) {
+    if (_cachedScope != scope) {
+      clearSessionCache();
+      _cachedScope = scope;
+    }
+  }
+
+  /// Purges any legacy un-scoped global NXT credentials so they can never leak
+  /// across different operator accounts on the same device.
+  static Future<void> _purgeLegacyGlobalCredentials() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.containsKey(_keyUsername) || prefs.containsKey(_keyPassword)) {
+        await prefs.remove(_keyUsername);
+        await prefs.remove(_keyPassword);
+      }
+      final globalU = await _secureStorage.read(key: _keyUsername);
+      final globalP = await _secureStorage.read(key: _keyPassword);
+      if (globalU != null || globalP != null) {
+        await _secureStorage.delete(key: _keyUsername);
+        await _secureStorage.delete(key: _keyPassword);
+      }
+    } catch (e) {
+      debugPrint('Legacy global NXT credential purge skipped: $e');
+    }
+  }
+
+  /// Check if operator credentials are saved in hardware-backed secure storage for the active tenant
+  static Future<bool> hasCredentials({String? tenantId}) async {
+    final creds = await getCredentials(tenantId: tenantId);
+    return (creds['username'] ?? '').trim().isNotEmpty &&
+        (creds['password'] ?? '').trim().isNotEmpty;
+  }
+
+  /// Get saved credentials scoped strictly to the active operator/tenant
+  static Future<Map<String, String>> getCredentials({String? tenantId}) async {
+    await _purgeLegacyGlobalCredentials();
+    final scope = _resolveTenantScope(tenantId);
+    if (scope.isEmpty) {
+      clearSessionCache();
+      return {'username': '', 'password': ''};
+    }
+    _ensureScopeMatch(scope);
+    try {
+      final username = await _secureStorage.read(key: credentialKey(_keyUsername, scope)) ?? '';
+      final password = await _secureStorage.read(key: credentialKey(_keyPassword, scope)) ?? '';
+      return {'username': username, 'password': password};
+    } catch (e) {
+      debugPrint('Failed reading secure NXT credentials: $e');
+      return {'username': '', 'password': ''};
+    }
+  }
+
+  /// Save credentials scoped strictly to the active operator/tenant
+  static Future<void> saveCredentials(
+    String username,
+    String password, {
+    String? tenantId,
+  }) async {
+    final scope = _resolveTenantScope(tenantId);
+    if (scope.isEmpty) {
+      throw Exception('No active operator session. Please log in again.');
+    }
+    await _secureStorage.write(key: credentialKey(_keyUsername, scope), value: username.trim());
+    await _secureStorage.write(key: credentialKey(_keyPassword, scope), value: password.trim());
+    await _purgeLegacyGlobalCredentials();
+    clearSessionCache();
+    _cachedScope = scope;
   }
 
   /// Helper to send HTTP request (handles Web proxy vs native Android direct)
@@ -187,21 +262,29 @@ class NxtDigitalService {
   }) async {
     if (kIsWeb) {
       // On Web, proxy through Next.js API route to bypass browser CORS
-      // If running flutter web dev server on port 8085 or similar, route to Next.js port 9002
       final host = Uri.base.host.isNotEmpty ? Uri.base.host : 'localhost';
       final scheme = Uri.base.scheme.isNotEmpty ? Uri.base.scheme : 'http';
-      final proxyUrl = Uri.parse('$scheme://$host:9002/api/nxt-proxy');
-      final res = await http.post(
-        proxyUrl,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'endpoint': endpoint,
-          'method': method,
-          'headers': headers ?? {},
-          'body': body,
-          'isFormData': isFormData,
-        }),
-      );
+      final isLocal = host == 'localhost' || host == '127.0.0.1';
+      final proxyUrl = isLocal
+          ? Uri.parse('$scheme://$host:9002/api/nxt-proxy')
+          : Uri.parse('${Uri.base.origin}/api/nxt-proxy');
+      final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+      final res = await http
+          .post(
+            proxyUrl,
+            headers: {
+              'Content-Type': 'application/json',
+              if (idToken != null && idToken.isNotEmpty) 'Authorization': 'Bearer $idToken',
+            },
+            body: jsonEncode({
+              'endpoint': endpoint,
+              'method': method,
+              'headers': headers ?? {},
+              'body': body,
+              'isFormData': isFormData,
+            }),
+          )
+          .timeout(const Duration(seconds: 50));
       if (res.statusCode == 200) {
         return jsonDecode(res.body) as Map<String, dynamic>;
       } else {
@@ -225,7 +308,7 @@ class NxtDigitalService {
             final request = http.MultipartRequest('POST', url);
             request.headers.addAll(reqHeaders);
             body.forEach((key, val) => request.fields[key] = val.toString());
-            final streamed = await client.send(request).timeout(const Duration(seconds: 25));
+            final streamed = await client.send(request).timeout(const Duration(seconds: 45));
             final res = await http.Response.fromStream(streamed);
 
             return {
@@ -238,7 +321,7 @@ class NxtDigitalService {
               url,
               headers: reqHeaders,
               body: body != null ? jsonEncode(body) : null,
-            ).timeout(const Duration(seconds: 25));
+            ).timeout(const Duration(seconds: 45));
             return {
               'status': res.statusCode,
               'cookies': [res.headers['set-cookie'] ?? ''],
@@ -958,8 +1041,13 @@ class NxtDigitalService {
           totalPlanPrice: totalPlanPrice,
           activationIds: activationIds,
           customerCan: customerCan,
+          rawResponse: checkoutText,
           statusCode: checkoutStatus,
         );
+      }
+
+      if (activationIds.isNotEmpty) {
+        _cachedWalletBalance = null; // Partial activation still deducted wallet balance
       }
 
       return NxtRechargeResult(
@@ -969,7 +1057,11 @@ class NxtDigitalService {
             : "NXT Recharge did not return activation confirmation.",
         error: errors.join(' | '),
         activationIds: activationIds,
+        errors: errors,
+        validity: validity,
+        totalPlanPrice: totalPlanPrice,
         customerCan: customerCan,
+        rawResponse: checkoutText,
         statusCode: checkoutStatus,
       );
     } catch (e) {
@@ -979,6 +1071,56 @@ class NxtDigitalService {
         error: e.toString(),
         statusCode: 500,
       );
+    }
+  }
+
+  /// Records failed or partial NXT recharge outcomes to Firestore `nxt_logs` with
+  /// 90-day TTL (`expiresAt`). Clean successes already live in `recharges`.
+  static Future<void> logRechargeAttempt({
+    required String adminId,
+    required String operatorUid,
+    required String customerId,
+    required String customerName,
+    required String stbId,
+    required String packageId,
+    required String packageName,
+    required List<String> planIds,
+    required double amount,
+    required NxtRechargeResult result,
+  }) async {
+    if (result.isSuccess) return;
+    try {
+      final status = result.hasPartialSuccess ? 'partial_success' : 'failed';
+      final expiresAt = DateTime.now().add(const Duration(days: 90));
+      await FirebaseFirestore.instance.collection('nxt_logs').add({
+        'adminId': adminId,
+        'operatorUid': operatorUid,
+        'customerId': customerId,
+        'customerName': customerName,
+        'stbId': stbId,
+        'packageId': packageId,
+        'packageName': packageName,
+        'planIds': planIds,
+        'amount': amount,
+        'status': status,
+        'isSuccess': false,
+        'hasPartialSuccess': result.hasPartialSuccess,
+        'activationIds': result.activationIds,
+        'errors': result.errors,
+        'errorMessage': result.error ?? '',
+        'message': result.message,
+        'validity': result.validity,
+        'totalPlanPrice': result.totalPlanPrice,
+        'customerCan': result.customerCan,
+        'statusCode': result.statusCode,
+        'rawResponse': result.rawResponse.length > 1500
+            ? result.rawResponse.substring(0, 1500)
+            : result.rawResponse,
+        'createdAt': FieldValue.serverTimestamp(),
+        'expiresAt': Timestamp.fromDate(expiresAt),
+      });
+    } catch (e) {
+      debugPrint('[NxtDigitalService] Non-blocking nxt_logs write skipped: $e');
     }
   }
 

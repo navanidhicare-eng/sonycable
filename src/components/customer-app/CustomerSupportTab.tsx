@@ -5,12 +5,13 @@ import { RefreshCw, MessageSquareWarning, CheckCircle2, AlertCircle, Loader2 } f
 
 interface CustomerSupportTabProps {
   customerDocId: string;
+  actionToken?: string;
   hasStb: boolean;
 }
 
 const ISSUES = ["No Signal", "Wire Cut", "Box Issue", "Billing", "Other"];
 
-export function CustomerSupportTab({ customerDocId, hasStb }: CustomerSupportTabProps) {
+export function CustomerSupportTab({ customerDocId, actionToken, hasStb }: CustomerSupportTabProps) {
   const [retrackBusy, setRetrackBusy] = useState(false);
   const [retrackMsg, setRetrackMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -26,7 +27,7 @@ export function CustomerSupportTab({ customerDocId, hasStb }: CustomerSupportTab
       const res = await fetch("/api/customer/retrack", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customerDocId }),
+        body: JSON.stringify({ customerDocId, actionToken }),
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {
@@ -49,7 +50,7 @@ export function CustomerSupportTab({ customerDocId, hasStb }: CustomerSupportTab
       const res = await fetch("/api/customer/complaint", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customerDocId, issue, notes }),
+        body: JSON.stringify({ customerDocId, actionToken, issue, notes }),
       });
       const data = await res.json();
       if (!res.ok || !data?.success) {

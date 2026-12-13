@@ -228,7 +228,7 @@ export async function nxtServerRechargeStb(params: {
     const checkoutRes = await fetch(`${NXT_BASE_URL}/lco/v1/cart/checkout`, {
       method: "POST",
       headers: { ...BROWSER_HEADERS, Cookie: cookie },
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(45000),
     });
     const checkoutText = await checkoutRes.text();
     const chunks = parseNxtChunkedJson(checkoutText);

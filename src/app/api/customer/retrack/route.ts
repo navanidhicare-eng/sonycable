@@ -1,42 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { doc, getDoc, Timestamp, updateDoc } from "firebase/firestore";
+import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
+import { extractCustomerToken, verifyCustomerToken } from "@/lib/crypto/customer-token";
 import { decryptNxtCredentials } from "@/lib/crypto/nxt-cipher";
 import { nxtServerRetrackStb } from "@/lib/nxt/server-client";
+import { checkRateLimit, checkRetrackRateLimit, getClientIp } from "@/lib/rate-limit";
+import { logSystemEvent } from "@/lib/system-logger";
 
 const MAX_RETRACKS_PER_DAY = 3;
-const COOLDOWN_MS = 10 * 60 * 1000; // 10 minutes
-const ONE_DAY_MS = 24 * 60 * 60 * 1000;
-
-export function checkRetrackRateLimit(timestamps: number[], nowMs = Date.now()): {
-  allowed: boolean;
-  reason?: string;
-  recent24h: number[];
-} {
-  const recent24h = timestamps
-    .filter((t) => Number.isFinite(t) && nowMs - t < ONE_DAY_MS)
-    .sort((a, b) => a - b);
-
-  if (recent24h.length >= MAX_RETRACKS_PER_DAY) {
-    return {
-      allowed: false,
-      reason: `Daily box refresh limit (${MAX_RETRACKS_PER_DAY}/day) reached. Please contact helpline.`,
-      recent24h,
-    };
-  }
-
-  const last = recent24h[recent24h.length - 1];
-  if (last && nowMs - last < COOLDOWN_MS) {
-    const minsLeft = Math.ceil((COOLDOWN_MS - (nowMs - last)) / 60000);
-    return {
-      allowed: false,
-      reason: `Box was recently refreshed. Please wait ${minsLeft} minute(s) before trying again.`,
-      recent24h,
-    };
-  }
-
-  return { allowed: true, recent24h };
-}
 
 export async function POST(req: NextRequest) {
   try {
@@ -46,13 +16,41 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
     }
 
-    const custRef = doc(db, "customers", customerDocId);
-    const custSnap = await getDoc(custRef);
-    if (!custSnap.exists()) {
+    const rawToken = extractCustomerToken(req, body?.actionToken);
+    const verifiedToken = verifyCustomerToken(rawToken, customerDocId, ["portal", "action"]);
+    if (!verifiedToken) {
+      if (rawToken) {
+        await logSystemEvent({
+          level: "warn",
+          category: "security",
+          source: "/api/customer/retrack",
+          message: `Invalid retrack session token for customerDocId="${customerDocId}"`,
+          customerId: customerDocId,
+        });
+      }
+      return NextResponse.json(
+        { error: "Session expired or invalid. Please reload the customer portal and try again." },
+        { status: 401 }
+      );
+    }
+
+    const ip = getClientIp(req);
+    const ipLimit = checkRateLimit(`retrack_ip:${ip}`, 15, 60 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return NextResponse.json(
+        { error: "Too many box refresh requests. Please wait before trying again." },
+        { status: 429 }
+      );
+    }
+
+    const adminDb = getAdminDb();
+    const custRef = adminDb.collection("customers").doc(customerDocId);
+    const custSnap = await custRef.get();
+    if (!custSnap.exists) {
       return NextResponse.json({ error: "Customer not found." }, { status: 404 });
     }
 
-    const custData = custSnap.data();
+    const custData = custSnap.data() || {};
     const stbId = String(custData.stbId || "").trim();
     const adminId = String(custData.adminId || custData.userId || "");
     if (!stbId || !adminId) {
@@ -71,15 +69,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: limit.reason }, { status: 429 });
     }
 
-    const nxtSnap = await getDoc(doc(db, "tenant_nxt_configs", adminId));
-    if (!nxtSnap.exists() || !nxtSnap.data()?.encryptedCreds || nxtSnap.data()?.enabled === false) {
+    const nxtSnap = await adminDb.collection("tenant_nxt_configs").doc(adminId).get();
+    const nxtData = nxtSnap.data();
+    if (!nxtSnap.exists || !nxtData?.encryptedCreds || nxtData?.enabled === false) {
       return NextResponse.json(
         { error: "Operator has not enabled self box refresh yet. Please call helpline." },
         { status: 400 }
       );
     }
 
-    const creds = decryptNxtCredentials(String(nxtSnap.data().encryptedCreds));
+    const creds = decryptNxtCredentials(String(nxtData.encryptedCreds));
     const res = await nxtServerRetrackStb({
       username: creds.username,
       password: creds.password,
@@ -91,10 +90,12 @@ export async function POST(req: NextRequest) {
     }
 
     const updatedLogs = [...limit.recent24h, nowMs].slice(-MAX_RETRACKS_PER_DAY);
-    await updateDoc(custRef, {
-      selfRetrackTimestamps: updatedLogs,
-      updatedAt: Timestamp.now(),
-    }).catch(() => {});
+    await custRef
+      .update({
+        selfRetrackTimestamps: updatedLogs,
+        updatedAt: AdminTimestamp.now(),
+      })
+      .catch(() => {});
 
     return NextResponse.json({
       success: true,

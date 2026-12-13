@@ -1,10 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../firebase_options.dart';
 import '../models/models.dart';
+import 'nxt_digital_service.dart';
+import 'sms_service.dart';
 import 'tenant_queries.dart';
+import 'whatsapp_service.dart';
 
 class TenantSubscription {
   final String plan;
@@ -222,6 +228,7 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<String?> login(String email, String password) async {
+    NxtDigitalService.clearSessionCache();
     try {
       // Note: We intentionally do NOT set _isLoading = true here to avoid unmounting LoginScreen in main.dart.
       // LoginScreen has its own _isSubmitting button spinner.
@@ -259,6 +266,101 @@ class AuthService extends ChangeNotifier {
       return e.message ?? "Connection timed out. Please try again.";
     } catch (e) {
       return "Login error: ${e.toString()}";
+    }
+  }
+
+  String _resolveApiBaseUrl() {
+    const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+    if (definedBaseUrl.isNotEmpty) return definedBaseUrl;
+    return (DefaultFirebaseOptions.isStaging ||
+            (kIsWeb && Uri.base.host == 'localhost'))
+        ? 'http://localhost:9002'
+        : WhatsAppService.publicBaseUrl;
+  }
+
+  /// Sends a 6-digit verification code to [email] before creating an account.
+  Future<String?> sendSignupOtp({required String email}) async {
+    try {
+      final baseUrl = _resolveApiBaseUrl();
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl/api/auth/send-signup-otp'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'email': email.trim()}),
+          )
+          .timeout(const Duration(seconds: 20));
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode >= 200 && res.statusCode < 300 && data['success'] == true) {
+        return null;
+      }
+      return data['error']?.toString() ?? 'Could not send verification code.';
+    } catch (e) {
+      debugPrint('sendSignupOtp error: $e');
+      return 'Unable to send verification code. Check your internet and try again.';
+    }
+  }
+
+  /// Verifies the 6-digit OTP on the server, creates the verified operator account,
+  /// and signs in using the server-minted Firebase custom token.
+  Future<String?> verifySignupOtpAndRegister({
+    required String email,
+    required String otp,
+    required String ownerName,
+    required String businessName,
+    required String mobile,
+    required String password,
+    String state = '',
+    String district = '',
+    String mandal = '',
+    String village = '',
+  }) async {
+    _isRegistering = true;
+    try {
+      final baseUrl = _resolveApiBaseUrl();
+      final res = await http
+          .post(
+            Uri.parse('$baseUrl/api/auth/verify-signup-otp'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'email': email.trim(),
+              'otp': otp.trim(),
+              'ownerName': ownerName.trim(),
+              'businessName': businessName.trim(),
+              'mobile': mobile.trim(),
+              'password': password.trim(),
+              'state': state.trim(),
+              'district': district.trim(),
+              'mandal': mandal.trim(),
+              'village': village.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 25));
+
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode < 200 || res.statusCode >= 300 || data['success'] != true) {
+        _isRegistering = false;
+        return data['error']?.toString() ?? 'Verification failed. Please try again.';
+      }
+
+      final uid = data['uid']?.toString() ?? '';
+      if (uid.isEmpty) {
+        _isRegistering = false;
+        return 'Registration succeeded, but sign-in failed. Please log in.';
+      }
+
+      await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password.trim(),
+      );
+      await fetchOperatorProfile(uid);
+      _isRegistering = false;
+      Future.microtask(notifyListeners);
+      return null;
+    } catch (e) {
+      _isRegistering = false;
+      debugPrint('verifySignupOtpAndRegister error: $e');
+      return 'Unable to verify code right now. Check your internet and try again.';
     }
   }
 
@@ -405,6 +507,10 @@ class AuthService extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    NxtDigitalService.clearSessionCache();
+    WhatsAppService.hasPaymentGateway = false;
+    WhatsAppService.businessName = 'SONY CABLE & DTH SERVICE';
+    SmsService.businessName = 'SONY CABLE & DTH SERVICE';
     await _auth.signOut();
     await TenantQueries.setAdminId('');
     final prefs = await SharedPreferences.getInstance();

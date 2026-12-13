@@ -4,6 +4,8 @@ import '../models/customer.dart';
 import '../services/sound_service.dart';
 import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_confirm_dialog.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/primary_add_button.dart';
 import '../widgets/skeleton_loader.dart';
 import 'line_design_screen.dart';
@@ -30,141 +32,204 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
     final initialName = isEditing ? (existingDoc.data() as Map<String, dynamic>)['name']?.toString() ?? "" : "";
     final controller = TextEditingController(text: initialName);
     bool isSaving = false;
+    String? inlineError;
 
-    showDialog(
+    showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              title: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: AppColors.primaryBg,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.alt_route_rounded, color: AppColors.primary, size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    isEditing ? "Edit Line" : "Add New Line",
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppColors.textPrimary),
-                  ),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    "Enter the line or area name. This will be available exclusively in your operator app.",
-                    style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
-                  ),
-                  const SizedBox(height: 14),
-                  TextField(
-                    controller: controller,
-                    autofocus: true,
-                    textCapitalization: TextCapitalization.characters,
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: AppColors.textPrimary, fontSize: 14),
-                    decoration: InputDecoration(
-                      labelText: "Line / Area Name *",
-                      hintText: "e.g. LINE-10, MAIN ROAD, TEMPLE ST",
-                      filled: true,
-                      fillColor: AppColors.inputBg,
-                      prefixIcon: const Icon(Icons.location_on_outlined, color: AppColors.primary, size: 20),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: AppColors.border),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
-                  child: const Text("Cancel", style: TextStyle(color: AppColors.textMuted)),
+            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+            return Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.modalMaxWidth(context),
                 ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final name = controller.text.trim();
-                          if (name.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Please enter a line name"), backgroundColor: AppColors.danger),
-                            );
-                            return;
-                          }
-
-                          setDialogState(() => isSaving = true);
-                          try {
-                            if (isEditing) {
-                              final oldName = initialName;
-                              await FirebaseFirestore.instance.collection('areas').doc(existingDoc.id).update({
-                                'name': name,
-                                'updatedAt': FieldValue.serverTimestamp(),
-                              });
-
-                              // Also update customer records that had this line
-                              if (oldName.isNotEmpty && oldName != name) {
-                                final custs = await FirebaseFirestore.instance
-                                    .collection('customers')
-                                    .where('area', isEqualTo: oldName)
-                                    .get();
-                                final batch = FirebaseFirestore.instance.batch();
-                                for (var c in custs.docs) {
-                                  batch.update(c.reference, {'area': name});
-                                }
-                                await batch.commit();
-                              }
-                            } else {
-                              await FirebaseFirestore.instance.collection('areas').add({
-                                'name': name,
-                                'operatorUid': widget.operatorUid,
-                                'operatorName': widget.operatorName,
-                                'createdAt': FieldValue.serverTimestamp(),
-                              });
-                            }
-
-                            SoundService.playSuccessSound();
-                            if (ctx.mounted) Navigator.pop(ctx);
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(isEditing ? "Line updated! ✅" : "Line '$name' added successfully! ✅"),
-                                  backgroundColor: AppColors.success,
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: bottomInset),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 10),
+                      Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 16, 12),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(9),
+                              decoration: const BoxDecoration(
+                                color: AppColors.primaryBg,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.alt_route_rounded, color: AppColors.primary, size: 20),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isEditing ? "Edit Line" : "Add New Line",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 17,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  const Text(
+                                    "Enter the area or street name for this line.",
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                              icon: const Icon(Icons.close_rounded, color: AppColors.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, color: AppColors.borderLight),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (inlineError != null) ...[
+                              AppInlineBanner(
+                                type: AppFeedbackType.error,
+                                title: "Line Name Needed",
+                                message: inlineError!,
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            TextField(
+                              controller: controller,
+                              autofocus: true,
+                              textCapitalization: TextCapitalization.characters,
+                              style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary, fontSize: 14),
+                              decoration: const InputDecoration(
+                                labelText: "Line / Area Name *",
+                                hintText: "e.g. LINE-10, MAIN ROAD, TEMPLE ST",
+                                prefixIcon: Icon(Icons.location_on_outlined, color: AppColors.primary, size: 20),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, color: AppColors.borderLight),
+                      SafeArea(
+                        top: false,
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton(
+                                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                                  child: const Text("Cancel"),
                                 ),
-                              );
-                            }
-                          } catch (e) {
-                            setDialogState(() => isSaving = false);
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Failed to save: $e"), backgroundColor: AppColors.danger),
-                              );
-                            }
-                          }
-                        },
-                  child: isSaving
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Text(isEditing ? "Save Changes" : "Create Line", style: const TextStyle(fontWeight: FontWeight.bold)),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                flex: 2,
+                                child: ElevatedButton(
+                                  onPressed: isSaving
+                                      ? null
+                                      : () async {
+                                          final name = controller.text.trim();
+                                          if (name.isEmpty) {
+                                            setDialogState(() {
+                                              inlineError = "Enter a Line or Area name before saving.";
+                                            });
+                                            return;
+                                          }
+
+                                          setDialogState(() {
+                                            inlineError = null;
+                                            isSaving = true;
+                                          });
+                                          try {
+                                            if (isEditing) {
+                                              final oldName = initialName;
+                                              await FirebaseFirestore.instance.collection('areas').doc(existingDoc.id).update({
+                                                'name': name,
+                                                'updatedAt': FieldValue.serverTimestamp(),
+                                              });
+
+                                              if (oldName.isNotEmpty && oldName != name) {
+                                                final custs = await FirebaseFirestore.instance
+                                                    .collection('customers')
+                                                    .where('area', isEqualTo: oldName)
+                                                    .get();
+                                                final batch = FirebaseFirestore.instance.batch();
+                                                for (var c in custs.docs) {
+                                                  batch.update(c.reference, {'area': name});
+                                                }
+                                                await batch.commit();
+                                              }
+                                            } else {
+                                              final resolvedAdmin = TenantQueries.resolveAdminId();
+                                              await FirebaseFirestore.instance.collection('areas').add({
+                                                'name': name,
+                                                'operatorUid': resolvedAdmin,
+                                                'adminId': resolvedAdmin,
+                                                'userId': resolvedAdmin,
+                                                'operatorName': widget.operatorName,
+                                                'createdAt': FieldValue.serverTimestamp(),
+                                              });
+                                            }
+
+                                            SoundService.playSuccessSound();
+                                            if (ctx.mounted) Navigator.pop(ctx);
+                                            if (!mounted) return;
+                                            AppFeedback.success(
+                                              this.context,
+                                              isEditing ? "Line updated." : "Line '$name' added.",
+                                            );
+                                          } catch (e) {
+                                            if (ctx.mounted) setDialogState(() => isSaving = false);
+                                            if (!mounted) return;
+                                            AppFeedback.error(this.context, AppFeedback.friendlyError(e));
+                                          }
+                                        },
+                                  child: isSaving
+                                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                                      : Text(isEditing ? "Save Changes" : "Create Line"),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
+              ),
             );
           },
         );
@@ -172,49 +237,28 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
     );
   }
 
-  void _confirmDeleteLine(DocumentSnapshot areaDoc, String lineName, int customerCount) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text("Delete Line?", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppColors.danger)),
-        content: Text(
-          customerCount > 0
-              ? "Line '$lineName' currently has $customerCount customers. Deleting this line may leave customers without an assigned line. Are you sure?"
-              : "Are you sure you want to delete line '$lineName'?",
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Cancel")),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                await FirebaseFirestore.instance.collection('areas').doc(areaDoc.id).delete();
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Line '$lineName' deleted."), backgroundColor: AppColors.textSecondary),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Error deleting: $e"), backgroundColor: AppColors.danger),
-                  );
-                }
-              }
-            },
-            child: const Text("Delete"),
-          ),
-        ],
-      ),
+  Future<void> _confirmDeleteLine(DocumentSnapshot areaDoc, String lineName, int customerCount) async {
+    final confirmed = await AppConfirmDialog.show(
+      context,
+      icon: Icons.delete_outline_rounded,
+      title: "Delete Line?",
+      message: customerCount > 0
+          ? "Line '$lineName' has $customerCount customers. Deleting it will leave them without an assigned line."
+          : "Remove line '$lineName' from your locations?",
+      confirmLabel: "Delete",
+      isDestructive: true,
     );
+    if (confirmed != true) return;
+    try {
+      await FirebaseFirestore.instance.collection('areas').doc(areaDoc.id).delete();
+      if (mounted) {
+        AppFeedback.info(context, "Line '$lineName' deleted.");
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
+      }
+    }
   }
 
   @override
@@ -240,10 +284,7 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
         ],
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('areas')
-            .where('operatorUid', isEqualTo: widget.operatorUid)
-            .snapshots(),
+        stream: TenantQueries.areasStream(),
         builder: (context, areaSnap) {
           if (areaSnap.hasError) {
             return Center(child: Text("Error loading lines: ${areaSnap.error}"));
@@ -379,14 +420,19 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
                                         children: [
                                           Text(
                                             lineName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               fontWeight: FontWeight.bold,
                                               fontSize: 14.5,
                                               color: AppColors.textPrimary,
                                             ),
                                           ),
-                                          const SizedBox(height: 3),
-                                          Row(
+                                          const SizedBox(height: 5),
+                                          Wrap(
+                                            spacing: 8,
+                                            runSpacing: 6,
+                                            crossAxisAlignment: WrapCrossAlignment.center,
                                             children: [
                                               Container(
                                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -403,7 +449,6 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
                                                   ),
                                                 ),
                                               ),
-                                              const SizedBox(width: 8),
                                               InkWell(
                                                 onTap: () {
                                                   Navigator.push(
@@ -450,6 +495,8 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
                                     IconButton(
                                       icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.textSecondary),
                                       tooltip: "Edit Line",
+                                      padding: const EdgeInsets.all(6),
+                                      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
                                       onPressed: () => _showAddEditLineDialog(existingDoc: doc),
                                     ),
                                     IconButton(

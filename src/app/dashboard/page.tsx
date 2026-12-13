@@ -649,57 +649,73 @@ function OperatorDashboardPage() {
         const rechargeRequestQuery = query(collection(db, "rechargeRequests"), where("adminId", "==", currentUser.uid), where("status", "==", "Pending"));
         const paymentsQuery = query(collection(db, "payments"), where("adminId", "==", currentUser.uid));
 
-        const unsubscribeSettlements = onSnapshot(settlementsQuery, (snapshot) => {
-          const requests = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SettlementRequest));
-          requests.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
-          setSettlementRequests(requests);
-        });
-        const unsubscribeRechargeRequests = onSnapshot(rechargeRequestQuery, (snapshot) => {
-          const requests = snapshot.docs.map(doc => {
-            const reqData = doc.data() as Omit<RechargeRequest, 'id' | 'customerDetails'>;
-            const customer = customerMap.get(reqData.customerId);
-            return {
-              id: doc.id,
-              ...reqData,
-              customerDetails: customer ? { mobile: customer.mobile, customerId: customer.customerId, balanceAmount: customer.balanceAmount } : undefined
-            };
-          });
-          requests.sort((a, b) => b.requestDate.toMillis() - a.requestDate.toMillis());
-          setRechargeRequests(requests);
-        });
-        const unsubscribePayments = onSnapshot(paymentsQuery, (snapshot) => {
-          const now = new Date();
-          const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-          const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+        const unsubscribeSettlements = onSnapshot(
+          settlementsQuery,
+          (snapshot) => {
+            const requests = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SettlementRequest));
+            requests.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
+            setSettlementRequests(requests);
+          },
+          (err) => console.warn("settlements listener:", err.message)
+        );
+        const unsubscribeRechargeRequests = onSnapshot(
+          rechargeRequestQuery,
+          (snapshot) => {
+            const requests = snapshot.docs.map(doc => {
+              const reqData = doc.data() as Omit<RechargeRequest, 'id' | 'customerDetails'>;
+              const customer = customerMap.get(reqData.customerId);
+              return {
+                id: doc.id,
+                ...reqData,
+                customerDetails: customer ? { mobile: customer.mobile, customerId: customer.customerId, balanceAmount: customer.balanceAmount } : undefined
+              };
+            });
+            requests.sort((a, b) => b.requestDate.toMillis() - a.requestDate.toMillis());
+            setRechargeRequests(requests);
+          },
+          (err) => console.warn("rechargeRequests listener:", err.message)
+        );
+        const unsubscribePayments = onSnapshot(
+          paymentsQuery,
+          (snapshot) => {
+            const now = new Date();
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
 
-          let todaysCollection = 0;
-          let monthlyCollection = 0;
+            let todaysCollection = 0;
+            let monthlyCollection = 0;
 
-          const paymentsList = snapshot.docs.map(doc => doc.data());
-          setAllPayments(paymentsList);
+            const paymentsList = snapshot.docs.map(doc => doc.data());
+            setAllPayments(paymentsList);
 
-          paymentsList.forEach(payment => {
-            const paymentDate = payment.collectionDate.toDate();
+            paymentsList.forEach(payment => {
+              const paymentDate = payment.collectionDate.toDate();
 
-            if (paymentDate >= monthStart) {
-              monthlyCollection += payment.amount;
-            }
-            if (paymentDate >= todayStart) {
-              todaysCollection += payment.amount;
-            }
-          });
+              if (paymentDate >= monthStart) {
+                monthlyCollection += payment.amount;
+              }
+              if (paymentDate >= todayStart) {
+                todaysCollection += payment.amount;
+              }
+            });
 
-          setStats(prevStats => ({
-            ...prevStats,
-            todaysCollection,
-            monthlyCollection,
-          }));
-        });
+            setStats(prevStats => ({
+              ...prevStats,
+              todaysCollection,
+              monthlyCollection,
+            }));
+          },
+          (err) => console.warn("payments listener:", err.message)
+        );
 
-        const unsubscribeRechargeOffers = onSnapshot(rechargeOffersQuery, (snapshot) => {
-          const offers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as RechargeOffer));
-          setRechargeOffers(offers);
-        });
+        const unsubscribeRechargeOffers = onSnapshot(
+          rechargeOffersQuery,
+          (snapshot) => {
+            const offers = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as RechargeOffer));
+            setRechargeOffers(offers);
+          },
+          (err) => console.warn("rechargeOffers listener:", err.message)
+        );
 
         allUnsubscribes.push(unsubscribeSettlements, unsubscribeRechargeRequests, unsubscribePayments, unsubscribeRechargeOffers);
 
@@ -1052,13 +1068,17 @@ function OperatorDashboardPage() {
     }, (err) => console.warn("newConnectionRequests listener:", err.message));
 
     // Subscribe to dishtv_retailers collection to match retailer contact numbers
-    const unsubRetailers = onSnapshot(collection(db, "dishtv_retailers"), (snapshot) => {
-      const rList = snapshot.docs.map((docSnap) => ({
-        id: docSnap.id,
-        ...docSnap.data(),
-      }));
-      setRetailersList(rList);
-    });
+    const unsubRetailers = onSnapshot(
+      collection(db, "dishtv_retailers"),
+      (snapshot) => {
+        const rList = snapshot.docs.map((docSnap) => ({
+          id: docSnap.id,
+          ...docSnap.data(),
+        }));
+        setRetailersList(rList);
+      },
+      (err) => console.warn("dishtv_retailers listener:", err.message)
+    );
 
     return () => {
       unsubDishTv();
@@ -1109,21 +1129,25 @@ function OperatorDashboardPage() {
   useEffect(() => {
     if (!currentUser) return;
     const qPkgs = query(collection(db, "packages"));
-    const unsubPkgs = onSnapshot(qPkgs, (snap) => {
-      const pMap: Record<string, { m: number; t3: number; t6: number; t12: number }> = {};
-      snap.docs.forEach((docSnap) => {
-        const d = docSnap.data();
-        const pName = d.packageName;
-        const m = parseFloat(d.packageAmount || "350") || 350;
-        const t3 = d.threeMonthAmount ? parseFloat(d.threeMonthAmount) : m * 3;
-        const t6 = d.sixMonthAmount ? parseFloat(d.sixMonthAmount) : m * 6;
-        const t12 = d.twelveMonthAmount ? parseFloat(d.twelveMonthAmount) : m * 12;
-        if (pName) {
-          pMap[pName.toLowerCase()] = { m, t3, t6, t12 };
-        }
-      });
-      setDbPackageMap(pMap);
-    });
+    const unsubPkgs = onSnapshot(
+      qPkgs,
+      (snap) => {
+        const pMap: Record<string, { m: number; t3: number; t6: number; t12: number }> = {};
+        snap.docs.forEach((docSnap) => {
+          const d = docSnap.data();
+          const pName = d.packageName;
+          const m = parseFloat(d.packageAmount || "350") || 350;
+          const t3 = d.threeMonthAmount ? parseFloat(d.threeMonthAmount) : m * 3;
+          const t6 = d.sixMonthAmount ? parseFloat(d.sixMonthAmount) : m * 6;
+          const t12 = d.twelveMonthAmount ? parseFloat(d.twelveMonthAmount) : m * 12;
+          if (pName) {
+            pMap[pName.toLowerCase()] = { m, t3, t6, t12 };
+          }
+        });
+        setDbPackageMap(pMap);
+      },
+      (err) => console.warn("packages listener:", err.message)
+    );
 
     return () => unsubPkgs();
   }, [currentUser]);
@@ -1563,23 +1587,37 @@ function OperatorDashboardPage() {
     }
 
     const collectedAmount = parseFloat(amountCollected);
-    const currentBalance = parseFloat(String(searchedCustomer.balanceAmount));
-    const newBalance = currentBalance - collectedAmount;
+    let newBalance = (parseFloat(String(searchedCustomer.balanceAmount)) || 0) - collectedAmount;
+    const now = new Date();
 
     try {
       const customerDocRef = doc(db, "customers", searchedCustomer.id);
-      await updateDoc(customerDocRef, {
-        balanceAmount: newBalance
-      });
+      const newPaymentRef = doc(collection(db, "payments"));
+      const resolvedAdminId = staffData?.adminId || currentUser.uid;
 
-      await addDoc(collection(db, "payments"), {
-        customerId: searchedCustomer.id,
-        customerName: searchedCustomer.name,
-        amount: collectedAmount,
-        method: paymentMethod,
-        collectedBy: currentUser.uid,
-        collectionDate: new Date(),
-        adminId: staffData.adminId,
+      await runTransaction(db, async (tx) => {
+        const freshSnap = await tx.get(customerDocRef);
+        if (!freshSnap.exists()) {
+          throw new Error("Customer document not found.");
+        }
+        const freshData = freshSnap.data();
+        const currentBalance = parseFloat(String(freshData.balanceAmount ?? 0)) || 0;
+        newBalance = currentBalance - collectedAmount;
+
+        tx.update(customerDocRef, {
+          balanceAmount: newBalance,
+        });
+
+        tx.set(newPaymentRef, {
+          customerId: searchedCustomer.id,
+          customerName: searchedCustomer.name,
+          amount: collectedAmount,
+          method: paymentMethod,
+          collectedBy: currentUser.uid,
+          collectedByName: staffData?.name || currentUser.displayName || "Staff",
+          collectionDate: now,
+          adminId: resolvedAdminId,
+        });
       });
 
       // Unlimited collection for staff (no collection limits or auto-locking)
@@ -1631,64 +1669,72 @@ function OperatorDashboardPage() {
     const discount = offer ? (baseAmount * rechargeMonths * offer.discountPercentage) / 100 : 0;
     const totalRechargeAmount = baseAmount * rechargeMonths - discount;
 
-    let description;
+    let description = "";
     const collectionName = (searchedCustomer as any).isDishTv ? "dishtv_customers" : "customers";
     const customerDocRef = doc(db, collectionName, searchedCustomer.id);
+    const newRechargeRef = doc(collection(db, "recharges"));
+    const resolvedAdminId = staffData?.adminId || currentUser.uid;
 
     try {
       const newRechargeDate = new Date();
+      let isRenewal = false;
+      let newExpiryDate = new Date(newRechargeDate);
+      let oldDue = 0;
+      let newDue = 0;
 
-      // If customer has a future expiry date, extend from that expiry date (Renewal)!
-      const currentExpiry = searchedCustomer.expiryDate?.toDate 
-        ? searchedCustomer.expiryDate.toDate() 
-        : searchedCustomer.expiryDate 
-          ? new Date((searchedCustomer.expiryDate as any).seconds * 1000) 
-          : null;
+      await runTransaction(db, async (tx) => {
+        const freshSnap = await tx.get(customerDocRef);
+        if (!freshSnap.exists()) {
+          throw new Error("Customer document not found.");
+        }
+        const freshData = freshSnap.data();
+        const freshExp = freshData.expiryDate;
+        const currentExpiry = freshExp?.toDate
+          ? freshExp.toDate()
+          : freshExp?.seconds
+            ? new Date(freshExp.seconds * 1000)
+            : null;
 
-      const isRenewal = Boolean(currentExpiry && currentExpiry > newRechargeDate);
-      const baseDate = isRenewal ? new Date(currentExpiry!) : new Date(newRechargeDate);
+        isRenewal = Boolean(currentExpiry && currentExpiry > newRechargeDate);
+        const baseDate = isRenewal ? new Date(currentExpiry!) : new Date(newRechargeDate);
 
-      const newExpiryDate = new Date(baseDate);
-      newExpiryDate.setDate(newExpiryDate.getDate() + 30 * rechargeMonths);
+        newExpiryDate = new Date(baseDate);
+        newExpiryDate.setDate(newExpiryDate.getDate() + 30 * rechargeMonths);
 
-      let updateData: any = {
-        expiryDate: Timestamp.fromDate(newExpiryDate),
-        lastRechargeDate: Timestamp.fromDate(newRechargeDate),
-      };
+        oldDue = parseFloat(String(freshData.balanceAmount ?? 0)) || 0;
+        newDue = paymentReceivedForRecharge ? oldDue : oldDue + totalRechargeAmount;
 
-      const actionText = isRenewal ? "renewed" : "recharged";
+        const updateData: any = {
+          expiryDate: Timestamp.fromDate(newExpiryDate),
+          lastRechargeDate: Timestamp.fromDate(newRechargeDate),
+        };
 
-      if (paymentReceivedForRecharge) {
-        description = `${searchedCustomer.name} has been ${actionText} with ${pkg.packageName} for ${rechargeMonths} month(s) (₹${totalRechargeAmount}). Payment received.`;
-      } else {
-        const currentBalance = parseFloat(String(searchedCustomer.balanceAmount));
-        const newBalance = currentBalance + totalRechargeAmount;
-        updateData.balanceAmount = newBalance;
-        description = `${searchedCustomer.name} has been ${actionText} with ${pkg.packageName} for ${rechargeMonths} month(s). ₹${totalRechargeAmount} added to collection balance.`;
-      }
+        const actionText = isRenewal ? "renewed" : "recharged";
+        if (paymentReceivedForRecharge) {
+          description = `${searchedCustomer.name} has been ${actionText} with ${pkg.packageName} for ${rechargeMonths} month(s) (₹${totalRechargeAmount}). Payment received.`;
+        } else {
+          updateData.balanceAmount = newDue;
+          description = `${searchedCustomer.name} has been ${actionText} with ${pkg.packageName} for ${rechargeMonths} month(s). ₹${totalRechargeAmount} added to collection balance.`;
+        }
+        if (discount > 0) {
+          description += ` (Discount of ₹${discount} applied).`;
+        }
 
-      if (discount > 0) {
-        description += ` (Discount of ₹${discount} applied).`;
-      }
-
-      await updateDoc(customerDocRef, updateData);
-
-      await addDoc(collection(db, "recharges"), {
-        customerId: searchedCustomer.id,
-        customerName: searchedCustomer.name,
-        packageId: pkg.id,
-        packageName: pkg.packageName,
-        amount: totalRechargeAmount,
-        months: rechargeMonths,
-        paymentReceived: paymentReceivedForRecharge,
-        rechargeDate: newRechargeDate,
-        rechargedBy: currentUser.uid, // staff uid
-        adminId: staffData.adminId, // admin uid
-        type: isRenewal ? "Renewal" : "Recharge",
+        tx.update(customerDocRef, updateData);
+        tx.set(newRechargeRef, {
+          customerId: searchedCustomer.id,
+          customerName: searchedCustomer.name,
+          packageId: pkg.id,
+          packageName: pkg.packageName,
+          amount: totalRechargeAmount,
+          months: rechargeMonths,
+          paymentReceived: paymentReceivedForRecharge,
+          rechargeDate: newRechargeDate,
+          rechargedBy: currentUser.uid, // staff uid
+          adminId: resolvedAdminId,
+          type: isRenewal ? "Renewal" : "Recharge",
+        });
       });
-
-      const oldDue = parseFloat(String(searchedCustomer.balanceAmount || 0));
-      const newDue = paymentReceivedForRecharge ? oldDue : oldDue + totalRechargeAmount;
 
       toast({
         title: isRenewal ? "Renewal Successful" : "Recharge Successful",
@@ -1782,27 +1828,38 @@ function OperatorDashboardPage() {
     setIsSubmittingExtraDue(true);
     try {
       const customerDocRef = doc(db, "customers", extraDueCustomer.id);
-      const oldDue = parseFloat(String(extraDueCustomer.balanceAmount || 0));
-      const newDue = oldDue + amt;
-
-      await updateDoc(customerDocRef, {
-        balanceAmount: newDue,
-      });
-
+      const newRechargeRef = doc(collection(db, "recharges"));
       const now = new Date();
       const pkgName = `Service Charge - ${finalReason}`;
+      const resolvedAdminId = staffData?.adminId || currentUser?.uid || "";
 
-      await addDoc(collection(db, "recharges"), {
-        customerId: extraDueCustomer.id,
-        customerName: extraDueCustomer.name,
-        packageName: pkgName,
-        amount: amt,
-        months: 1,
-        paymentReceived: false,
-        rechargeDate: now,
-        rechargedBy: currentUser?.uid || "staff",
-        adminId: staffData?.adminId || currentUser?.uid || "admin",
-        isExtraDue: true,
+      let oldDue = 0;
+      let newDue = 0;
+
+      await runTransaction(db, async (tx) => {
+        const freshSnap = await tx.get(customerDocRef);
+        if (!freshSnap.exists()) {
+          throw new Error("Customer document not found.");
+        }
+        oldDue = parseFloat(String(freshSnap.data().balanceAmount ?? 0)) || 0;
+        newDue = oldDue + amt;
+
+        tx.update(customerDocRef, {
+          balanceAmount: newDue,
+        });
+
+        tx.set(newRechargeRef, {
+          customerId: extraDueCustomer.id,
+          customerName: extraDueCustomer.name,
+          packageName: pkgName,
+          amount: amt,
+          months: 1,
+          paymentReceived: false,
+          rechargeDate: now,
+          rechargedBy: currentUser?.uid || "staff",
+          adminId: resolvedAdminId,
+          isExtraDue: true,
+        });
       });
 
       toast({

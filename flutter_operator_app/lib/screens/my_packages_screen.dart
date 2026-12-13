@@ -2,7 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../services/nxt_digital_service.dart';
 import '../services/sound_service.dart';
+import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_confirm_dialog.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/primary_add_button.dart';
 import '../widgets/skeleton_loader.dart';
 
@@ -38,42 +41,103 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
         ? rawNxt.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
         : <Map<String, dynamic>>[];
     bool isSaving = false;
+    String? inlineError;
 
-    showDialog(
+    showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
-            return AlertDialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              title: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: const BoxDecoration(
-                      color: AppColors.primaryBg,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(Icons.layers_rounded, color: AppColors.primary, size: 20),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    isEditing ? "Edit Package" : "Add New Package",
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppColors.textPrimary),
-                  ),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "Define your custom recharge plan. Only you will see and use this package.",
-                      style: TextStyle(color: AppColors.textSecondary, fontSize: 12.5),
-                    ),
-                    const SizedBox(height: 14),
+            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+            return Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.modalMaxWidth(context),
+                  maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+                ),
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: bottomInset),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 10),
+                      Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 14, 16, 12),
+                        child: Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(9),
+                              decoration: const BoxDecoration(
+                                color: AppColors.primaryBg,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.layers_rounded, color: AppColors.primary, size: 20),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isEditing ? "Edit Package" : "Add New Package",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 17,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  const Text(
+                                    "Fill these details to set up a plan for your customers.",
+                                    style: TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                              icon: const Icon(Icons.close_rounded, color: AppColors.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 1, color: AppColors.borderLight),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (inlineError != null) ...[
+                                AppInlineBanner(
+                                  type: AppFeedbackType.error,
+                                  title: "Check Package Details",
+                                  message: inlineError!,
+                                ),
+                                const SizedBox(height: 14),
+                              ],
 
                     // Package Type Toggle
                     Row(
@@ -192,7 +256,7 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                       onChanged: (_) => setDialogState(() {}),
                       style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFB45309), fontSize: 14),
                       decoration: InputDecoration(
-                        labelText: "MSO Cost / Month (₹) *",
+                        labelText: "MSO Wholesale Cost (₹) *",
                         hintText: "e.g. 170, 200",
                         prefixIcon: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFFD97706), size: 18),
                         filled: true,
@@ -280,17 +344,18 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 8,
+                              runSpacing: 4,
                               children: [
-                                const Expanded(
-                                  child: Text(
-                                    "NXT Digital Packs (Auto-Recharge)",
-                                    style: TextStyle(
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF1E3A8A),
-                                    ),
+                                const Text(
+                                  "NXT Digital Packs (Auto-Recharge)",
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1E3A8A),
                                   ),
                                 ),
                                 TextButton.icon(
@@ -359,41 +424,49 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                   ],
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: isSaving ? null : () => Navigator.pop(ctx),
-                  child: const Text("Cancel", style: TextStyle(color: AppColors.textMuted)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  ),
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final name = nameController.text.trim();
-                          final price = priceController.text.trim();
-                          final msoText = msoController.text.trim();
-                          final parsedPrice = double.tryParse(price);
-                          final parsedMso = double.tryParse(msoText);
-                          if (name.isEmpty ||
-                              parsedPrice == null ||
-                              parsedPrice <= 0 ||
-                              parsedMso == null ||
-                              parsedMso < 0) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text("Package Name, valid Monthly Price, and MSO Cost are required"),
-                                backgroundColor: AppColors.danger,
-                              ),
-                            );
-                            return;
-                          }
+            ),
+            const Divider(height: 1, color: AppColors.borderLight),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: isSaving ? null : () => Navigator.pop(ctx),
+                        child: const Text("Cancel"),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 2,
+                      child: ElevatedButton(
+                        onPressed: isSaving
+                            ? null
+                            : () async {
+                                final name = nameController.text.trim();
+                                final price = priceController.text.trim();
+                                final msoText = msoController.text.trim();
+                                final parsedPrice = double.tryParse(price);
+                                final parsedMso = double.tryParse(msoText);
+                                if (name.isEmpty ||
+                                    parsedPrice == null ||
+                                    parsedPrice <= 0 ||
+                                    parsedMso == null ||
+                                    parsedMso < 0) {
+                                  setDialogState(() {
+                                    inlineError = "Enter a Package Name, Monthly Price, and MSO Wholesale Cost.";
+                                  });
+                                  return;
+                                }
 
-                          setDialogState(() => isSaving = true);
+                                setDialogState(() {
+                                  inlineError = null;
+                                  isSaving = true;
+                                });
                           try {
+                            final resolvedAdmin = TenantQueries.resolveAdminId();
                             final saveMap = <String, dynamic>{
                               'packageName': name,
                               'packageAmount': price,
@@ -401,7 +474,9 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                               'packageType': packageType,
                               'description': descController.text.trim(),
                               'nxtPlans': packageType.toUpperCase() == "CABLE" ? selectedNxtPlans : [],
-                              'operatorUid': widget.operatorUid,
+                              'operatorUid': resolvedAdmin,
+                              'adminId': resolvedAdmin,
+                              'userId': resolvedAdmin,
                               'operatorName': widget.operatorName,
                               'updatedAt': FieldValue.serverTimestamp(),
                             };
@@ -416,29 +491,39 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                             SoundService.playSuccessSound();
                             if (ctx.mounted) Navigator.pop(ctx);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(isEditing ? "Package updated! ✅" : "Package '$name' created successfully! ✅"),
-                                  backgroundColor: AppColors.success,
-                                ),
+                              AppFeedback.success(
+                                context,
+                                isEditing
+                                    ? "Package '$name' updated."
+                                    : "Package '$name' is ready to use.",
                               );
                             }
                           } catch (e) {
                             setDialogState(() => isSaving = false);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Failed to save: $e"), backgroundColor: AppColors.danger),
-                              );
+                              AppFeedback.error(context, AppFeedback.friendlyError(e));
                             }
                           }
                         },
-                  child: isSaving
-                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                      : Text(isEditing ? "Save Changes" : "Create Package", style: const TextStyle(fontWeight: FontWeight.bold)),
+                        child: isSaving
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : Text(isEditing ? "Save Changes" : "Create Package"),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            );
-          },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+},
         );
       },
     );
@@ -459,8 +544,14 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
     bool isLoading = true;
     bool startedFetch = false;
 
-    return showDialog<List<Map<String, dynamic>>>(
+    return showModalBottomSheet<List<Map<String, dynamic>>>(
       context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (ctx) {
         return StatefulBuilder(
           builder: (context, setPickerState) {
@@ -493,159 +584,263 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
               return true;
             }).toList();
 
-            return AlertDialog(
-              backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              title: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                    child: Text(
-                      "Select NXT Digital Packs",
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: "Refresh Packs",
-                    icon: const Icon(Icons.refresh, size: 18, color: AppColors.textSecondary),
-                    onPressed: isLoading
-                        ? null
-                        : () {
-                            setPickerState(() {
-                              isLoading = true;
-                              loadError = null;
-                            });
-                            NxtDigitalService.fetchPlans(forceRefresh: true).then((plans) {
-                              if (ctx.mounted) {
-                                setPickerState(() {
-                                  loadedPlans = plans;
-                                  isLoading = false;
-                                });
-                              }
-                            }).catchError((e) {
-                              if (ctx.mounted) {
-                                setPickerState(() {
-                                  loadError = e.toString().replaceFirst('Exception: ', '');
-                                  isLoading = false;
-                                });
-                              }
-                            });
-                          },
-                  ),
-                  Text(
-                    "${selectedMap.length} selected",
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF1D4ED8)),
-                  ),
-                ],
-              ),
-              content: SizedBox(
-                width: double.maxFinite,
-                height: 420,
-                child: Column(
-                  children: [
-                    TextField(
-                      onChanged: (v) => setPickerState(() => search = v.trim()),
-                      decoration: InputDecoration(
-                        hintText: "Search pack name (e.g. Telugu, Local, FTA)...",
-                        prefixIcon: const Icon(Icons.search, size: 18),
-                        isDense: true,
-                        filled: true,
-                        fillColor: AppColors.inputBg,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
+            final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+            final sheetHeight = (MediaQuery.sizeOf(context).height * 0.90) - bottomInset;
+
+            return Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: Responsive.modalMaxWidth(context),
+                ),
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: bottomInset),
+                  child: SizedBox(
+                    height: sheetHeight.clamp(320.0, MediaQuery.sizeOf(context).height * 0.92),
+                    child: Column(
                       children: [
-                        for (final opt in [
-                          {'key': 'ALL', 'label': 'All'},
-                          {'key': 'BASE', 'label': 'Base Packs'},
-                          {'key': 'PACKAGE', 'label': 'Add-on / Local'},
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(opt['label']!, style: const TextStyle(fontSize: 11)),
-                              selected: filterType == opt['key'],
-                              onSelected: (_) => setPickerState(() => filterType = opt['key']!),
-                              visualDensity: VisualDensity.compact,
+                        const SizedBox(height: 10),
+                        Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: AppColors.border,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 12, 10),
+                          child: Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  "Select NXT Digital Packs",
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 17,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryBg,
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: AppColors.primaryBorder),
+                                ),
+                                child: Text(
+                                  "${selectedMap.length} selected",
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: "Refresh Packs",
+                                icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textSecondary),
+                                onPressed: isLoading
+                                    ? null
+                                    : () {
+                                        setPickerState(() {
+                                          isLoading = true;
+                                          loadError = null;
+                                        });
+                                        NxtDigitalService.fetchPlans(forceRefresh: true).then((plans) {
+                                          if (ctx.mounted) {
+                                            setPickerState(() {
+                                              loadedPlans = plans;
+                                              isLoading = false;
+                                            });
+                                          }
+                                        }).catchError((e) {
+                                          if (ctx.mounted) {
+                                            setPickerState(() {
+                                              loadError = e.toString().replaceFirst('Exception: ', '');
+                                              isLoading = false;
+                                            });
+                                          }
+                                        });
+                                      },
+                              ),
+                              IconButton(
+                                tooltip: "Close",
+                                icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.textMuted),
+                                onPressed: () => Navigator.pop(ctx),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          child: TextField(
+                            onChanged: (v) => setPickerState(() => search = v.trim()),
+                            decoration: const InputDecoration(
+                              hintText: "Search pack name (e.g. Telugu, Local, FTA)...",
+                              prefixIcon: Icon(Icons.search_rounded, size: 18),
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Expanded(
-                      child: isLoading
-                          ? const Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  CircularProgressIndicator(),
-                                  SizedBox(height: 10),
-                                  Text("Loading packs from NXT Portal...", style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-                                ],
-                              ),
-                            )
-                          : loadError != null
-                              ? Center(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(12),
-                                    child: Text(
-                                      loadError!,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(color: AppColors.danger, fontSize: 12.5),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 36,
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: Row(
+                              children: [
+                                for (final opt in [
+                                  {'key': 'ALL', 'label': 'All (${loadedPlans?.length ?? 0})'},
+                                  {'key': 'BASE', 'label': 'Base Packs'},
+                                  {'key': 'PACKAGE', 'label': 'Add-on / Local'},
+                                ])
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                      label: Text(
+                                        opt['label']!,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: filterType == opt['key'] ? FontWeight.w700 : FontWeight.w500,
+                                          color: filterType == opt['key'] ? Colors.white : AppColors.textPrimary,
+                                        ),
+                                      ),
+                                      selected: filterType == opt['key'],
+                                      selectedColor: AppColors.primary,
+                                      backgroundColor: AppColors.surfaceSecondary,
+                                      showCheckmark: false,
+                                      side: BorderSide(
+                                        color: filterType == opt['key'] ? AppColors.primary : AppColors.border,
+                                      ),
+                                      onSelected: (_) => setPickerState(() => filterType = opt['key']!),
+                                      visualDensity: VisualDensity.compact,
                                     ),
                                   ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Divider(height: 1, color: AppColors.borderLight),
+                        Expanded(
+                          child: isLoading
+                              ? const Center(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CircularProgressIndicator(),
+                                      SizedBox(height: 10),
+                                      Text(
+                                        "Loading packs from NXT Portal...",
+                                        style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                                      ),
+                                    ],
+                                  ),
                                 )
-                              : filtered.isEmpty
-                                  ? const Center(child: Text("No matching packs found."))
-                                  : ListView.builder(
-                                      itemCount: filtered.length,
-                                      itemBuilder: (_, idx) {
-                                        final plan = filtered[idx];
-                                        final isChecked = selectedMap.containsKey(plan.planId);
-                                        return CheckboxListTile(
-                                          dense: true,
-                                          value: isChecked,
-                                          activeColor: AppColors.primary,
-                                          title: Text(
-                                            plan.planName,
-                                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                              : loadError != null
+                                  ? Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(16),
+                                        child: AppInlineBanner(
+                                          type: AppFeedbackType.error,
+                                          title: "Could Not Load Packs",
+                                          message: loadError!,
+                                        ),
+                                      ),
+                                    )
+                                  : filtered.isEmpty
+                                      ? const Center(
+                                          child: Text(
+                                            "No matching packs found.",
+                                            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
                                           ),
-                                          subtitle: Text(
-                                            "${plan.planType} • ${plan.tariffPeriod}M • LCO: ₹${plan.totalLcoCost.toStringAsFixed(2)} • ${plan.numChannels} ch",
-                                            style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                                          ),
-                                          onChanged: (checked) {
-                                            setPickerState(() {
-                                              if (checked == true) {
-                                                selectedMap[plan.planId] = plan.toStorageMap();
-                                              } else {
-                                                selectedMap.remove(plan.planId);
-                                              }
-                                            });
+                                        )
+                                      : ListView.separated(
+                                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                          itemCount: filtered.length,
+                                          separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.borderLight),
+                                          itemBuilder: (_, idx) {
+                                            final plan = filtered[idx];
+                                            final isChecked = selectedMap.containsKey(plan.planId);
+                                            return CheckboxListTile(
+                                              dense: true,
+                                              visualDensity: const VisualDensity(horizontal: 0, vertical: -2),
+                                              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                              tileColor: isChecked ? AppColors.primaryBg : Colors.transparent,
+                                              value: isChecked,
+                                              activeColor: AppColors.primary,
+                                              title: Text(
+                                                plan.planName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppColors.textPrimary,
+                                                ),
+                                              ),
+                                              subtitle: Text(
+                                                "${plan.planType} • ${plan.tariffPeriod}M • ₹${plan.totalLcoCost.toStringAsFixed(2)} • ${plan.numChannels} ch",
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  color: AppColors.textSecondary,
+                                                  fontFeatures: [FontFeature.tabularFigures()],
+                                                ),
+                                              ),
+                                              onChanged: (checked) {
+                                                setPickerState(() {
+                                                  if (checked == true) {
+                                                    selectedMap[plan.planId] = plan.toStorageMap();
+                                                  } else {
+                                                    selectedMap.remove(plan.planId);
+                                                  }
+                                                });
+                                              },
+                                            );
                                           },
-                                        );
-                                      },
+                                        ),
+                        ),
+                        const Divider(height: 1, color: AppColors.borderLight),
+                        SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: () => Navigator.pop(ctx),
+                                    child: const Text("Cancel"),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  flex: 2,
+                                  child: ElevatedButton(
+                                    onPressed: () => Navigator.pop(ctx, selectedMap.values.toList()),
+                                    child: Text(
+                                      selectedMap.isEmpty
+                                          ? "Save Selection"
+                                          : "Save Selection (${selectedMap.length})",
                                     ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text("Cancel", style: TextStyle(color: AppColors.textMuted)),
-                ),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: () => Navigator.pop(ctx, selectedMap.values.toList()),
-                  child: const Text("Save Selection"),
-                ),
-              ],
             );
           },
         );
@@ -653,47 +848,26 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
     );
   }
 
-  void _confirmDeletePackage(DocumentSnapshot pkgDoc, String pkgName) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text("Delete Package?", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppColors.danger)),
-        content: Text(
-          "Are you sure you want to delete package '$pkgName'?",
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text("Cancel")),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              try {
-                await FirebaseFirestore.instance.collection('packages').doc(pkgDoc.id).delete();
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Package '$pkgName' deleted."), backgroundColor: AppColors.textSecondary),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Error deleting: $e"), backgroundColor: AppColors.danger),
-                  );
-                }
-              }
-            },
-            child: const Text("Delete"),
-          ),
-        ],
-      ),
+  Future<void> _confirmDeletePackage(DocumentSnapshot pkgDoc, String pkgName) async {
+    final confirmed = await AppConfirmDialog.show(
+      context,
+      icon: Icons.delete_outline_rounded,
+      title: "Delete Package?",
+      message: "Remove '$pkgName' from your plans? Existing customer balances will not change.",
+      confirmLabel: "Delete",
+      isDestructive: true,
     );
+    if (confirmed != true) return;
+    try {
+      await FirebaseFirestore.instance.collection('packages').doc(pkgDoc.id).delete();
+      if (mounted) {
+        AppFeedback.info(context, "Package '$pkgName' deleted.");
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
+      }
+    }
   }
 
   @override
@@ -708,21 +882,19 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
-          "My Packages (Recharge Plans)",
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: AppColors.textPrimary),
+          "My Packages",
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         actions: [
           PrimaryAddButton(
-            label: "Add Package",
+            label: "Add Plan",
             onTap: () => _showAddEditPackageDialog(),
           ),
         ],
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('packages')
-            .where('operatorUid', isEqualTo: widget.operatorUid)
-            .snapshots(),
+        stream: TenantQueries.packagesStream(),
         builder: (context, pkgSnap) {
           if (pkgSnap.hasError) {
             return Center(child: Text("Error loading packages: ${pkgSnap.error}"));

@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../services/bill_pdf_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/action_modals.dart';
 import '../widgets/nxt_digital_modals.dart';
 import '../widgets/optical_power_modal.dart';
@@ -464,19 +465,10 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                           final val = cust.stbId ?? '';
                           if (val.isNotEmpty && val != '0') {
                             Clipboard.setData(ClipboardData(text: val));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Row(
-                                  children: [
-                                    const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 18),
-                                    const SizedBox(width: 8),
-                                    Text("STB ID copied: $val"),
-                                  ],
-                                ),
-                                duration: const Duration(seconds: 2),
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: const Color(0xFF0F172A),
-                              ),
+                            AppFeedback.success(
+                              context,
+                              "STB ID copied: $val",
+                              duration: const Duration(seconds: 2),
                             );
                           }
                         },
@@ -490,19 +482,10 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                           final val = cust.gtplId ?? '';
                           if (val.isNotEmpty && val != '0') {
                             Clipboard.setData(ClipboardData(text: val));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Row(
-                                  children: [
-                                    const Icon(Icons.check_circle_rounded, color: Color(0xFF10B981), size: 18),
-                                    const SizedBox(width: 8),
-                                    Text("VC Number copied: $val"),
-                                  ],
-                                ),
-                                duration: const Duration(seconds: 2),
-                                behavior: SnackBarBehavior.floating,
-                                backgroundColor: const Color(0xFF0F172A),
-                              ),
+                            AppFeedback.success(
+                              context,
+                              "VC Number copied: $val",
+                              duration: const Duration(seconds: 2),
                             );
                           }
                         },
@@ -811,9 +794,11 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
       crossAxisAlignment: CrossAxisAlignment.center,
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+        Flexible(
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          ),
         ),
         const SizedBox(width: 10),
         Flexible(

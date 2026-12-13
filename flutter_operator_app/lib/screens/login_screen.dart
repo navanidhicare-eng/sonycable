@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -143,11 +144,9 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     resetController.dispose();
 
     if (sentEmail != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Password reset link sent to $sentEmail"),
-          backgroundColor: AppColors.success,
-        ),
+      AppFeedback.success(
+        context,
+        "Password reset link sent to $sentEmail",
       );
     }
   }

@@ -9,13 +9,13 @@ export interface StickerCustomer {
   area?: string;
 }
 
-const PAY_BASE_URL = "https://sony.navanidhi.org/pay";
+const PAY_BASE_URL = "https://cablekhata.navanidhi.org/pay";
 const BUSINESS_NAME = "SONY CABLE & DTH SERVICE";
 const HELPLINE = "9010737882";
 
 /**
  * Generates an A4 printable PDF containing 8 TV QR stickers per page (2 cols x 4 rows).
- * Each sticker encodes the customer's permanent online payment link (`https://sony.navanidhi.org/pay?id=<docId>`).
+ * Each sticker encodes the customer's permanent online payment link (`https://cablekhata.navanidhi.org/pay?id=<docId>`).
  */
 export async function generateTvQrStickersPdf(customers: StickerCustomer[]) {
   if (!customers || customers.length === 0) return;

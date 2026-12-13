@@ -6,13 +6,25 @@ import '../models/customer.dart';
 import '../models/models.dart';
 import '../services/nxt_digital_service.dart';
 import '../services/sound_service.dart';
+import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../screens/edit_customer_screen.dart';
 import '../screens/my_packages_screen.dart';
+import 'app_feedback.dart';
 import 'success_dialog.dart';
 
 class ActionModals {
+  static double _parseBalance(dynamic val) {
+    if (val is num) return val.toDouble();
+    if (val is String) return double.tryParse(val) ?? 0.0;
+    return 0.0;
+  }
+
+  static String _resolveTenantAdminId(Customer c) {
+    return c.adminId.isNotEmpty ? c.adminId : TenantQueries.resolveAdminId();
+  }
+
   // Helper: Customer Picker Modal
   static Future<Customer?> pickCustomer(
     BuildContext context,
@@ -909,11 +921,6 @@ class ActionModals {
                                 setModalState(() => isSubmitting = true);
                                 try {
                                   final now = DateTime.now();
-                                  final currentExp = selectedCustomer!.expiryDate ?? now;
-                                  final baseStart = currentExp.isAfter(now) ? currentExp : now;
-                                  DateTime newExpiry = baseStart.add(Duration(days: 30 * selectedMonths));
-                                  final newBalance = selectedCustomer!.balanceAmount + totalAmount;
-
                                   final stbId = (selectedCustomer!.stbId ?? '').trim();
                                   final shouldCallNxt = hasNxtCreds &&
                                       rechargeOnNxt &&
@@ -921,68 +928,137 @@ class ActionModals {
                                       stbId.isNotEmpty &&
                                       (selectedCustomer!.customerType?.toUpperCase() != 'DTH');
 
+                                  final effectiveAdminId = _resolveTenantAdminId(selectedCustomer!);
                                   NxtRechargeResult? nxtResult;
+                                  DateTime? nxtParsedValidity;
+                                  bool recordNxtSync = false;
                                   if (shouldCallNxt) {
                                     nxtResult = await NxtDigitalService.rechargeStb(
                                       stbOrVcNumber: stbId,
                                       planIds: selectedPackage!.nxtPlanIds,
                                     );
-                                    if (!nxtResult.isSuccess) {
+                                    await NxtDigitalService.logRechargeAttempt(
+                                      adminId: effectiveAdminId,
+                                      operatorUid: operatorUid,
+                                      customerId: selectedCustomer!.id,
+                                      customerName: selectedCustomer!.name,
+                                      stbId: stbId,
+                                      packageId: selectedPackage?.id ?? '',
+                                      packageName: selectedPackage?.name ?? 'Standard Package',
+                                      planIds: selectedPackage!.nxtPlanIds,
+                                      amount: totalAmount,
+                                      result: nxtResult,
+                                    );
+                                    if (nxtResult.hasPartialSuccess) {
+                                      bool confirmRecord = false;
+                                      if (context.mounted) {
+                                        confirmRecord = await showDialog<bool>(
+                                          context: context,
+                                          barrierDismissible: false,
+                                          builder: (dCtx) => AlertDialog(
+                                            title: const Text('Partial NXT Activation'),
+                                            content: Text(
+                                              'NXT Portal deducted wallet and activated pack(s): ${nxtResult!.activationIds.join(', ')}.\n\n'
+                                              'Warning from NXT: ${nxtResult.errors.join(' | ')}\n\n'
+                                              'Do you want to record this ₹${totalAmount.toInt()} recharge in CableKhata?',
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () => Navigator.pop(dCtx, false),
+                                                child: const Text('Skip'),
+                                              ),
+                                              ElevatedButton(
+                                                onPressed: () => Navigator.pop(dCtx, true),
+                                                child: const Text('Record Recharge'),
+                                              ),
+                                            ],
+                                          ),
+                                        ) ?? false;
+                                      }
+                                      if (!confirmRecord) {
+                                        if (context.mounted) setModalState(() => isSubmitting = false);
+                                        return;
+                                      }
+                                      recordNxtSync = true;
+                                    } else if (!nxtResult.isSuccess) {
                                       if (context.mounted) {
                                         setModalState(() => isSubmitting = false);
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text(nxtResult.message),
-                                            backgroundColor: Colors.red,
-                                            duration: const Duration(seconds: 5),
-                                          ),
+                                        AppFeedback.error(
+                                          context,
+                                          nxtResult.message,
+                                          duration: const Duration(seconds: 5),
                                         );
                                       }
                                       return;
+                                    } else {
+                                      recordNxtSync = true;
                                     }
                                     if (nxtResult.validity != null) {
                                       final parsedValidity = DateTime.tryParse(nxtResult.validity!);
                                       if (parsedValidity != null) {
-                                        newExpiry = DateTime(parsedValidity.year, parsedValidity.month, parsedValidity.day, 23, 59, 59);
+                                        nxtParsedValidity = DateTime(parsedValidity.year, parsedValidity.month, parsedValidity.day, 23, 59, 59);
                                       }
                                     }
                                   }
-
-                                  // 1. Update Customer document in Firestore (expiry & new balance due)
-                                  await FirebaseFirestore.instance
-                                      .collection('customers')
-                                      .doc(selectedCustomer!.id)
-                                      .update({
-                                    'expiryDate': Timestamp.fromDate(newExpiry),
-                                    'lastRechargeDate': Timestamp.fromDate(now),
-                                    'balanceAmount': newBalance,
-                                  });
 
                                   final double msoPerMo = selectedPackage!.effectiveMsoAmount;
                                   final double msoTotal = (msoPerMo * selectedMonths).roundToDouble();
                                   final double profitMargin = totalAmount - msoTotal;
 
-                                  // 2. Record in 'recharges' collection
-                                  await FirebaseFirestore.instance.collection('recharges').add({
-                                    'customerId': selectedCustomer!.id,
-                                    'customerName': selectedCustomer!.name,
-                                    'packageId': selectedPackage?.id ?? '',
-                                    'packageName': selectedPackage?.name ?? 'Standard Package',
-                                    'amount': totalAmount,
-                                    'msoCost': msoTotal,
-                                    'profitMargin': profitMargin,
-                                    'months': selectedMonths,
-                                    'rechargeDate': Timestamp.fromDate(now),
-                                    'rechargedBy': operatorUid,
-                                    'rechargedByName': operatorName,
-                                    'adminId': selectedCustomer!.adminId,
-                                    'type': 'Recharge',
-                                    'paymentReceived': false,
-                                    if (nxtResult != null && nxtResult.isSuccess) ...{
-                                      'nxtSynced': true,
-                                      'nxtCan': nxtResult.customerCan,
-                                      'nxtActivationIds': nxtResult.activationIds,
-                                    },
+                                  double previousBalance = selectedCustomer!.balanceAmount;
+                                  double newBalance = previousBalance + totalAmount;
+
+                                  // Atomic transaction: update Customer expiry/balance + add Recharge record together
+                                  final custRef = FirebaseFirestore.instance.collection('customers').doc(selectedCustomer!.id);
+                                  final rechargeRef = FirebaseFirestore.instance.collection('recharges').doc();
+
+                                  await FirebaseFirestore.instance.runTransaction((tx) async {
+                                    final freshSnap = await tx.get(custRef);
+                                    if (!freshSnap.exists) {
+                                      throw Exception('Customer record not found.');
+                                    }
+                                    final freshData = freshSnap.data() ?? {};
+                                    previousBalance = _parseBalance(freshData['balanceAmount']);
+                                    newBalance = previousBalance + totalAmount;
+
+                                    DateTime? currentExp;
+                                    final rawExp = freshData['expiryDate'];
+                                    if (rawExp is Timestamp) {
+                                      currentExp = rawExp.toDate();
+                                    } else if (rawExp is String) {
+                                      currentExp = DateTime.tryParse(rawExp);
+                                    }
+                                    final baseStart = (currentExp != null && currentExp.isAfter(now)) ? currentExp : now;
+                                    final DateTime newExpiry = nxtParsedValidity ?? baseStart.add(Duration(days: 30 * selectedMonths));
+
+                                    tx.update(custRef, {
+                                      'expiryDate': Timestamp.fromDate(newExpiry),
+                                      'lastRechargeDate': Timestamp.fromDate(now),
+                                      'balanceAmount': newBalance,
+                                      'updatedAt': FieldValue.serverTimestamp(),
+                                    });
+
+                                    tx.set(rechargeRef, {
+                                      'customerId': selectedCustomer!.id,
+                                      'customerName': selectedCustomer!.name,
+                                      'packageId': selectedPackage?.id ?? '',
+                                      'packageName': selectedPackage?.name ?? 'Standard Package',
+                                      'amount': totalAmount,
+                                      'msoCost': msoTotal,
+                                      'profitMargin': profitMargin,
+                                      'months': selectedMonths,
+                                      'rechargeDate': Timestamp.fromDate(now),
+                                      'rechargedBy': operatorUid,
+                                      'rechargedByName': operatorName,
+                                      'adminId': effectiveAdminId,
+                                      'type': 'Recharge',
+                                      'paymentReceived': false,
+                                      if (recordNxtSync && nxtResult != null) ...{
+                                        'nxtSynced': true,
+                                        'nxtCan': nxtResult.customerCan,
+                                        'nxtActivationIds': nxtResult.activationIds,
+                                      },
+                                    });
                                   });
 
                                   if (context.mounted) {
@@ -997,9 +1073,9 @@ class ActionModals {
                                       context,
                                       customer: selectedCustomer!,
                                       amountPaid: totalAmount,
-                                      paymentMethod: (nxtResult != null && nxtResult.isSuccess) ? "NXT + Due" : "Billed to Due",
+                                      paymentMethod: recordNxtSync ? "NXT + Due" : "Billed to Due",
                                       remainingBalance: newBalance,
-                                      previousBalance: selectedCustomer!.balanceAmount,
+                                      previousBalance: previousBalance,
                                       operatorName: operatorName,
                                       packageName: selectedPackage?.name,
                                       isRecharge: true,
@@ -1008,8 +1084,9 @@ class ActionModals {
                                 } catch (e) {
                                   if (context.mounted) {
                                     setModalState(() => isSubmitting = false);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
+                                    AppFeedback.error(
+                                      context,
+                                      AppFeedback.friendlyError(e),
                                     );
                                   }
                                 }
@@ -1266,8 +1343,9 @@ class ActionModals {
                             : () async {
                                 final amount = double.tryParse(amountController.text) ?? 0.0;
                                 if (amount <= 0) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text("Please enter a valid amount")),
+                                  AppFeedback.warning(
+                                    context,
+                                    "Please enter a valid amount.",
                                   );
                                   return;
                                 }
@@ -1275,23 +1353,37 @@ class ActionModals {
                                 setModalState(() => isSubmitting = true);
                                 try {
                                   final now = DateTime.now();
-                                  final newBalance = selectedCustomer!.balanceAmount - amount;
+                                  final effectiveAdminId = _resolveTenantAdminId(selectedCustomer!);
+                                  double previousBalance = selectedCustomer!.balanceAmount;
+                                  double newBalance = previousBalance - amount;
 
-                                  // Update Customer Balance
-                                  await FirebaseFirestore.instance
-                                      .collection('customers')
-                                      .doc(selectedCustomer!.id)
-                                      .update({'balanceAmount': newBalance});
+                                  // Atomic transaction: deduct Customer balance + record Payment together
+                                  final custRef = FirebaseFirestore.instance.collection('customers').doc(selectedCustomer!.id);
+                                  final paymentRef = FirebaseFirestore.instance.collection('payments').doc();
 
-                                  // Record payment
-                                  await FirebaseFirestore.instance.collection('payments').add({
-                                    'customerId': selectedCustomer!.id,
-                                    'customerName': selectedCustomer!.name,
-                                    'amount': amount,
-                                    'method': paymentMethod,
-                                    'collectedBy': operatorUid,
-                                    'collectionDate': Timestamp.fromDate(now),
-                                    'adminId': selectedCustomer!.adminId,
+                                  await FirebaseFirestore.instance.runTransaction((tx) async {
+                                    final freshSnap = await tx.get(custRef);
+                                    if (!freshSnap.exists) {
+                                      throw Exception('Customer record not found.');
+                                    }
+                                    previousBalance = _parseBalance(freshSnap.data()?['balanceAmount']);
+                                    newBalance = previousBalance - amount;
+
+                                    tx.update(custRef, {
+                                      'balanceAmount': newBalance,
+                                      'updatedAt': FieldValue.serverTimestamp(),
+                                    });
+
+                                    tx.set(paymentRef, {
+                                      'customerId': selectedCustomer!.id,
+                                      'customerName': selectedCustomer!.name,
+                                      'amount': amount,
+                                      'method': paymentMethod,
+                                      'collectedBy': operatorUid,
+                                      'collectedByName': operatorName,
+                                      'collectionDate': Timestamp.fromDate(now),
+                                      'adminId': effectiveAdminId,
+                                    });
                                   });
 
                                   if (context.mounted) {
@@ -1308,14 +1400,18 @@ class ActionModals {
                                       amountPaid: amount,
                                       paymentMethod: paymentMethod,
                                       remainingBalance: newBalance,
-                                      previousBalance: selectedCustomer!.balanceAmount,
+                                      previousBalance: previousBalance,
                                       operatorName: operatorName,
                                     );
                                   }
                                 } catch (e) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
-                                  );
+                                  if (context.mounted) {
+                                    setModalState(() => isSubmitting = false);
+                                    AppFeedback.error(
+                                      context,
+                                      AppFeedback.friendlyError(e),
+                                    );
+                                  }
                                 }
                               },
                       ),
@@ -1484,33 +1580,43 @@ class ActionModals {
                                 setModalState(() => isSubmitting = true);
                                 try {
                                   final now = DateTime.now();
-                                  final newTotal = selectedCustomer!.balanceAmount + amount;
+                                  final effectiveAdminId = _resolveTenantAdminId(selectedCustomer!);
+                                  double previousBalance = selectedCustomer!.balanceAmount;
+                                  double newTotal = previousBalance + amount;
 
-                                  // 1. Update customer's total due balance
-                                  await FirebaseFirestore.instance
-                                      .collection('customers')
-                                      .doc(selectedCustomer!.id)
-                                      .update({
-                                    'balanceAmount': newTotal,
-                                    'updatedAt': FieldValue.serverTimestamp(),
-                                  });
+                                  // Atomic transaction: update Customer balance + add Extra Due record together
+                                  final custRef = FirebaseFirestore.instance.collection('customers').doc(selectedCustomer!.id);
+                                  final rechargeRef = FirebaseFirestore.instance.collection('recharges').doc();
 
-                                  // 2. Record in 'recharges' collection so it appears in Ledger & Passbook!
-                                  await FirebaseFirestore.instance.collection('recharges').add({
-                                    'customerId': selectedCustomer!.id,
-                                    'customerName': selectedCustomer!.name,
-                                    'amount': amount,
-                                    'msoCost': 0.0, // Extra due is 100% operator service revenue
-                                    'profitMargin': amount,
-                                    'packageName': "Service Charge - $selectedReason",
-                                    'isExtraDue': true,
-                                    'reason': selectedReason,
-                                    'rechargeDate': Timestamp.fromDate(now),
-                                    'rechargedBy': operatorUid,
-                                    'rechargedByName': operatorName,
-                                    'adminId': selectedCustomer!.adminId,
-                                    'type': 'Extra Due',
-                                    'paymentReceived': false,
+                                  await FirebaseFirestore.instance.runTransaction((tx) async {
+                                    final freshSnap = await tx.get(custRef);
+                                    if (!freshSnap.exists) {
+                                      throw Exception('Customer record not found.');
+                                    }
+                                    previousBalance = _parseBalance(freshSnap.data()?['balanceAmount']);
+                                    newTotal = previousBalance + amount;
+
+                                    tx.update(custRef, {
+                                      'balanceAmount': newTotal,
+                                      'updatedAt': FieldValue.serverTimestamp(),
+                                    });
+
+                                    tx.set(rechargeRef, {
+                                      'customerId': selectedCustomer!.id,
+                                      'customerName': selectedCustomer!.name,
+                                      'amount': amount,
+                                      'msoCost': 0.0, // Extra due is 100% operator service revenue
+                                      'profitMargin': amount,
+                                      'packageName': "Service Charge - $selectedReason",
+                                      'isExtraDue': true,
+                                      'reason': selectedReason,
+                                      'rechargeDate': Timestamp.fromDate(now),
+                                      'rechargedBy': operatorUid,
+                                      'rechargedByName': operatorName,
+                                      'adminId': effectiveAdminId,
+                                      'type': 'Extra Due',
+                                      'paymentReceived': false,
+                                    });
                                   });
 
                                   if (context.mounted) {
@@ -1527,7 +1633,7 @@ class ActionModals {
                                       amountPaid: amount,
                                       paymentMethod: "Added to Due ($selectedReason)",
                                       remainingBalance: newTotal,
-                                      previousBalance: selectedCustomer!.balanceAmount,
+                                      previousBalance: previousBalance,
                                       operatorName: operatorName,
                                       packageName: "Service: $selectedReason",
                                       isRecharge: false,
@@ -1550,7 +1656,10 @@ class ActionModals {
                                     message: msg,
                                   );
                                 } catch (e) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+                                  AppFeedback.error(
+                                    context,
+                                    AppFeedback.friendlyError(e),
+                                  );
                                 }
                               },
                       ),
@@ -1744,11 +1853,9 @@ class ActionModals {
                             ? null
                             : () async {
                                 if (selectedCustomer == null) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text("Please select a Customer first!"),
-                                      backgroundColor: AppColors.danger,
-                                    ),
+                                  AppFeedback.warning(
+                                    context,
+                                    "Please select a customer first.",
                                   );
                                   return;
                                 }
@@ -1787,11 +1894,9 @@ class ActionModals {
                                     HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text("Complaint for ${selectedCustomer!.name} registered successfully! ✅ ($ticketId)"),
-                                        backgroundColor: AppColors.success,
-                                      ),
+                                    AppFeedback.success(
+                                      context,
+                                      "Complaint for ${selectedCustomer!.name} registered ($ticketId).",
                                     );
                                   }
 
@@ -1807,7 +1912,10 @@ class ActionModals {
                                     message: msg,
                                   );
                                 } catch (e) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+                                  AppFeedback.error(
+                                    context,
+                                    AppFeedback.friendlyError(e),
+                                  );
                                 }
                               },
                       ),
