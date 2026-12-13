@@ -1,5 +1,4 @@
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { getAdminDb } from "@/lib/firebase-admin";
 import { decryptSecretJson } from "@/lib/crypto/nxt-cipher";
 import { CashfreeGateway } from "./cashfree-gateway";
 import { RazorpayGateway } from "./razorpay-gateway";
@@ -51,10 +50,11 @@ export class PaymentGatewayFactory {
   ): Promise<PaymentGateway> {
     if (adminId) {
       try {
-        const snap = await getDoc(doc(db, "tenant_payment_configs", adminId));
-        if (snap.exists() && snap.data()?.enabled !== false && snap.data()?.encryptedCreds) {
+        const snap = await getAdminDb().collection("tenant_payment_configs").doc(adminId).get();
+        const data = snap.data();
+        if (snap.exists && data?.enabled !== false && data?.encryptedCreds) {
           const creds = decryptSecretJson<TenantGatewaySecret>(
-            String(snap.data().encryptedCreds)
+            String(data.encryptedCreds)
           );
           if (!preferredProvider || creds.provider === preferredProvider) {
             if (creds.provider === "cashfree") {

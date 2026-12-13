@@ -19,22 +19,26 @@ service cloud.firestore {
     }
 
     function userAdminId() {
-      return hasUserProfile() && userData().get('adminId', null) != null
-        ? userData().get('adminId', null)
+      return hasUserProfile() &&
+        userData().get('adminId', '') != ''
+        ? userData().get('adminId', '')
         : request.auth.uid;
     }
 
     function belongsToTenant(data) {
       return isSignedIn() && (
-        data.adminId == userAdminId() ||
-        data.userId == userAdminId() ||
-        data.operatorUid == request.auth.uid
+        data.get('adminId', null) == userAdminId() ||
+        data.get('userId', null) == userAdminId() ||
+        data.get('operatorUid', null) == request.auth.uid ||
+        data.get('operatorUid', null) == userAdminId()
       );
     }
 
-    // Encrypted payment gateway configs (AES-256-GCM ciphertext; no listing allowed)
+    // Encrypted payment gateway configs (server Admin SDK reads for public checkout; owner/SuperAdmin only from client)
     match /tenant_payment_configs/{tenantId} {
-      allow get: if true;
+      allow get: if isSuperAdmin() || (
+        isSignedIn() && (request.auth.uid == tenantId || userAdminId() == tenantId)
+      );
       allow list: if false;
       allow write: if isSuperAdmin() || (
         isSignedIn() &&
@@ -43,9 +47,11 @@ service cloud.firestore {
       );
     }
 
-    // Encrypted NXT credentials (AES-256-GCM ciphertext; no listing allowed)
+    // Encrypted NXT credentials (server Admin SDK reads for fulfillment; owner/SuperAdmin only from client)
     match /tenant_nxt_configs/{tenantId} {
-      allow get: if true;
+      allow get: if isSuperAdmin() || (
+        isSignedIn() && (request.auth.uid == tenantId || userAdminId() == tenantId)
+      );
       allow list: if false;
       allow write: if isSuperAdmin() || (
         isSignedIn() &&
@@ -54,16 +60,28 @@ service cloud.firestore {
       );
     }
 
-    // Server-created order intents for tamper-proof self-recharge verification
+    // Server-created order intents (100% Admin SDK only; no client reads or writes)
     match /payment_intents/{orderId} {
-      allow get, create: if true;
-      allow list, update, delete: if false;
+      allow read, write: if false;
     }
 
-    // Pending NXT activations when customer paid but NXT wallet/portal failed
+    // Pending NXT activations when customer paid but NXT wallet/portal failed (created by server Admin SDK)
     match /pending_nxt_activations/{docId} {
-      allow create: if true;
+      allow create: if false;
       allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
+    }
+
+    // NXT Portal recharge audit logs
+    match /nxt_logs/{docId} {
+      allow read: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
+      allow update, delete: if isSuperAdmin();
+    }
+
+    // Server-written API, payment, webhook, and security audit logs (SuperAdmin monitor)
+    match /system_logs/{docId} {
+      allow read, update, delete: if isSuperAdmin();
+      allow create: if false;
     }
 
     // User session & role profiles
@@ -85,9 +103,11 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
-    // Tenant subscription & branding metadata
+    // Tenant subscription & branding metadata (public portal reads go through server Admin SDK)
     match /tenants/{tenantId} {
-      allow get: if true;
+      allow get: if isSuperAdmin() || (
+        isSignedIn() && (request.auth.uid == tenantId || userAdminId() == tenantId)
+      );
       allow list: if isSuperAdmin();
       allow create: if isSuperAdmin() || (
         isSignedIn() &&
@@ -102,11 +122,9 @@ service cloud.firestore {
         request.resource.data.get('adminId', null) == resource.data.get('adminId', null) &&
         request.resource.data.get('plan', null) == resource.data.get('plan', null) &&
         request.resource.data.get('status', null) == resource.data.get('status', null) &&
+        request.resource.data.get('validUntil', null) == resource.data.get('validUntil', null) &&
         request.resource.data.get('trialEndsAt', null) == resource.data.get('trialEndsAt', null) &&
         request.resource.data.get('expiresAt', null) == resource.data.get('expiresAt', null)
-      ) || (
-        // Server-side SaaS payment verification (/api/saas/verify)
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'plan', 'lastPlanId', 'validUntil', 'updatedAt'])
       );
       allow delete: if isSuperAdmin();
     }
@@ -117,6 +135,12 @@ service cloud.firestore {
       allow write: if isSuperAdmin();
     }
 
+    // Receipt customization settings (readable by signed-in operators)
+    match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isSuperAdmin();
+    }
+
     // DTH location reference list
     match /dth_locations/{docId} {
       allow read: if isSignedIn();
@@ -124,21 +148,10 @@ service cloud.firestore {
       allow update, delete: if isSuperAdmin();
     }
 
-    // Tenant-isolated business collections
+    // Tenant-isolated business collections (no unauthenticated reads or writes)
     match /customers/{docId} {
-      allow get: if true;
-      allow list: if isSuperAdmin() || belongsToTenant(resource.data) || request.query.limit <= 5;
-      allow update: if isSuperAdmin() || belongsToTenant(resource.data) || (
-        // Server-side payment, self-recharge & self-retrack updates
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'balanceAmount',
-          'expiryDate',
-          'lastRechargeDate',
-          'packageName',
-          'selfRetrackTimestamps',
-          'updatedAt'
-        ])
-      );
+      allow get, list: if isSuperAdmin() || belongsToTenant(resource.data);
+      allow update: if isSuperAdmin() || belongsToTenant(resource.data);
       allow delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
 
@@ -159,47 +172,33 @@ service cloud.firestore {
     }
 
     match /payments/{docId} {
-      allow get: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid) || docId.matches('^(cf|rzp)_[a-zA-Z0-9_-]+$');
-      allow list: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid);
-      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.collectedBy == request.auth.uid) || (
-        // Server-side NXT fulfillment status update on verified online payment
-        docId.matches('^(cf|rzp)_[a-zA-Z0-9_-]+$') &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'nxtFulfillmentStatus',
-          'nxtFulfillmentMessage',
-          'nxtPackageId',
-          'nxtValidity',
-          'nxtActivationIds'
-        ])
+      allow get, list: if isSuperAdmin() || belongsToTenant(resource.data) || (
+        isSignedIn() && resource.data.get('collectedBy', null) == request.auth.uid
       );
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.collectedBy == request.auth.uid) || (
-        // Server-side verified Cashfree/Razorpay payment creation (/api/payments/verify)
-        docId.matches('^(cf|rzp)_[a-zA-Z0-9_-]+$') &&
-        request.resource.data.collectedBy in ['online_cashfree', 'online_razorpay'] &&
-        request.resource.data.gatewayPaymentId is string
+      allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (
+        isSignedIn() && resource.data.get('collectedBy', null) == request.auth.uid
+      );
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (
+        isSignedIn() && request.resource.data.get('collectedBy', null) == request.auth.uid
       );
     }
 
     match /recharges/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.get('rechargedBy', null) == request.auth.uid);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.get('rechargedBy', null) == request.auth.uid) || (
-        // Customer self-recharge recorded after verified payment
-        request.resource.data.rechargedBy == 'customer_self_pay' &&
-        request.resource.data.gatewayPaymentDocId is string
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (
+        isSignedIn() && resource.data.get('rechargedBy', null) == request.auth.uid
+      );
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (
+        isSignedIn() && request.resource.data.get('rechargedBy', null) == request.auth.uid
       );
     }
 
     match /complaints/{docId} {
       allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (
-        // Customer PWA complaint submission
-        request.resource.data.source == 'customer_app' &&
-        request.resource.data.customerId is string
-      );
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
 
     match /packages/{docId} {
-      allow read: if true;
+      allow read: if isSignedIn();
       allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
@@ -280,13 +279,10 @@ service cloud.firestore {
     }
 
     match /saas_payments/{docId} {
-      allow get: if isSuperAdmin() || (isSignedIn() && resource.data.get('tenantId', null) == userAdminId()) || docId.matches('^saas_[a-zA-Z0-9_-]+$');
-      allow list: if isSuperAdmin() || (isSignedIn() && resource.data.get('tenantId', null) == userAdminId());
-      allow create: if isSuperAdmin() || (
-        docId.matches('^saas_[a-zA-Z0-9_-]+$') &&
-        request.resource.data.paymentId is string
+      allow get, list: if isSuperAdmin() || (
+        isSignedIn() && resource.data.get('tenantId', null) == userAdminId()
       );
-      allow update, delete: if isSuperAdmin();
+      allow create, update, delete: if isSuperAdmin();
     }
   }
 }

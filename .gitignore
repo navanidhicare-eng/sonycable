@@ -39,6 +39,10 @@ next-env.d.ts
 
 .genkit/*
 .env*
+sony-service-account.json
+cablekhata-staging-firebase.json
+*firebase-adminsdk*.json
+firestore.rules
 
 # firebase
 firebase-debug.log
@@ -53,4 +57,4 @@ android/build
 *.apk
 *.aab
 flutter_operator_app/build
-!public/downloads/SonyCable_Operator.apk
+!public/downloads/SonyCable_Operator.apk

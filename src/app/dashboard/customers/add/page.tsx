@@ -232,6 +232,7 @@ export default function AddCustomerPage() {
         gtplId: data.gtplId ? data.gtplId.trim() : null,
         createdAt: Timestamp.fromDate(new Date()),
         userId: user.uid,
+        adminId: user.uid,
         lastRechargeDate: data.lastRechargeDate ? Timestamp.fromDate(data.lastRechargeDate) : null,
         expiryDate: expiryDate ? Timestamp.fromDate(expiryDate) : null,
         connectionReference: data.connectionReference || null,

@@ -1261,10 +1261,7 @@ class _DashboardHomeTab extends StatelessWidget {
               stream: TenantQueries.complaintsStream(),
               builder: (context, complaintsSnapshot) {
                 return StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('packages')
-                      .where('operatorUid', isEqualTo: operatorUid)
-                      .snapshots(),
+                  stream: TenantQueries.packagesStream(),
                   builder: (context, packagesSnapshot) {
                     final allCustomers = custSnapshot.hasData
                         ? custSnapshot.data!.docs.map((d) => Customer.fromFirestore(d)).toList()

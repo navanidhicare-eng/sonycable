@@ -227,8 +227,11 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
 
                       setDialogState(() => isSaving = true);
                       try {
+                        final resolvedAdmin = TenantQueries.resolveAdminId();
                         await FirebaseFirestore.instance.collection('wdm_ports').add({
-                          'operatorUid': widget.operatorUid,
+                          'operatorUid': resolvedAdmin,
+                          'adminId': resolvedAdmin,
+                          'userId': resolvedAdmin,
                           'name': portName,
                           'power': double.tryParse(powerCtrl.text.trim()),
                           'notes': noteCtrl.text.trim(),
@@ -783,7 +786,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
 
                               final newBox = FiberBox(
                                 id: '',
-                                operatorUid: widget.operatorUid,
+                                operatorUid: TenantQueries.resolveAdminId(),
                                 lineName: lineName,
                                 wdmPort: wdmPort,
                                 name: name,
@@ -1669,7 +1672,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
 
                                 final newChild = FiberBox(
                                   id: '',
-                                  operatorUid: widget.operatorUid,
+                                  operatorUid: TenantQueries.resolveAdminId(),
                                   lineName: box.lineName,
                                   wdmPort: box.wdmPort,
                                   name: subName,
@@ -1801,7 +1804,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
           ],
         ),
         body: StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance.collection('areas').where('operatorUid', isEqualTo: widget.operatorUid).snapshots(),
+          stream: TenantQueries.areasStream(),
           builder: (context, areaSnap) {
             final areaDocs = areaSnap.hasData ? areaSnap.data!.docs : [];
             final List<String> lineNames = areaDocs
@@ -1820,10 +1823,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                     : <Customer>[];
 
                 return StreamBuilder<QuerySnapshot>(
-                  stream: FirebaseFirestore.instance
-                      .collection('fiber_boxes')
-                      .where('operatorUid', isEqualTo: widget.operatorUid)
-                      .snapshots(),
+                  stream: TenantQueries.fiberBoxesStream(),
                   builder: (context, boxSnap) {
                     if (boxSnap.hasError) {
                       return Center(child: Text("Error loading boxes: ${boxSnap.error}"));
@@ -1836,10 +1836,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                     _allBoxesCache = allBoxes;
 
                     return StreamBuilder<QuerySnapshot>(
-                      stream: FirebaseFirestore.instance
-                          .collection('wdm_ports')
-                          .where('operatorUid', isEqualTo: widget.operatorUid)
-                          .snapshots(),
+                      stream: TenantQueries.wdmPortsStream(),
                       builder: (context, wdmSnap) {
                         final customWdmDocs = wdmSnap.hasData ? wdmSnap.data!.docs : [];
                         final customWdmNames = customWdmDocs

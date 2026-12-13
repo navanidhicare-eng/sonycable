@@ -1,4 +1,4 @@
-const CACHE_NAME = "cablekhata-customer-v1";
+const CACHE_NAME = "cablekhata-customer-v2";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();
@@ -22,6 +22,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   event.respondWith(
-    fetch(event.request).catch(() => caches.match(event.request))
+    fetch(event.request).catch(async () => {
+      const cached = await caches.match(event.request);
+      return cached || Response.error();
+    })
   );
 });

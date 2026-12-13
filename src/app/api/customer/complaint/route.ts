@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { addDoc, collection, doc, getDoc, Timestamp } from "firebase/firestore";
+import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
+import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 const ALLOWED_ISSUES = ["No Signal", "Wire Cut", "Box Issue", "Billing", "Other"];
 
@@ -15,17 +15,28 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Customer ID and issue are required." }, { status: 400 });
     }
 
-    const custSnap = await getDoc(doc(db, "customers", customerDocId));
-    if (!custSnap.exists()) {
+    const ip = getClientIp(req);
+    const custLimit = checkRateLimit(`complaint_cust:${customerDocId}`, 3, 24 * 60 * 60 * 1000);
+    const ipLimit = checkRateLimit(`complaint_ip:${ip}`, 10, 60 * 60 * 1000);
+    if (!custLimit.allowed || !ipLimit.allowed) {
+      return NextResponse.json(
+        { error: "Too many complaint submissions. Please contact your operator helpline directly." },
+        { status: 429 }
+      );
+    }
+
+    const adminDb = getAdminDb();
+    const custSnap = await adminDb.collection("customers").doc(customerDocId).get();
+    if (!custSnap.exists) {
       return NextResponse.json({ error: "Customer not found." }, { status: 404 });
     }
 
-    const custData = custSnap.data();
+    const custData = custSnap.data() || {};
     const adminId = String(custData.adminId || custData.userId || "");
     const issue = ALLOWED_ISSUES.includes(issueRaw) ? issueRaw : "Other";
     const description = notes ? `${issue}: ${notes}` : issue;
 
-    const docRef = await addDoc(collection(db, "complaints"), {
+    const docRef = await adminDb.collection("complaints").add({
       customerId: customerDocId,
       customerCode: String(custData.customerId || customerDocId),
       customerName: String(custData.name || "Customer"),
@@ -37,8 +48,8 @@ export async function POST(req: NextRequest) {
       status: "Pending",
       source: "customer_app",
       adminId,
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now(),
+      createdAt: AdminTimestamp.now(),
+      updatedAt: AdminTimestamp.now(),
     });
 
     return NextResponse.json({ success: true, complaintId: docRef.id });

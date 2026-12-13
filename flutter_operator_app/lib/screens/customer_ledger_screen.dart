@@ -91,9 +91,11 @@ class _CustomerLedgerScreenState extends State<CustomerLedgerScreen>
     try {
       final adminId = TenantQueries.resolveAdminId();
 
-      // 1. Try by document ID (verify tenant ownership)
+      // 1. Try by document ID (verify tenant ownership via adminId or userId)
       final docSnap = await FirebaseFirestore.instance.collection('customers').doc(q).get();
-      if (docSnap.exists && (docSnap.data()?['adminId'] ?? '').toString() == adminId) {
+      final docData = docSnap.data();
+      final docAdmin = (docData?['adminId'] ?? docData?['userId'] ?? '').toString();
+      if (docSnap.exists && docAdmin == adminId) {
         setState(() {
           _selectedCustomer = Customer.fromFirestore(docSnap);
           _isLoadingCustomer = false;
@@ -655,12 +657,55 @@ $ledgerLink
         return StreamBuilder<QuerySnapshot>(
           stream: TenantQueries.paymentsStream(effectiveAdminId),
           builder: (context, paymentSnap) {
+            if (rechargeSnap.hasError || paymentSnap.hasError) {
+              final err = rechargeSnap.error ?? paymentSnap.error;
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.error_outline_rounded, color: AppColors.danger, size: 40),
+                      const SizedBox(height: 12),
+                      const Text(
+                        "Unable to load ledger transactions",
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textPrimary),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        "$err",
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            bool matchesCustomer(Map<String, dynamic> data) {
+              final cid = (data['customerId'] ?? '').toString().trim();
+              if (cid.isEmpty) return false;
+              return cid == c.id || (c.customerId.isNotEmpty && cid == c.customerId);
+            }
+
             final rechargesDocs = (rechargeSnap.data?.docs ?? [])
-                .where((d) => ((d.data() as Map<String, dynamic>)['customerId'] ?? '').toString() == c.id)
+                .where((d) => matchesCustomer(d.data() as Map<String, dynamic>))
                 .toList();
             final paymentsDocs = (paymentSnap.data?.docs ?? [])
-                .where((d) => ((d.data() as Map<String, dynamic>)['customerId'] ?? '').toString() == c.id)
+                .where((d) => matchesCustomer(d.data() as Map<String, dynamic>))
                 .toList();
+
+            DateTime parseTxDate(dynamic primary, dynamic fallback) {
+              for (final val in [primary, fallback]) {
+                if (val is Timestamp) return val.toDate();
+                if (val != null) {
+                  final parsed = DateTime.tryParse(val.toString());
+                  if (parsed != null) return parsed;
+                }
+              }
+              return DateTime.now();
+            }
 
             // Parse Raw Transactions
             final List<_LedgerEntry> rawEntries = [];
@@ -674,12 +719,7 @@ $ledgerLink
                   : (double.tryParse(data['amount']?.toString() ?? '0') ?? 0.0);
               sumRecharges += amt;
 
-              DateTime date = DateTime.now();
-              if (data['rechargeDate'] is Timestamp) {
-                date = (data['rechargeDate'] as Timestamp).toDate();
-              } else if (data['rechargeDate'] != null) {
-                date = DateTime.tryParse(data['rechargeDate'].toString()) ?? DateTime.now();
-              }
+              final date = parseTxDate(data['rechargeDate'], data['createdAt']);
 
               final isExtra = data['isExtraDue'] == true ||
                   (data['packageName']?.toString().toLowerCase().contains('service charge') ?? false);
@@ -703,14 +743,9 @@ $ledgerLink
                   : (double.tryParse(data['amount']?.toString() ?? '0') ?? 0.0);
               sumPayments += amt;
 
-              DateTime date = DateTime.now();
-              if (data['collectionDate'] is Timestamp) {
-                date = (data['collectionDate'] as Timestamp).toDate();
-              } else if (data['collectionDate'] != null) {
-                date = DateTime.tryParse(data['collectionDate'].toString()) ?? DateTime.now();
-              }
+              final date = parseTxDate(data['collectionDate'], data['createdAt']);
 
-              final method = data['method']?.toString() ?? 'Cash';
+              final method = (data['method'] ?? data['paymentMethod'] ?? 'Cash').toString();
               final op = data['collectedByName']?.toString() ?? 'Staff';
 
               rawEntries.add(_LedgerEntry(

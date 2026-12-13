@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../services/nxt_digital_service.dart';
 import '../services/sound_service.dart';
+import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
 import '../widgets/primary_add_button.dart';
 import '../widgets/skeleton_loader.dart';
@@ -394,6 +395,7 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
 
                           setDialogState(() => isSaving = true);
                           try {
+                            final resolvedAdmin = TenantQueries.resolveAdminId();
                             final saveMap = <String, dynamic>{
                               'packageName': name,
                               'packageAmount': price,
@@ -401,7 +403,9 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
                               'packageType': packageType,
                               'description': descController.text.trim(),
                               'nxtPlans': packageType.toUpperCase() == "CABLE" ? selectedNxtPlans : [],
-                              'operatorUid': widget.operatorUid,
+                              'operatorUid': resolvedAdmin,
+                              'adminId': resolvedAdmin,
+                              'userId': resolvedAdmin,
                               'operatorName': widget.operatorName,
                               'updatedAt': FieldValue.serverTimestamp(),
                             };
@@ -719,10 +723,7 @@ class _MyPackagesScreenState extends State<MyPackagesScreen> {
         ],
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('packages')
-            .where('operatorUid', isEqualTo: widget.operatorUid)
-            .snapshots(),
+        stream: TenantQueries.packagesStream(),
         builder: (context, pkgSnap) {
           if (pkgSnap.hasError) {
             return Center(child: Text("Error loading packages: ${pkgSnap.error}"));

@@ -330,10 +330,7 @@ class _RechargeExpensesScreenState extends State<RechargeExpensesScreen> with Si
         ),
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('packages')
-            .where('operatorUid', isEqualTo: widget.operatorUid)
-            .snapshots(),
+        stream: TenantQueries.packagesStream(),
         builder: (context, pkgSnap) {
           final packages = pkgSnap.hasData
               ? pkgSnap.data!.docs.map((d) => CablePackage.fromFirestore(d)).toList()

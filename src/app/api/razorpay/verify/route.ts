@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { getAdminDb } from "@/lib/firebase-admin";
 import {
   getRazorpayClient,
   getRazorpayCredentials,
   recordVerifiedRazorpayPayment,
   verifyHmacSignature,
 } from "@/lib/razorpay-server";
+import { resolveAuthoritativeRechargePackage } from "@/lib/payments/intent-validator";
 import { executeSelfRechargeFulfillment } from "@/lib/payments/self-recharge";
 
 export async function POST(req: NextRequest) {
@@ -59,11 +59,15 @@ export async function POST(req: NextRequest) {
       source: "checkout_verify",
     });
 
-    const intentSnap = await getDoc(doc(db, "payment_intents", razorpay_order_id)).catch(() => null);
-    const intentPkg =
-      intentSnap?.exists() && intentSnap.data()?.mode === "recharge"
-        ? String(intentSnap.data()?.packageId || "")
-        : "";
+    const intentSnap = await getAdminDb()
+      .collection("payment_intents")
+      .doc(razorpay_order_id)
+      .get()
+      .catch(() => null);
+    const intentPkg = resolveAuthoritativeRechargePackage(
+      intentSnap?.exists ? intentSnap.data() : null,
+      authoritativeDocId
+    );
 
     if (intentPkg) {
       const safeRzpId = razorpay_payment_id.replace(/[^a-zA-Z0-9_-]/g, "");

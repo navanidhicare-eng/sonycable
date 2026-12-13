@@ -2,7 +2,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class WhatsAppService {
-  static const String publicBaseUrl = 'https://sony.navanidhi.org';
+  static const String publicBaseUrl = 'https://cablekhata.navanidhi.org';
   static String helpline = '9010737882';
   static String businessName = 'SONY CABLE & DTH SERVICE';
   static bool hasPaymentGateway = false;

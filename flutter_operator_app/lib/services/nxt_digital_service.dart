@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -127,9 +129,13 @@ class NxtRechargeResult {
   final String? validity;
   final double totalPlanPrice;
   final List<String> activationIds;
+  final List<String> errors;
   final String? customerCan;
   final String? error;
+  final String rawResponse;
   final int statusCode;
+
+  bool get hasPartialSuccess => !isSuccess && activationIds.isNotEmpty;
 
   NxtRechargeResult({
     required this.isSuccess,
@@ -137,8 +143,10 @@ class NxtRechargeResult {
     this.validity,
     this.totalPlanPrice = 0.0,
     this.activationIds = const [],
+    this.errors = const [],
     this.customerCan,
     this.error,
+    this.rawResponse = '',
     required this.statusCode,
   });
 }
@@ -187,21 +195,29 @@ class NxtDigitalService {
   }) async {
     if (kIsWeb) {
       // On Web, proxy through Next.js API route to bypass browser CORS
-      // If running flutter web dev server on port 8085 or similar, route to Next.js port 9002
       final host = Uri.base.host.isNotEmpty ? Uri.base.host : 'localhost';
       final scheme = Uri.base.scheme.isNotEmpty ? Uri.base.scheme : 'http';
-      final proxyUrl = Uri.parse('$scheme://$host:9002/api/nxt-proxy');
-      final res = await http.post(
-        proxyUrl,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'endpoint': endpoint,
-          'method': method,
-          'headers': headers ?? {},
-          'body': body,
-          'isFormData': isFormData,
-        }),
-      );
+      final isLocal = host == 'localhost' || host == '127.0.0.1';
+      final proxyUrl = isLocal
+          ? Uri.parse('$scheme://$host:9002/api/nxt-proxy')
+          : Uri.parse('${Uri.base.origin}/api/nxt-proxy');
+      final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+      final res = await http
+          .post(
+            proxyUrl,
+            headers: {
+              'Content-Type': 'application/json',
+              if (idToken != null && idToken.isNotEmpty) 'Authorization': 'Bearer $idToken',
+            },
+            body: jsonEncode({
+              'endpoint': endpoint,
+              'method': method,
+              'headers': headers ?? {},
+              'body': body,
+              'isFormData': isFormData,
+            }),
+          )
+          .timeout(const Duration(seconds: 50));
       if (res.statusCode == 200) {
         return jsonDecode(res.body) as Map<String, dynamic>;
       } else {
@@ -225,7 +241,7 @@ class NxtDigitalService {
             final request = http.MultipartRequest('POST', url);
             request.headers.addAll(reqHeaders);
             body.forEach((key, val) => request.fields[key] = val.toString());
-            final streamed = await client.send(request).timeout(const Duration(seconds: 25));
+            final streamed = await client.send(request).timeout(const Duration(seconds: 45));
             final res = await http.Response.fromStream(streamed);
 
             return {
@@ -238,7 +254,7 @@ class NxtDigitalService {
               url,
               headers: reqHeaders,
               body: body != null ? jsonEncode(body) : null,
-            ).timeout(const Duration(seconds: 25));
+            ).timeout(const Duration(seconds: 45));
             return {
               'status': res.statusCode,
               'cookies': [res.headers['set-cookie'] ?? ''],
@@ -958,8 +974,13 @@ class NxtDigitalService {
           totalPlanPrice: totalPlanPrice,
           activationIds: activationIds,
           customerCan: customerCan,
+          rawResponse: checkoutText,
           statusCode: checkoutStatus,
         );
+      }
+
+      if (activationIds.isNotEmpty) {
+        _cachedWalletBalance = null; // Partial activation still deducted wallet balance
       }
 
       return NxtRechargeResult(
@@ -969,7 +990,11 @@ class NxtDigitalService {
             : "NXT Recharge did not return activation confirmation.",
         error: errors.join(' | '),
         activationIds: activationIds,
+        errors: errors,
+        validity: validity,
+        totalPlanPrice: totalPlanPrice,
         customerCan: customerCan,
+        rawResponse: checkoutText,
         statusCode: checkoutStatus,
       );
     } catch (e) {
@@ -979,6 +1004,56 @@ class NxtDigitalService {
         error: e.toString(),
         statusCode: 500,
       );
+    }
+  }
+
+  /// Records failed or partial NXT recharge outcomes to Firestore `nxt_logs` with
+  /// 90-day TTL (`expiresAt`). Clean successes already live in `recharges`.
+  static Future<void> logRechargeAttempt({
+    required String adminId,
+    required String operatorUid,
+    required String customerId,
+    required String customerName,
+    required String stbId,
+    required String packageId,
+    required String packageName,
+    required List<String> planIds,
+    required double amount,
+    required NxtRechargeResult result,
+  }) async {
+    if (result.isSuccess) return;
+    try {
+      final status = result.hasPartialSuccess ? 'partial_success' : 'failed';
+      final expiresAt = DateTime.now().add(const Duration(days: 90));
+      await FirebaseFirestore.instance.collection('nxt_logs').add({
+        'adminId': adminId,
+        'operatorUid': operatorUid,
+        'customerId': customerId,
+        'customerName': customerName,
+        'stbId': stbId,
+        'packageId': packageId,
+        'packageName': packageName,
+        'planIds': planIds,
+        'amount': amount,
+        'status': status,
+        'isSuccess': false,
+        'hasPartialSuccess': result.hasPartialSuccess,
+        'activationIds': result.activationIds,
+        'errors': result.errors,
+        'errorMessage': result.error ?? '',
+        'message': result.message,
+        'validity': result.validity,
+        'totalPlanPrice': result.totalPlanPrice,
+        'customerCan': result.customerCan,
+        'statusCode': result.statusCode,
+        'rawResponse': result.rawResponse.length > 1500
+            ? result.rawResponse.substring(0, 1500)
+            : result.rawResponse,
+        'createdAt': FieldValue.serverTimestamp(),
+        'expiresAt': Timestamp.fromDate(expiresAt),
+      });
+    } catch (e) {
+      debugPrint('[NxtDigitalService] Non-blocking nxt_logs write skipped: $e');
     }
   }
 

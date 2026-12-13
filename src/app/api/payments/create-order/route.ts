@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
+import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
 import { PaymentGatewayFactory } from "@/lib/payments/gateway-factory";
 import { computeSelfRechargeQuote } from "@/lib/payments/self-recharge";
 import { PaymentValidationError } from "@/lib/payments/types";
+import { logSystemEvent } from "@/lib/system-logger";
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,12 +16,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Valid Customer ID is required." }, { status: 400 });
     }
 
-    const custSnap = await getDoc(doc(db, "customers", customerDocId));
-    if (!custSnap.exists()) {
+    const adminDb = getAdminDb();
+    const custSnap = await adminDb.collection("customers").doc(customerDocId).get();
+    if (!custSnap.exists) {
       return NextResponse.json({ error: "Customer account not found." }, { status: 404 });
     }
 
-    const custData = custSnap.data();
+    const custData = custSnap.data() || {};
     const adminId = String(custData.adminId || custData.userId || "");
     const gateway = await PaymentGatewayFactory.getGatewayForTenant(adminId);
 
@@ -32,11 +33,11 @@ export async function POST(req: NextRequest) {
       if (!packageId) {
         return NextResponse.json({ error: "Package selection is required for recharge." }, { status: 400 });
       }
-      const pkgSnap = await getDoc(doc(db, "packages", packageId));
-      if (!pkgSnap.exists()) {
+      const pkgSnap = await adminDb.collection("packages").doc(packageId).get();
+      if (!pkgSnap.exists) {
         return NextResponse.json({ error: "Selected package not found." }, { status: 404 });
       }
-      const pkgData = pkgSnap.data();
+      const pkgData = pkgSnap.data() || {};
       const pkgOperator = String(pkgData.operatorUid || pkgData.adminId || "");
       if (!adminId || pkgOperator !== adminId) {
         return NextResponse.json({ error: "Package does not belong to this operator." }, { status: 403 });
@@ -68,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     const origin =
       req.headers.get("origin") ||
-      (req.headers.get("host") ? `https://${req.headers.get("host")}` : "https://sony.navanidhi.org");
+      (req.headers.get("host") ? `https://${req.headers.get("host")}` : "https://cablekhata.navanidhi.org");
 
     const order = await gateway.createOrder({
       customerDocId,
@@ -80,19 +81,25 @@ export async function POST(req: NextRequest) {
       returnPath,
     });
 
-    if (mode === "recharge" && order.orderId) {
-      await setDoc(doc(db, "payment_intents", order.orderId), {
+    if (order.orderId) {
+      await adminDb.collection("payment_intents").doc(order.orderId).set({
         customerDocId,
-        packageId,
-        mode: "recharge",
+        packageId: mode === "recharge" ? packageId : "",
+        mode,
         expectedAmount: amountInRupees,
         adminId,
-        createdAt: Timestamp.now(),
-      }).catch(() => {});
+        createdAt: AdminTimestamp.now(),
+      });
     }
 
     return NextResponse.json(order);
   } catch (err: any) {
+    await logSystemEvent({
+      level: err instanceof PaymentValidationError && err.statusCode < 500 ? "warn" : "error",
+      category: "payment",
+      source: "/api/payments/create-order",
+      message: err?.message || "Order creation failed.",
+    });
     if (err instanceof PaymentValidationError) {
       return NextResponse.json({ error: err.message }, { status: err.statusCode });
     }

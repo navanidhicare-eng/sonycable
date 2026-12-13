@@ -67,4 +67,52 @@ class TenantQueries {
         .where('adminId', isEqualTo: id)
         .snapshots();
   }
+
+  static Stream<QuerySnapshot> packagesStream([String? adminId]) {
+    final id = resolveAdminId(adminId);
+    return FirebaseFirestore.instance
+        .collection('packages')
+        .where('operatorUid', isEqualTo: id)
+        .snapshots();
+  }
+
+  static Future<QuerySnapshot> packagesGet([String? adminId]) {
+    final id = resolveAdminId(adminId);
+    return FirebaseFirestore.instance
+        .collection('packages')
+        .where('operatorUid', isEqualTo: id)
+        .get();
+  }
+
+  static Stream<QuerySnapshot> areasStream([String? adminId]) {
+    final id = resolveAdminId(adminId);
+    return FirebaseFirestore.instance
+        .collection('areas')
+        .where('operatorUid', isEqualTo: id)
+        .snapshots();
+  }
+
+  static Future<QuerySnapshot> areasGet([String? adminId]) {
+    final id = resolveAdminId(adminId);
+    return FirebaseFirestore.instance
+        .collection('areas')
+        .where('operatorUid', isEqualTo: id)
+        .get();
+  }
+
+  static Stream<QuerySnapshot> fiberBoxesStream([String? adminId]) {
+    final id = resolveAdminId(adminId);
+    return FirebaseFirestore.instance
+        .collection('fiber_boxes')
+        .where('operatorUid', isEqualTo: id)
+        .snapshots();
+  }
+
+  static Stream<QuerySnapshot> wdmPortsStream([String? adminId]) {
+    final id = resolveAdminId(adminId);
+    return FirebaseFirestore.instance
+        .collection('wdm_ports')
+        .where('operatorUid', isEqualTo: id)
+        .snapshots();
+  }
 }

@@ -1,26 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { getAdminDb } from "@/lib/firebase-admin";
 import { PaymentGatewayFactory } from "@/lib/payments/gateway-factory";
+import { resolveAuthoritativeRechargePackage } from "@/lib/payments/intent-validator";
 import { recordVerifiedGatewayPayment } from "@/lib/payments/ledger-recorder";
 import { executeSelfRechargeFulfillment } from "@/lib/payments/self-recharge";
 import { PaymentProviderName, PaymentValidationError } from "@/lib/payments/types";
+import { logSystemEvent } from "@/lib/system-logger";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const providerRaw = (body?.provider || "").toString().trim().toLowerCase();
     const customerDocId = (body?.customerDocId || "").toString().trim();
-    const requestedPkgId = (body?.packageId || "").toString().trim();
-    const requestedMode = body?.mode === "recharge" ? "recharge" : "";
 
     if (!customerDocId) {
       return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
     }
 
-    const custSnap = await getDoc(doc(db, "customers", customerDocId));
-    const adminId = custSnap.exists()
-      ? String(custSnap.data()?.adminId || custSnap.data()?.userId || "")
+    const adminDb = getAdminDb();
+    const custSnap = await adminDb.collection("customers").doc(customerDocId).get();
+    const custData = custSnap.data();
+    const adminId = custSnap.exists
+      ? String(custData?.adminId || custData?.userId || "")
       : "";
     const preferred =
       providerRaw === "cashfree" || providerRaw === "razorpay"
@@ -40,15 +41,19 @@ export async function POST(req: NextRequest) {
       source: "checkout_verify",
     });
 
-    // Check authoritative server payment_intent if present (prevents URL param tampering)
-    let effectivePackageId = requestedMode === "recharge" ? requestedPkgId : "";
+    // Authoritative server payment_intent check (prevents URL/body package tampering)
+    let effectivePackageId = "";
     if (verified.orderId) {
-      const intentSnap = await getDoc(doc(db, "payment_intents", verified.orderId)).catch(() => null);
-      if (intentSnap?.exists()) {
-        const intentData = intentSnap.data();
-        if (intentData.mode === "recharge" && intentData.packageId) {
-          effectivePackageId = String(intentData.packageId);
-        }
+      const intentSnap = await adminDb
+        .collection("payment_intents")
+        .doc(verified.orderId)
+        .get()
+        .catch(() => null);
+      if (intentSnap?.exists) {
+        effectivePackageId = resolveAuthoritativeRechargePackage(
+          intentSnap.data(),
+          verified.customerDocId
+        );
       }
     }
 
@@ -59,6 +64,20 @@ export async function POST(req: NextRequest) {
         packageId: effectivePackageId,
         amountPaid: result.amountPaid,
       });
+
+      if (!nxtOutcome.nxtActivated) {
+        await logSystemEvent({
+          level: "critical",
+          category: "nxt",
+          source: "/api/payments/verify",
+          message: `Payment ₹${result.amountPaid} captured but NXT activation failed: ${nxtOutcome.nxtMessage}`,
+          adminId,
+          customerId: verified.customerDocId,
+          orderId: verified.orderId,
+          paymentId: verified.paymentId,
+          metadata: { provider: verified.provider, packageId: effectivePackageId },
+        });
+      }
 
       return NextResponse.json({
         success: true,
@@ -81,6 +100,12 @@ export async function POST(req: NextRequest) {
       ...result,
     });
   } catch (err: any) {
+    await logSystemEvent({
+      level: err instanceof PaymentValidationError && err.statusCode < 500 ? "warn" : "error",
+      category: "payment",
+      source: "/api/payments/verify",
+      message: err?.message || "Payment verification failed.",
+    });
     if (err instanceof PaymentValidationError) {
       return NextResponse.json({ error: err.message }, { status: err.statusCode });
     }

@@ -1,37 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { doc, getDoc } from "firebase/firestore";
+import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
 import { PaymentGatewayFactory } from "@/lib/payments/gateway-factory";
 import { PaymentValidationError } from "@/lib/payments/types";
-import { fetchLiveSaasPlans, resolveSaasPlan } from "@/lib/saas-plans";
+import { resolveSaasPlan } from "@/lib/saas-plans";
+import { fetchLiveSaasPlansServer } from "@/lib/saas-plans-server";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const tenantId = (body?.tenantId || "").toString().trim();
-    const livePlans = await fetchLiveSaasPlans();
+    const livePlans = await fetchLiveSaasPlansServer();
     const plan = resolveSaasPlan(body?.planId?.toString(), livePlans);
 
     if (!tenantId) {
-      return NextResponse.json(
-        { error: "Missing tenantId." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Missing tenantId." }, { status: 400 });
     }
 
-    const tenantSnap = await getDoc(doc(db, "tenants", tenantId));
-    if (!tenantSnap.exists()) {
-      return NextResponse.json(
-        { error: "Operator account not found." },
-        { status: 404 }
-      );
+    const adminDb = getAdminDb();
+    const tenantSnap = await adminDb.collection("tenants").doc(tenantId).get();
+    if (!tenantSnap.exists) {
+      return NextResponse.json({ error: "Operator account not found." }, { status: 404 });
     }
 
-    const tData = tenantSnap.data();
+    const tData = tenantSnap.data() || {};
     const origin =
       req.headers.get("origin") ||
       process.env.NEXT_PUBLIC_APP_URL ||
-      "https://sony.navanidhi.org";
+      "https://cablekhata.navanidhi.org";
 
     const gateway = PaymentGatewayFactory.getActiveGateway();
     const order = await gateway.createOrder({
@@ -43,6 +38,17 @@ export async function POST(req: NextRequest) {
       returnBaseUrl: origin,
       returnPath: `/subscribe?tenantId=${encodeURIComponent(tenantId)}&plan=${encodeURIComponent(plan.id)}`,
     });
+
+    if (order.orderId) {
+      await adminDb.collection("payment_intents").doc(order.orderId).set({
+        mode: "saas",
+        tenantId,
+        planId: plan.id,
+        expectedAmount: plan.priceInRupees,
+        durationDays: plan.durationDays,
+        createdAt: AdminTimestamp.now(),
+      });
+    }
 
     return NextResponse.json({
       ...order,

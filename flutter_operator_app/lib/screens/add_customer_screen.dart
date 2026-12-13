@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../models/ap_locations.dart';
 import '../services/sound_service.dart';
+import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
 import '../widgets/barcode_scanner_modal.dart';
 
@@ -92,20 +93,16 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
 
   Future<void> _loadAreasAndPackages() async {
     try {
-      final areasSnap = await FirebaseFirestore.instance
-          .collection('areas')
-          .where('operatorUid', isEqualTo: widget.operatorUid)
-          .get();
+      final targetAdmin = TenantQueries.resolveAdminId(widget.adminId);
+      final areasSnap = await TenantQueries.areasGet(targetAdmin);
       final Set<String> areaSet = {};
       for (var d in areasSnap.docs) {
-        final name = (d.data()['name'] ?? d.data()['areaName'] ?? d.id).toString().trim();
+        final data = d.data() as Map<String, dynamic>;
+        final name = (data['name'] ?? data['areaName'] ?? d.id).toString().trim();
         if (name.isNotEmpty) areaSet.add(name);
       }
 
-      final packagesSnap = await FirebaseFirestore.instance
-          .collection('packages')
-          .where('operatorUid', isEqualTo: widget.operatorUid)
-          .get();
+      final packagesSnap = await TenantQueries.packagesGet(targetAdmin);
       final pkgList = packagesSnap.docs.map((d) => CablePackage.fromFirestore(d)).toList();
 
       final dthLocSnap = await FirebaseFirestore.instance.collection('dth_locations').get();

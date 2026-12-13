@@ -243,16 +243,19 @@ export default function PaymentsCollectionsPage() {
     setIsSubmitting(true);
 
     try {
-        // Backend Idempotency: Check 5-second window for duplicate submissions by same staff for same customer
-        const fiveSecondsAgo = Timestamp.fromMillis(Date.now() - 5000);
+        // Backend Idempotency: Check 5-second window using single-field query (no composite index needed)
+        const fiveSecondsAgoMs = Date.now() - 5000;
         const recentPaymentsQuery = query(
           collection(db, "payments"),
-          where("customerId", "==", currentCustomer.id),
-          where("collectedBy", "==", user.uid),
-          where("collectionDate", ">=", fiveSecondsAgo)
+          where("collectedBy", "==", user.uid)
         );
         const recentSnap = await getDocs(recentPaymentsQuery);
-        const isDuplicate = recentSnap.docs.some(docSnap => Math.abs((docSnap.data().amount || 0) - collectedAmount) < 0.01);
+        const isDuplicate = recentSnap.docs.some(docSnap => {
+          const d = docSnap.data();
+          if (d.customerId !== currentCustomer.id) return false;
+          const tsMs = typeof d.collectionDate?.toMillis === "function" ? d.collectionDate.toMillis() : 0;
+          return tsMs >= fiveSecondsAgoMs && Math.abs((d.amount || 0) - collectedAmount) < 0.01;
+        });
         if (isDuplicate) {
           toast({
             variant: "destructive",

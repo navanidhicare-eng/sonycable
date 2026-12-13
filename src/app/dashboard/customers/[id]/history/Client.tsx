@@ -277,6 +277,42 @@ export default function CustomerHistoryClient() {
     }
 
     setLoading(true);
+    if (!user) {
+      let cancelled = false;
+      const loadPublicPassbook = async () => {
+        try {
+          const res = await fetch(
+            `/api/customer/passbook?id=${encodeURIComponent(customerId)}`
+          );
+          const data = await res.json();
+          if (cancelled) return;
+          if (!res.ok || !data?.customer) {
+            toast({
+              variant: "destructive",
+              title: data?.error || "Customer not found",
+            });
+          } else {
+            setCustomer(data.customer as Customer);
+            setPaymentHistory(Array.isArray(data.payments) ? data.payments : []);
+            setRechargeHistory(Array.isArray(data.recharges) ? data.recharges : []);
+          }
+        } catch {
+          if (!cancelled) {
+            toast({
+              variant: "destructive",
+              title: "Failed to load passbook",
+            });
+          }
+        } finally {
+          if (!cancelled) setLoading(false);
+        }
+      };
+      loadPublicPassbook();
+      return () => {
+        cancelled = true;
+      };
+    }
+
     const getCustomerData = async () => {
       const docRef = doc(db, "customers", customerId);
       try {

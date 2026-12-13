@@ -118,13 +118,18 @@ export class RazorpayGateway extends BasePaymentGateway {
     headers: Headers
   ): Promise<VerifiedPaymentDetails | null> {
     const signature = headers.get("x-razorpay-signature") || "";
-    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || "";
+    const candidateSecrets = this.override?.keySecret
+      ? [process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || "", this.override.keySecret.trim()].filter(Boolean)
+      : [process.env.RAZORPAY_WEBHOOK_SECRET?.trim() || ""].filter(Boolean);
 
-    if (!webhookSecret) {
+    if (candidateSecrets.length === 0) {
       throw new PaymentValidationError("Razorpay webhook secret is not configured.", 500);
     }
 
-    if (!this.verifyHmac(rawBody, signature, webhookSecret, "hex")) {
+    const signatureValid = candidateSecrets.some((sec) =>
+      this.verifyHmac(rawBody, signature, sec, "hex")
+    );
+    if (!signatureValid) {
       throw new PaymentValidationError("Invalid Razorpay webhook signature.", 400);
     }
 

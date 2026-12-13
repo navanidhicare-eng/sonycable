@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { doc, getDoc, setDoc, Timestamp } from "firebase/firestore";
+import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
 import { getRazorpayClient, getRazorpayCredentials } from "@/lib/razorpay-server";
 import { computeSelfRechargeQuote } from "@/lib/payments/self-recharge";
 
@@ -18,12 +17,13 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
     }
 
-    const custSnap = await getDoc(doc(db, "customers", customerDocId));
-    if (!custSnap.exists()) {
+    const adminDb = getAdminDb();
+    const custSnap = await adminDb.collection("customers").doc(customerDocId).get();
+    if (!custSnap.exists) {
       return NextResponse.json({ error: "Customer account not found." }, { status: 404 });
     }
 
-    const custData = custSnap.data();
+    const custData = custSnap.data() || {};
     const adminId = String(custData.adminId || custData.userId || "");
     let finalAmountRupees: number;
 
@@ -31,11 +31,11 @@ export async function POST(req: NextRequest) {
       if (!packageId) {
         return NextResponse.json({ error: "Package selection is required." }, { status: 400 });
       }
-      const pkgSnap = await getDoc(doc(db, "packages", packageId));
-      if (!pkgSnap.exists()) {
+      const pkgSnap = await adminDb.collection("packages").doc(packageId).get();
+      if (!pkgSnap.exists) {
         return NextResponse.json({ error: "Selected package not found." }, { status: 404 });
       }
-      const pkgData = pkgSnap.data();
+      const pkgData = pkgSnap.data() || {};
       const pkgOperator = String(pkgData.operatorUid || pkgData.adminId || "");
       if (!adminId || pkgOperator !== adminId) {
         return NextResponse.json({ error: "Package does not belong to this operator." }, { status: 403 });
@@ -82,15 +82,15 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    if (mode === "recharge" && order?.id) {
-      await setDoc(doc(db, "payment_intents", order.id), {
+    if (order?.id) {
+      await adminDb.collection("payment_intents").doc(order.id).set({
         customerDocId,
-        packageId,
-        mode: "recharge",
+        packageId: mode === "recharge" ? packageId : "",
+        mode,
         expectedAmount: finalAmountRupees,
         adminId,
-        createdAt: Timestamp.now(),
-      }).catch(() => {});
+        createdAt: AdminTimestamp.now(),
+      });
     }
 
     return NextResponse.json({

@@ -5,21 +5,35 @@ export interface NxtCredentialsPayload {
   password: string;
 }
 
-function deriveKey(): Buffer {
-  const secret =
-    process.env.NXT_CONFIG_SECRET ||
-    process.env.CASHFREE_SECRET_KEY ||
-    process.env.RAZORPAY_KEY_SECRET ||
-    process.env.NEXT_PUBLIC_FIREBASE_API_KEY ||
-    "";
-  if (!secret) {
-    throw new Error("Server encryption secret is not configured.");
-  }
+function deriveKeyFromSecret(secret: string): Buffer {
   return crypto.createHash("sha256").update(secret, "utf8").digest();
 }
 
+function getPrimarySecret(): string {
+  const secret =
+    process.env.NXT_CONFIG_SECRET?.trim() ||
+    process.env.CASHFREE_SECRET_KEY?.trim() ||
+    process.env.RAZORPAY_KEY_SECRET?.trim() ||
+    "";
+  if (!secret) {
+    throw new Error(
+      "Server encryption secret (NXT_CONFIG_SECRET) is not configured."
+    );
+  }
+  return secret;
+}
+
+function getCandidateDecryptSecrets(): string[] {
+  const list = [
+    process.env.NXT_CONFIG_SECRET?.trim(),
+    process.env.CASHFREE_SECRET_KEY?.trim(),
+    process.env.RAZORPAY_KEY_SECRET?.trim(),
+  ].filter((s): s is string => Boolean(s));
+  return Array.from(new Set(list));
+}
+
 export function encryptSecretJson<T extends object>(payload: T): string {
-  const key = deriveKey();
+  const key = deriveKeyFromSecret(getPrimarySecret());
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
   const plaintext = JSON.stringify(payload);
@@ -34,14 +48,27 @@ export function decryptSecretJson<T>(token: string): T {
     throw new Error("Invalid encrypted credentials format.");
   }
   const [, ivHex, tagHex, dataHex] = parts;
-  const key = deriveKey();
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(ivHex, "hex"));
-  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
-  const decrypted = Buffer.concat([
-    decipher.update(Buffer.from(dataHex, "hex")),
-    decipher.final(),
-  ]).toString("utf8");
-  return JSON.parse(decrypted) as T;
+  const secrets = getCandidateDecryptSecrets();
+  if (secrets.length === 0) {
+    throw new Error("Server encryption secret is not configured.");
+  }
+
+  let lastErr: unknown;
+  for (const sec of secrets) {
+    try {
+      const key = deriveKeyFromSecret(sec);
+      const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(ivHex, "hex"));
+      decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+      const decrypted = Buffer.concat([
+        decipher.update(Buffer.from(dataHex, "hex")),
+        decipher.final(),
+      ]).toString("utf8");
+      return JSON.parse(decrypted) as T;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("Failed to decrypt credentials.");
 }
 
 export function encryptNxtCredentials(creds: NxtCredentialsPayload): string {

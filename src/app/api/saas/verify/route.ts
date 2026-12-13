@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/lib/firebase";
-import { doc, runTransaction, Timestamp } from "firebase/firestore";
+import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
 import { PaymentGatewayFactory } from "@/lib/payments/gateway-factory";
+import { validateSaasPaymentMatch } from "@/lib/payments/intent-validator";
 import { PaymentProviderName, PaymentValidationError } from "@/lib/payments/types";
-import { fetchLiveSaasPlans, resolveSaasPlan } from "@/lib/saas-plans";
+import { resolveSaasPlan } from "@/lib/saas-plans";
+import { fetchLiveSaasPlansServer } from "@/lib/saas-plans-server";
+import { logSystemEvent } from "@/lib/system-logger";
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,16 +18,14 @@ export async function POST(req: NextRequest) {
     const orderId = (body?.orderId || "").toString().trim();
     const paymentId = (body?.paymentId || "").toString().trim();
     const signature = (body?.signature || "").toString().trim();
-    const livePlans = await fetchLiveSaasPlans();
+    const livePlans = await fetchLiveSaasPlansServer();
     const plan = resolveSaasPlan(body?.planId?.toString(), livePlans);
 
     if (!tenantId || !orderId) {
-      return NextResponse.json(
-        { error: "Missing tenantId or orderId." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Missing tenantId or orderId." }, { status: 400 });
     }
 
+    const adminDb = getAdminDb();
     const gateway = PaymentGatewayFactory.getGateway(provider);
     const verified = await gateway.verifyPayment({
       orderId,
@@ -34,27 +34,47 @@ export async function POST(req: NextRequest) {
       customerDocId: tenantId,
     });
 
-    const safePayId = verified.paymentId.replace(/[^a-zA-Z0-9_-]/g, "");
-    const saasPaymentRef = doc(db, "saas_payments", `saas_${safePayId}`);
-    const tenantRef = doc(db, "tenants", tenantId);
+    const intentSnap = await adminDb
+      .collection("payment_intents")
+      .doc(verified.orderId)
+      .get()
+      .catch(() => null);
+    const intentData = intentSnap?.exists ? intentSnap.data() || null : null;
+    const effectivePlan = intentData?.planId
+      ? resolveSaasPlan(String(intentData.planId), livePlans)
+      : plan;
 
-    const result = await runTransaction(db, async (tx) => {
+    const validatedSaas = validateSaasPaymentMatch({
+      intentData,
+      tenantId,
+      planId: effectivePlan.id,
+      planPriceInRupees: effectivePlan.priceInRupees,
+      planDurationDays: effectivePlan.durationDays,
+      verifiedAmountInRupees: verified.amountInRupees,
+      verifiedCustomerDocId: verified.customerDocId,
+    });
+
+    const safePayId = verified.paymentId.replace(/[^a-zA-Z0-9_-]/g, "");
+    const saasPaymentRef = adminDb.collection("saas_payments").doc(`saas_${safePayId}`);
+    const tenantRef = adminDb.collection("tenants").doc(tenantId);
+
+    const result = await adminDb.runTransaction(async (tx) => {
       const existing = await tx.get(saasPaymentRef);
       const tenantSnap = await tx.get(tenantRef);
-      if (!tenantSnap.exists()) {
+      if (!tenantSnap.exists) {
         throw new PaymentValidationError("Operator tenant record not found.", 404);
       }
 
-      const tData = tenantSnap.data();
+      const tData = tenantSnap.data() || {};
       const now = new Date();
       const currentValid =
         tData.validUntil && typeof tData.validUntil.toDate === "function"
           ? (tData.validUntil.toDate() as Date)
           : tData.trialEndsAt && typeof tData.trialEndsAt.toDate === "function"
-          ? (tData.trialEndsAt.toDate() as Date)
-          : now;
+            ? (tData.trialEndsAt.toDate() as Date)
+            : now;
 
-      if (existing.exists()) {
+      if (existing.exists) {
         return {
           alreadyRecorded: true,
           validUntil: currentValid.toISOString(),
@@ -65,29 +85,29 @@ export async function POST(req: NextRequest) {
 
       const baseDate = currentValid > now ? currentValid : now;
       const nextValidUntil = new Date(
-        baseDate.getTime() + plan.durationDays * 24 * 60 * 60 * 1000
+        baseDate.getTime() + validatedSaas.authoritativeDurationDays * 24 * 60 * 60 * 1000
       );
 
       tx.update(tenantRef, {
         status: "active",
         plan: "pro",
-        lastPlanId: plan.id,
-        validUntil: Timestamp.fromDate(nextValidUntil),
-        updatedAt: Timestamp.now(),
+        lastPlanId: validatedSaas.authoritativePlanId,
+        validUntil: AdminTimestamp.fromDate(nextValidUntil),
+        updatedAt: AdminTimestamp.now(),
       });
 
       tx.set(saasPaymentRef, {
         tenantId,
         businessName: (tData.businessName || "CableKhata").toString(),
         ownerEmail: (tData.ownerEmail || "").toString(),
-        planId: plan.id,
-        durationDays: plan.durationDays,
+        planId: validatedSaas.authoritativePlanId,
+        durationDays: validatedSaas.authoritativeDurationDays,
         amount: verified.amountInRupees,
         provider: verified.provider,
         orderId: verified.orderId,
         paymentId: verified.paymentId,
         method: verified.method,
-        createdAt: Timestamp.now(),
+        createdAt: AdminTimestamp.now(),
       });
 
       return {
@@ -100,6 +120,14 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, ...result });
   } catch (err: any) {
+    const isSecurityMismatch =
+      err instanceof PaymentValidationError && (err.statusCode === 403 || err.statusCode === 400);
+    await logSystemEvent({
+      level: isSecurityMismatch ? "warn" : "error",
+      category: isSecurityMismatch ? "security" : "saas",
+      source: "/api/saas/verify",
+      message: err?.message || "SaaS payment verification failed.",
+    });
     if (err instanceof PaymentValidationError) {
       return NextResponse.json({ error: err.message }, { status: err.statusCode });
     }

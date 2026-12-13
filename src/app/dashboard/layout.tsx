@@ -20,6 +20,7 @@ import {
   Menu,
   X,
   Crown,
+  Activity,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -90,7 +91,9 @@ export default function DashboardLayout({
     }
     const isSuperAdminRoute =
       pathname === '/dashboard/saas-operators' ||
-      pathname?.startsWith('/dashboard/saas-operators/');
+      pathname?.startsWith('/dashboard/saas-operators/') ||
+      pathname === '/dashboard/logs' ||
+      pathname?.startsWith('/dashboard/logs/');
     if (isSuperAdminRoute && userRole && userRole !== 'SuperAdmin') {
       toast({ variant: 'destructive', title: 'Access Denied', description: 'SuperAdmin access only.' });
       router.push('/dashboard');
@@ -219,6 +222,7 @@ export default function DashboardLayout({
             </p>
             <div className="space-y-0.5">
               <NavItem href="/dashboard/saas-operators" icon={<Crown className="h-4 w-4 text-teal-400" />} label="SaaS Operators" />
+              <NavItem href="/dashboard/logs" icon={<Activity className="h-4 w-4 text-sky-400" />} label="System Logs" />
             </div>
           </div>
         )}

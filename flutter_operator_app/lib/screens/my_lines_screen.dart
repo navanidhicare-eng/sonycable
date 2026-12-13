@@ -133,9 +133,12 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
                                 await batch.commit();
                               }
                             } else {
+                              final resolvedAdmin = TenantQueries.resolveAdminId();
                               await FirebaseFirestore.instance.collection('areas').add({
                                 'name': name,
-                                'operatorUid': widget.operatorUid,
+                                'operatorUid': resolvedAdmin,
+                                'adminId': resolvedAdmin,
+                                'userId': resolvedAdmin,
                                 'operatorName': widget.operatorName,
                                 'createdAt': FieldValue.serverTimestamp(),
                               });
@@ -240,10 +243,7 @@ class _MyLinesScreenState extends State<MyLinesScreen> {
         ],
       ),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('areas')
-            .where('operatorUid', isEqualTo: widget.operatorUid)
-            .snapshots(),
+        stream: TenantQueries.areasStream(),
         builder: (context, areaSnap) {
           if (areaSnap.hasError) {
             return Center(child: Text("Error loading lines: ${areaSnap.error}"));

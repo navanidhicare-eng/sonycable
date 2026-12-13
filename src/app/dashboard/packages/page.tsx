@@ -260,6 +260,9 @@ export default function PackagesPage() {
           twelveMonthAmount: formData.twelveMonthAmount.trim(),
           description: formData.description.trim(),
           type: formData.type,
+          operatorUid: user.uid,
+          adminId: user.uid,
+          userId: user.uid,
         }));
 
         toast({
@@ -278,6 +281,8 @@ export default function PackagesPage() {
           description: formData.description.trim(),
           type: formData.type,
           userId: user.uid,
+          operatorUid: user.uid,
+          adminId: user.uid,
           createdAt: Timestamp.now(),
         }));
 
