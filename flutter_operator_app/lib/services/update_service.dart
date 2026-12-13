@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:ota_update/ota_update.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 
 class AppUpdateInfo {
   final String latestVersion;
@@ -38,6 +39,12 @@ class AppUpdateInfo {
 class UpdateService {
   static bool _isChecking = false;
 
+  /// Enforces HTTPS with a valid host before downloading or launching an APK.
+  static bool isValidApkDownloadUrl(String url) {
+    final uri = Uri.tryParse(url.trim());
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+  }
+
   /// Check Firestore for an update
   static Future<AppUpdateInfo?> checkForUpdate() async {
     try {
@@ -52,7 +59,7 @@ class UpdateService {
       final isNewerBuild = info.buildNumber > currentBuild;
       final isNewerVersion = info.latestVersion != packageInfo.version;
 
-      if ((isNewerBuild || isNewerVersion) && info.apkUrl.isNotEmpty) {
+      if ((isNewerBuild || isNewerVersion) && isValidApkDownloadUrl(info.apkUrl)) {
         return info;
       }
       return null;
@@ -82,20 +89,17 @@ class UpdateService {
   /// Manual check from drawer menu with feedback
   static Future<void> checkManually(BuildContext context) async {
     if (kIsWeb) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("You are on Web. Updates are applied automatically on refresh!"),
-          backgroundColor: Color(0xFF059669),
-        ),
+      AppFeedback.info(
+        context,
+        "You are on Web. Updates apply automatically on refresh.",
       );
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Checking for updates..."),
-        duration: Duration(seconds: 1),
-      ),
+    AppFeedback.info(
+      context,
+      "Checking for updates...",
+      duration: const Duration(seconds: 2),
     );
 
     final update = await checkForUpdate();
@@ -155,6 +159,14 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
   String _statusMessage = "";
 
   void _startOtaUpdate() {
+    if (!UpdateService.isValidApkDownloadUrl(widget.update.apkUrl)) {
+      setState(() {
+        _isDownloading = false;
+        _statusMessage = "Invalid update link. Please contact CableKhata support.";
+      });
+      return;
+    }
+
     setState(() {
       _isDownloading = true;
       _downloadProgress = 0;
@@ -300,7 +312,10 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
               Center(
                 child: TextButton.icon(
                   onPressed: () async {
-                    final uri = Uri.parse(widget.update.apkUrl);
+                    if (!UpdateService.isValidApkDownloadUrl(widget.update.apkUrl)) {
+                      return;
+                    }
+                    final uri = Uri.parse(widget.update.apkUrl.trim());
                     if (await canLaunchUrl(uri)) {
                       await launchUrl(uri, mode: LaunchMode.externalApplication);
                     }

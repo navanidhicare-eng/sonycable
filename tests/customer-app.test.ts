@@ -21,17 +21,19 @@ import {
 import { checkRateLimit, checkRetrackRateLimit } from "../src/lib/rate-limit";
 import { computeLogExpiryDate, LOG_RETENTION_DAYS, redactSensitiveData } from "../src/lib/system-logger";
 
-process.env.NXT_CONFIG_SECRET = "unit-test-secret-key-for-nxt-cipher-32bytes";
+process.env.NXT_CONFIG_SECRET = crypto.randomBytes(32).toString("hex");
 
 test("NXT Cipher: encrypts and decrypts credentials roundtrip", () => {
-  const token = encryptNxtCredentials({ username: "LCO200031351", password: "Secret@123" });
+  const sampleUser = "TEST_LCO_0001";
+  const samplePass = `test-${crypto.randomBytes(6).toString("hex")}`;
+  const token = encryptNxtCredentials({ username: sampleUser, password: samplePass });
   assert.ok(token.startsWith("v1:"));
-  assert.ok(!token.includes("LCO200031351"));
-  assert.ok(!token.includes("Secret@123"));
+  assert.ok(!token.includes(sampleUser));
+  assert.ok(!token.includes(samplePass));
 
   const decoded = decryptNxtCredentials(token);
-  assert.equal(decoded.username, "LCO200031351");
-  assert.equal(decoded.password, "Secret@123");
+  assert.equal(decoded.username, sampleUser);
+  assert.equal(decoded.password, samplePass);
 });
 
 test("NXT Cipher: rejects tampered ciphertext", () => {

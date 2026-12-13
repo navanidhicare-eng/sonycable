@@ -70,16 +70,20 @@ class SmsService {
 
     final clean = _cleanPhone(mobile);
     if (clean.length < 10) {
-      debugPrint("[SmsService] Invalid phone number: $mobile");
+      debugPrint("[SmsService] Invalid phone number (length=${clean.length})");
       return false;
     }
+
+    final masked = clean.length >= 4
+        ? "${'*' * (clean.length - 4)}${clean.substring(clean.length - 4)}"
+        : "****";
 
     try {
       final bool? result = await _channel.invokeMethod<bool>('sendDirectSms', {
         'phoneNumber': clean,
         'message': message,
       });
-      debugPrint("[SmsService] SMS sent to $clean: $result");
+      debugPrint("[SmsService] SMS sent to $masked: $result");
       return result ?? false;
     } catch (e) {
       debugPrint("[SmsService] Error sending SMS: $e");

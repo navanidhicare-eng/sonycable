@@ -141,14 +141,14 @@ export default function DashboardLayout({
       href={href}
       className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 ${
         isActive(href)
-          ? 'bg-gradient-to-r from-red-600/30 via-rose-600/20 to-orange-500/10 text-white font-bold border-l-4 border-red-500 shadow-sm'
-          : 'text-zinc-300 hover:bg-white/[0.06] hover:text-white border-l-4 border-transparent'
+          ? 'bg-teal-500/15 text-white font-bold border-l-4 border-[#00BFA5] shadow-sm'
+          : 'text-slate-300 hover:bg-white/[0.06] hover:text-white border-l-4 border-transparent'
       }`}
     >
       <div className={`p-1.5 rounded-lg shrink-0 transition-all ${
         isActive(href)
-          ? 'bg-gradient-to-tr from-red-600 to-amber-500 text-white shadow-md ring-1 ring-white/20'
-          : 'bg-zinc-900/90 text-zinc-400 border border-zinc-800/80'
+          ? 'bg-[#0D9488] text-white shadow-sm ring-1 ring-teal-400/30'
+          : 'bg-[#0C1D30] text-slate-400 border border-slate-800/80'
       }`}>
         {icon}
       </div>
@@ -187,8 +187,8 @@ export default function DashboardLayout({
       <div className="flex-1 overflow-y-auto px-2 py-3 space-y-5 relative z-10">
         {/* Overview */}
         <div>
-          <p className="px-3 text-[10px] font-black uppercase tracking-widest text-rose-300/60 mb-1 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-500/70" />
+          <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-teal-300/70 mb-1 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#00BFA5]" />
             Overview
           </p>
           <NavItem href="/dashboard" icon={<LayoutDashboard className="h-4 w-4" />} label="Dashboard" />
@@ -197,8 +197,8 @@ export default function DashboardLayout({
         {/* Staff Operations */}
         {!authLoading && userRole && userRole !== 'Admin' && userRole !== 'SuperAdmin' && userStatus !== 'inactive' && (
           <div>
-            <p className="px-3 text-[10px] font-black uppercase tracking-widest text-rose-300/60 mb-1 flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-orange-500/70" />
+            <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-teal-300/70 mb-1 flex items-center gap-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#00BFA5]" />
               Operations & Services
             </p>
             <div className="space-y-0.5">
@@ -231,8 +231,8 @@ export default function DashboardLayout({
         {!authLoading && userRole === 'Admin' && (
           <>
             <div>
-              <p className="px-3 text-[10px] font-black uppercase tracking-widest text-rose-300/60 mb-1 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-rose-500/70" />
+              <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-teal-300/70 mb-1 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#00BFA5]" />
                 Customer Operations
               </p>
               <div className="space-y-0.5">
@@ -244,8 +244,8 @@ export default function DashboardLayout({
               </div>
             </div>
             <div>
-              <p className="px-3 text-[10px] font-black uppercase tracking-widest text-rose-300/60 mb-1 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500/70" />
+              <p className="px-3 text-[10px] font-bold uppercase tracking-widest text-teal-300/70 mb-1 flex items-center gap-1.5">
+                <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
                 Network & Management
               </p>
               <div className="space-y-0.5">
@@ -260,18 +260,18 @@ export default function DashboardLayout({
       </div>
 
       {/* Footer Logout */}
-      <div className="p-3 pb-6 border-t border-rose-950/40 bg-[#0a0507]/90 relative z-10">
+      <div className="p-3 pb-6 border-t border-teal-950/50 bg-[#06101B] relative z-10">
         <button
           onClick={handleLogout}
-          className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-red-950/50 to-neutral-950/70 hover:from-red-900/50 hover:to-rose-950/50 border border-red-500/30 text-rose-200 font-bold text-xs transition-all group cursor-pointer active:scale-[0.98]"
+          className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-900/70 hover:bg-red-950/40 border border-slate-800 hover:border-red-500/40 text-slate-200 font-bold text-xs transition-all group cursor-pointer active:scale-[0.98]"
         >
           <div className="flex items-center gap-2.5">
-            <div className="p-1 rounded-lg bg-red-500/20 text-red-400 group-hover:bg-red-500 group-hover:text-white transition-colors">
+            <div className="p-1 rounded-lg bg-red-500/15 text-red-400 group-hover:bg-red-500 group-hover:text-white transition-colors">
               <LogOut className="h-3.5 w-3.5" />
             </div>
             <span className="group-hover:text-white transition-colors">Logout</span>
           </div>
-          <span className="text-[10px] bg-gradient-to-r from-red-600 to-orange-600 text-white font-black px-2 py-0.5 rounded-md uppercase tracking-wider">
+          <span className="text-[10px] bg-slate-800 group-hover:bg-red-600 text-slate-300 group-hover:text-white font-bold px-2 py-0.5 rounded-md uppercase tracking-wider transition-colors">
             Exit
           </span>
         </button>
@@ -281,9 +281,9 @@ export default function DashboardLayout({
 
   if (authLoading) {
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-slate-950 text-white">
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#06101B] text-white">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
+          <Loader2 className="h-8 w-8 animate-spin text-[#00BFA5]" />
           <p className="text-sm font-semibold text-slate-300">Verifying authentication...</p>
         </div>
       </div>
@@ -292,9 +292,9 @@ export default function DashboardLayout({
 
   if (!user) {
     return (
-      <div className="flex min-h-screen w-full items-center justify-center bg-slate-950 text-white">
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#06101B] text-white">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
+          <Loader2 className="h-8 w-8 animate-spin text-[#00BFA5]" />
           <p className="text-sm font-semibold text-slate-300">Redirecting to login...</p>
         </div>
       </div>
@@ -308,7 +308,7 @@ export default function DashboardLayout({
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background">
       {/* ── DESKTOP Sidebar (always visible on md+) ── */}
-      <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-rose-950/40 overflow-hidden">
+      <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-teal-950/50 overflow-hidden">
         <SidebarContent />
       </aside>
 
@@ -350,10 +350,10 @@ export default function DashboardLayout({
         )}
 
         {/* Mobile Topbar with Hamburger */}
-        <div className="flex h-14 items-center gap-3 border-b px-4 md:hidden bg-[#0d0709] border-rose-950/40">
+        <div className="flex h-14 items-center gap-3 border-b px-4 md:hidden bg-[#071320] border-teal-950/50">
           <button
             onClick={() => setSidebarOpen(true)}
-            className="p-2 rounded-lg bg-zinc-800/80 text-zinc-300 border border-zinc-700/60 active:scale-95 transition-transform"
+            className="p-2 rounded-lg bg-[#0C1D30] text-slate-200 border border-slate-700/60 active:scale-95 transition-transform"
           >
             <Menu className="h-5 w-5" />
           </button>

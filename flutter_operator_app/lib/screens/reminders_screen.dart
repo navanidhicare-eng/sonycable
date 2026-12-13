@@ -108,6 +108,8 @@ class _RemindersScreenState extends State<RemindersScreen> with SingleTickerProv
                     color: Colors.white,
                     child: TabBar(
                       controller: _tabController,
+                      isScrollable: true,
+                      tabAlignment: TabAlignment.start,
                       indicatorColor: AppColors.primary,
                       indicatorWeight: 2.5,
                       labelColor: AppColors.primaryDark,

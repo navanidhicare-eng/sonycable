@@ -7,6 +7,7 @@ import '../models/customer.dart';
 import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 
 class CustomerLedgerScreen extends StatefulWidget {
   final Customer? initialCustomer;
@@ -121,11 +122,9 @@ class _CustomerLedgerScreenState extends State<CustomerLedgerScreen>
       // If not found directly, show message
       setState(() => _isLoadingCustomer = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("No customer found for '$q'. Tap 'List' to select from all."),
-            backgroundColor: Colors.red.shade600,
-          ),
+        AppFeedback.warning(
+          context,
+          "No customer found for '$q'. Tap 'List' to pick one.",
         );
       }
     } catch (e) {
@@ -159,12 +158,7 @@ $ledgerLink
     if (_selectedCustomer == null) return;
     final link = '${WhatsAppService.publicBaseUrl}/passbook?id=${_selectedCustomer!.id}';
     Clipboard.setData(ClipboardData(text: link));
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text("Passbook link copied to clipboard!"),
-        backgroundColor: Color(0xFF10B981),
-      ),
-    );
+    AppFeedback.success(context, "Passbook link copied to clipboard.");
   }
 
   void _openInBrowser() async {
@@ -974,6 +968,8 @@ $ledgerLink
                   color: Colors.white,
                   child: TabBar(
                     controller: _tabController,
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
                     labelColor: AppColors.primary,
                     unselectedLabelColor: AppColors.textMuted,
                     indicatorColor: AppColors.primary,

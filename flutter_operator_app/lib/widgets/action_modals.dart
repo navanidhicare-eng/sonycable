@@ -11,6 +11,7 @@ import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../screens/edit_customer_screen.dart';
 import '../screens/my_packages_screen.dart';
+import 'app_feedback.dart';
 import 'success_dialog.dart';
 
 class ActionModals {
@@ -982,12 +983,10 @@ class ActionModals {
                                     } else if (!nxtResult.isSuccess) {
                                       if (context.mounted) {
                                         setModalState(() => isSubmitting = false);
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          SnackBar(
-                                            content: Text(nxtResult.message),
-                                            backgroundColor: Colors.red,
-                                            duration: const Duration(seconds: 5),
-                                          ),
+                                        AppFeedback.error(
+                                          context,
+                                          nxtResult.message,
+                                          duration: const Duration(seconds: 5),
                                         );
                                       }
                                       return;
@@ -1085,8 +1084,9 @@ class ActionModals {
                                 } catch (e) {
                                   if (context.mounted) {
                                     setModalState(() => isSubmitting = false);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
+                                    AppFeedback.error(
+                                      context,
+                                      AppFeedback.friendlyError(e),
                                     );
                                   }
                                 }
@@ -1343,8 +1343,9 @@ class ActionModals {
                             : () async {
                                 final amount = double.tryParse(amountController.text) ?? 0.0;
                                 if (amount <= 0) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(content: Text("Please enter a valid amount")),
+                                  AppFeedback.warning(
+                                    context,
+                                    "Please enter a valid amount.",
                                   );
                                   return;
                                 }
@@ -1406,8 +1407,9 @@ class ActionModals {
                                 } catch (e) {
                                   if (context.mounted) {
                                     setModalState(() => isSubmitting = false);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
+                                    AppFeedback.error(
+                                      context,
+                                      AppFeedback.friendlyError(e),
                                     );
                                   }
                                 }
@@ -1654,7 +1656,10 @@ class ActionModals {
                                     message: msg,
                                   );
                                 } catch (e) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+                                  AppFeedback.error(
+                                    context,
+                                    AppFeedback.friendlyError(e),
+                                  );
                                 }
                               },
                       ),
@@ -1848,11 +1853,9 @@ class ActionModals {
                             ? null
                             : () async {
                                 if (selectedCustomer == null) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text("Please select a Customer first!"),
-                                      backgroundColor: AppColors.danger,
-                                    ),
+                                  AppFeedback.warning(
+                                    context,
+                                    "Please select a customer first.",
                                   );
                                   return;
                                 }
@@ -1891,11 +1894,9 @@ class ActionModals {
                                     HapticFeedback.lightImpact();
                                     SoundService.playSuccessSound();
 
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text("Complaint for ${selectedCustomer!.name} registered successfully! ✅ ($ticketId)"),
-                                        backgroundColor: AppColors.success,
-                                      ),
+                                    AppFeedback.success(
+                                      context,
+                                      "Complaint for ${selectedCustomer!.name} registered ($ticketId).",
                                     );
                                   }
 
@@ -1911,7 +1912,10 @@ class ActionModals {
                                     message: msg,
                                   );
                                 } catch (e) {
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+                                  AppFeedback.error(
+                                    context,
+                                    AppFeedback.friendlyError(e),
+                                  );
                                 }
                               },
                       ),

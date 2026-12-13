@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../theme/app_theme.dart';
+import 'app_feedback.dart';
 
 class OpticalPowerConfig {
   /// Range logic requested:
@@ -128,12 +129,9 @@ class _OpticalPowerModalContentState extends State<_OpticalPowerModalContent> {
 
   Future<void> _saveReading() async {
     if (_parsedPower == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please enter a valid optical power reading in dBm (e.g. -6.0)"),
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppFeedback.error(
+        context,
+        "Enter a valid optical power reading in dBm (e.g. -6.0).",
       );
       return;
     }
@@ -172,20 +170,9 @@ class _OpticalPowerModalContentState extends State<_OpticalPowerModalContent> {
       });
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text("Optical power recorded: ${powerVal.toStringAsFixed(1)} dBm"),
-              ),
-            ],
-          ),
-          backgroundColor: const Color(0xFF16A34A),
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppFeedback.success(
+        context,
+        "Optical power recorded: ${powerVal.toStringAsFixed(1)} dBm",
       );
 
       _remarksController.clear();
@@ -193,13 +180,7 @@ class _OpticalPowerModalContentState extends State<_OpticalPowerModalContent> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Error saving optical reading: $e"),
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppFeedback.error(context, AppFeedback.friendlyError(e));
     }
   }
 

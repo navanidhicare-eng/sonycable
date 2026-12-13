@@ -72,6 +72,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    // Server-created Email OTP records (100% Admin SDK only; no client reads or writes)
+    match /email_otps/{emailHash} {
+      allow read, write: if false;
+    }
+
     // Pending NXT activations when customer paid but NXT wallet/portal failed (created by server Admin SDK)
     match /pending_nxt_activations/{docId} {
       allow create: if false;

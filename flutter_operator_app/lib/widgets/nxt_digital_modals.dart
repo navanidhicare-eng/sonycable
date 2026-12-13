@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../services/nxt_digital_service.dart';
 import '../theme/app_theme.dart';
+import 'app_feedback.dart';
 import 'barcode_scanner_modal.dart';
 
 class NxtDigitalModals {
@@ -222,11 +223,9 @@ class NxtDigitalModals {
                               );
                               if (context.mounted) {
                                 Navigator.pop(context);
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text("NXT Digital Credentials Saved!"),
-                                    backgroundColor: Color(0xFF059669),
-                                  ),
+                                AppFeedback.success(
+                                  context,
+                                  "NXT Digital credentials saved.",
                                 );
                               }
                             },
@@ -252,11 +251,9 @@ class NxtDigitalModals {
   }) async {
     final cleanId = deviceId.trim();
     if (cleanId.isEmpty || cleanId == '0' || cleanId.toLowerCase() == 'null') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("No valid STB or VC Number assigned to this customer."),
-          backgroundColor: AppColors.danger,
-        ),
+      AppFeedback.error(
+        context,
+        "No valid STB or VC Number assigned to this customer.",
       );
       return;
     }
@@ -265,11 +262,9 @@ class NxtDigitalModals {
     final hasCreds = await NxtDigitalService.hasCredentials();
     if (!hasCreds) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please configure your NXT Digital Username & Password first."),
-          backgroundColor: Color(0xFFD97706),
-        ),
+      AppFeedback.warning(
+        context,
+        "Please add your NXT Digital Username & Password first.",
       );
       await showSettingsModal(context);
       return;
@@ -707,8 +702,10 @@ class _RetrackExecutionSheetState extends State<_RetrackExecutionSheet> {
                         InkWell(
                           onTap: () {
                             Clipboard.setData(ClipboardData(text: _result!.rawResponse));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Debug Log copied to clipboard!"), duration: Duration(seconds: 1)),
+                            AppFeedback.info(
+                              context,
+                              "Debug log copied to clipboard.",
+                              duration: const Duration(seconds: 2),
                             );
                           },
                           child: const Row(

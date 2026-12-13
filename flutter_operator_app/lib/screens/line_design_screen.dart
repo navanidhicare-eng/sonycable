@@ -5,6 +5,7 @@ import '../models/fiber_line_model.dart';
 import '../services/sound_service.dart';
 import '../services/tenant_queries.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/optical_power_modal.dart';
 
 class LineDesignScreen extends StatefulWidget {
@@ -154,10 +155,18 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
             children: [
               Icon(Icons.router_rounded, color: AppColors.primary, size: 22),
               SizedBox(width: 10),
-              Text("Add New WDM / Port", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+              Expanded(
+                child: Text(
+                  "Add New WDM / Port",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                ),
+              ),
             ],
           ),
-          content: Column(
+          content: SingleChildScrollView(
+            child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -207,6 +216,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                 ),
               ),
             ],
+          ),
           ),
           actions: [
             TextButton(
@@ -715,9 +725,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                       : () async {
                           final name = nameCtrl.text.trim();
                           if (name.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Please enter a box name"), backgroundColor: AppColors.danger),
-                            );
+                            AppFeedback.error(context, "Please enter a box name.");
                             return;
                           }
 
@@ -836,9 +844,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                           } catch (e) {
                             setDialogState(() => isSaving = false);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Error: $e"), backgroundColor: AppColors.danger),
-                              );
+                              AppFeedback.error(context, AppFeedback.friendlyError(e));
                             }
                           }
                         },
@@ -887,15 +893,11 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                 }
 
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Coupler '${box.name}' deleted."), backgroundColor: AppColors.textSecondary),
-                  );
+                  AppFeedback.info(context, "Coupler '${box.name}' deleted.");
                 }
               } catch (e) {
                 if (mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text("Error: $e"), backgroundColor: AppColors.danger),
-                  );
+                  AppFeedback.error(context, AppFeedback.friendlyError(e));
                 }
               }
             },
@@ -1581,9 +1583,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                       ? null
                       : () async {
                           if (actionType == "CUSTOMER" && selectedCustomer == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("Please select a customer"), backgroundColor: AppColors.danger),
-                            );
+                            AppFeedback.error(context, "Please select a customer.");
                             return;
                           }
                           setPortDialogState(() => isSaving = true);
@@ -1724,9 +1724,7 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                           } catch (e) {
                             setPortDialogState(() => isSaving = false);
                             if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text("Error: $e"), backgroundColor: AppColors.danger),
-                              );
+                              AppFeedback.error(context, AppFeedback.friendlyError(e));
                             }
                           }
                         },
@@ -1775,6 +1773,8 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                 _navigationStack.isEmpty
                     ? "Line Design & Fiber Map"
                     : _navigationStack.last.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppColors.textPrimary),
               ),
               Text(
@@ -2864,8 +2864,9 @@ class _LineDesignScreenState extends State<LineDesignScreen> {
                               if (childBox != null) {
                                 _openBox(childBox);
                               } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text("Sub-coupler box not found")),
+                                AppFeedback.warning(
+                                  context,
+                                  "Sub-coupler box not found.",
                                 );
                               }
                             },

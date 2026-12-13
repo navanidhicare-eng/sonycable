@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/customer.dart';
+import '../widgets/app_feedback.dart';
 import 'tenant_queries.dart';
 import 'whatsapp_service.dart';
 
@@ -688,12 +689,7 @@ class BillPdfService {
       }
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Error generating bill PDF: $e"),
-            backgroundColor: const Color(0xFFDC2626),
-          ),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     }
   }
@@ -731,12 +727,7 @@ class BillPdfService {
       );
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text("Error previewing bill: $e"),
-            backgroundColor: const Color(0xFFDC2626),
-          ),
-        );
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
       }
     }
   }

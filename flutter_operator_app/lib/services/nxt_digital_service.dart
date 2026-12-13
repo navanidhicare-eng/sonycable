@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'nxt_http_client_stub.dart'
     if (dart.library.io) 'nxt_http_client_io.dart';
+import 'tenant_queries.dart';
 
 class NxtLoginResult {
   final bool isSuccess;
@@ -161,43 +162,72 @@ class NxtDigitalService {
   static String? _cachedSessionCookie;
   static List<NxtPlan>? _cachedPlans;
   static String? _cachedWalletBalance;
+  static String _cachedScope = '';
 
-  /// Migrates legacy plaintext NXT credentials out of SharedPreferences once.
-  static Future<void> _migrateLegacyCredentialsIfNeeded() async {
+  static String credentialKey(String base, String tenantId) => '${base}_$tenantId';
+
+  static String _resolveTenantScope([String? explicitTenantId]) {
+    if (explicitTenantId != null && explicitTenantId.trim().isNotEmpty) {
+      return explicitTenantId.trim();
+    }
+    final resolved = TenantQueries.resolveAdminId().trim();
+    if (resolved.isNotEmpty) return resolved;
+    return FirebaseAuth.instance.currentUser?.uid.trim() ?? '';
+  }
+
+  static void clearSessionCache() {
+    _cachedSessionCookie = null;
+    _cachedPlans = null;
+    _cachedWalletBalance = null;
+    _cachedScope = '';
+  }
+
+  static void _ensureScopeMatch(String scope) {
+    if (_cachedScope != scope) {
+      clearSessionCache();
+      _cachedScope = scope;
+    }
+  }
+
+  /// Purges any legacy un-scoped global NXT credentials so they can never leak
+  /// across different operator accounts on the same device.
+  static Future<void> _purgeLegacyGlobalCredentials() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final legacyU = prefs.getString(_keyUsername)?.trim() ?? '';
-      final legacyP = prefs.getString(_keyPassword)?.trim() ?? '';
-      if (legacyU.isNotEmpty && legacyP.isNotEmpty) {
-        final secureU = (await _secureStorage.read(key: _keyUsername))?.trim() ?? '';
-        final secureP = (await _secureStorage.read(key: _keyPassword))?.trim() ?? '';
-        if (secureU.isEmpty || secureP.isEmpty) {
-          await _secureStorage.write(key: _keyUsername, value: legacyU);
-          await _secureStorage.write(key: _keyPassword, value: legacyP);
-        }
-      }
       if (prefs.containsKey(_keyUsername) || prefs.containsKey(_keyPassword)) {
         await prefs.remove(_keyUsername);
         await prefs.remove(_keyPassword);
       }
+      final globalU = await _secureStorage.read(key: _keyUsername);
+      final globalP = await _secureStorage.read(key: _keyPassword);
+      if (globalU != null || globalP != null) {
+        await _secureStorage.delete(key: _keyUsername);
+        await _secureStorage.delete(key: _keyPassword);
+      }
     } catch (e) {
-      debugPrint('Legacy NXT credential migration skipped: $e');
+      debugPrint('Legacy global NXT credential purge skipped: $e');
     }
   }
 
-  /// Check if operator credentials are saved in hardware-backed secure storage
-  static Future<bool> hasCredentials() async {
-    final creds = await getCredentials();
+  /// Check if operator credentials are saved in hardware-backed secure storage for the active tenant
+  static Future<bool> hasCredentials({String? tenantId}) async {
+    final creds = await getCredentials(tenantId: tenantId);
     return (creds['username'] ?? '').trim().isNotEmpty &&
         (creds['password'] ?? '').trim().isNotEmpty;
   }
 
-  /// Get saved credentials from secure storage (auto-migrating legacy plaintext entries)
-  static Future<Map<String, String>> getCredentials() async {
-    await _migrateLegacyCredentialsIfNeeded();
+  /// Get saved credentials scoped strictly to the active operator/tenant
+  static Future<Map<String, String>> getCredentials({String? tenantId}) async {
+    await _purgeLegacyGlobalCredentials();
+    final scope = _resolveTenantScope(tenantId);
+    if (scope.isEmpty) {
+      clearSessionCache();
+      return {'username': '', 'password': ''};
+    }
+    _ensureScopeMatch(scope);
     try {
-      final username = await _secureStorage.read(key: _keyUsername) ?? '';
-      final password = await _secureStorage.read(key: _keyPassword) ?? '';
+      final username = await _secureStorage.read(key: credentialKey(_keyUsername, scope)) ?? '';
+      final password = await _secureStorage.read(key: credentialKey(_keyPassword, scope)) ?? '';
       return {'username': username, 'password': password};
     } catch (e) {
       debugPrint('Failed reading secure NXT credentials: $e');
@@ -205,16 +235,21 @@ class NxtDigitalService {
     }
   }
 
-  /// Save credentials in hardware-backed secure storage and purge legacy plaintext copies
-  static Future<void> saveCredentials(String username, String password) async {
-    await _secureStorage.write(key: _keyUsername, value: username.trim());
-    await _secureStorage.write(key: _keyPassword, value: password.trim());
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_keyUsername);
-      await prefs.remove(_keyPassword);
-    } catch (_) {}
-    _cachedSessionCookie = null; // Clear old session cache
+  /// Save credentials scoped strictly to the active operator/tenant
+  static Future<void> saveCredentials(
+    String username,
+    String password, {
+    String? tenantId,
+  }) async {
+    final scope = _resolveTenantScope(tenantId);
+    if (scope.isEmpty) {
+      throw Exception('No active operator session. Please log in again.');
+    }
+    await _secureStorage.write(key: credentialKey(_keyUsername, scope), value: username.trim());
+    await _secureStorage.write(key: credentialKey(_keyPassword, scope), value: password.trim());
+    await _purgeLegacyGlobalCredentials();
+    clearSessionCache();
+    _cachedScope = scope;
   }
 
   /// Helper to send HTTP request (handles Web proxy vs native Android direct)

@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../models/customer.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_feedback.dart';
 import '../services/sound_service.dart';
 import '../services/tenant_queries.dart';
 
@@ -240,19 +241,12 @@ class _RechargeExpensesScreenState extends State<RechargeExpensesScreen> with Si
                               if (context.mounted) {
                                 Navigator.pop(ctx);
                                 SoundService.playSuccessSound();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text("MSO rates updated successfully!"),
-                                    backgroundColor: Color(0xFF059669),
-                                  ),
-                                );
+                                AppFeedback.success(context, "MSO rates updated.");
                               }
                             } catch (e) {
                               setSheetState(() => isSaving = false);
                               if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
-                                );
+                                AppFeedback.error(context, AppFeedback.friendlyError(e));
                               }
                             }
                           },
@@ -746,6 +740,8 @@ class _RechargeExpensesScreenState extends State<RechargeExpensesScreen> with Si
                             color: Colors.white,
                             child: TabBar(
                               controller: _tabController,
+                              isScrollable: true,
+                              tabAlignment: TabAlignment.start,
                               labelColor: const Color(0xFFD97706),
                               unselectedLabelColor: AppColors.textSecondary,
                               indicatorColor: const Color(0xFFD97706),
