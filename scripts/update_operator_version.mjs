@@ -30,9 +30,9 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.36',
-    latestVersion: '1.0.36',
-    buildNumber: 2038,
+    version: '1.0.37',
+    latestVersion: '1.0.37',
+    buildNumber: 2039,
     apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
     releaseNotes:
       '• Cleaner, consistent font and responsive layout across all phone sizes\n' +
@@ -44,7 +44,7 @@ async function run() {
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.36+2038 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.37+2039 successfully!');
   process.exit(0);
 }
 
