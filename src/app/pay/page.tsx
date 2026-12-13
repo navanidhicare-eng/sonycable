@@ -27,6 +27,7 @@ const DEFAULT_HELPLINE = "9010737882";
 const MIN_AMOUNT = 1;
 const MAX_AMOUNT = 50000;
 const STORAGE_CUSTOMER_KEY = "ck_customer_doc_id";
+const STORAGE_TOKEN_KEY = "ck_customer_token";
 
 interface CustomerRecord {
   id: string;
@@ -108,12 +109,14 @@ function loadScript(src: string, checkGlobal: () => boolean): Promise<boolean> {
 function PayContent() {
   const searchParams = useSearchParams();
   const urlCustomerParam = searchParams.get("id")?.trim() || "";
+  const urlTokenParam = searchParams.get("token")?.trim() || "";
   const initialAmtParam = searchParams.get("amt")?.trim() || "";
   const returnOrderIdParam = searchParams.get("order_id")?.trim() || "";
   const returnModeParam = searchParams.get("mode")?.trim() || "";
   const returnPkgParam = searchParams.get("pkg")?.trim() || "";
 
   const [activeCustomerId, setActiveCustomerId] = useState<string>(urlCustomerParam);
+  const [customerToken, setCustomerToken] = useState<string>(urlTokenParam);
   const [needsLookup, setNeedsLookup] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
@@ -151,23 +154,30 @@ function PayContent() {
     if (urlCustomerParam) {
       try {
         localStorage.setItem(STORAGE_CUSTOMER_KEY, urlCustomerParam);
+        if (urlTokenParam) {
+          localStorage.setItem(STORAGE_TOKEN_KEY, urlTokenParam);
+        }
       } catch {}
       setActiveCustomerId(urlCustomerParam);
+      if (urlTokenParam) setCustomerToken(urlTokenParam);
       setNeedsLookup(false);
     } else {
       let saved = "";
+      let savedToken = "";
       try {
         saved = localStorage.getItem(STORAGE_CUSTOMER_KEY) || "";
+        savedToken = localStorage.getItem(STORAGE_TOKEN_KEY) || "";
       } catch {}
       if (saved) {
         setActiveCustomerId(saved);
+        setCustomerToken(savedToken);
         setNeedsLookup(false);
       } else {
         setNeedsLookup(true);
         setLoading(false);
       }
     }
-  }, [urlCustomerParam]);
+  }, [urlCustomerParam, urlTokenParam]);
 
   const verifyCashfreeOrder = useCallback(
     async (orderId: string, customerDocId: string, mode?: string, pkgId?: string) => {
@@ -228,16 +238,39 @@ function PayContent() {
         setLoading(true);
         setFetchError(null);
 
+        const portalHeaders: Record<string, string> = {};
+        if (customerToken) {
+          portalHeaders["x-customer-token"] = customerToken;
+        }
         const portalRes = await fetch(
-          `/api/customer/portal?id=${encodeURIComponent(activeCustomerId)}`
+          `/api/customer/portal?id=${encodeURIComponent(activeCustomerId)}`,
+          { headers: portalHeaders }
         );
         const portalData = await portalRes.json();
+
+        if (portalRes.status === 401) {
+          try {
+            localStorage.removeItem(STORAGE_CUSTOMER_KEY);
+            localStorage.removeItem(STORAGE_TOKEN_KEY);
+          } catch {}
+          setCustomerToken("");
+          setActiveCustomerId("");
+          setNeedsLookup(true);
+          return;
+        }
 
         if (!portalRes.ok || !portalData?.customer) {
           setFetchError(
             portalData?.error || "Subscriber account not found. Please contact our helpline."
           );
           return;
+        }
+        if (portalData.actionToken) {
+          const tok = String(portalData.actionToken);
+          setCustomerToken(tok);
+          try {
+            localStorage.setItem(STORAGE_TOKEN_KEY, tok);
+          } catch {}
         }
 
         const c = portalData.customer;
@@ -300,6 +333,7 @@ function PayContent() {
     loadCustomer();
   }, [
     activeCustomerId,
+    customerToken,
     initialAmtParam,
     returnOrderIdParam,
     returnModeParam,
@@ -342,9 +376,11 @@ function PayContent() {
   const handleSwitchAccount = () => {
     try {
       localStorage.removeItem(STORAGE_CUSTOMER_KEY);
+      localStorage.removeItem(STORAGE_TOKEN_KEY);
     } catch {}
     setCustomer(null);
     setActiveCustomerId("");
+    setCustomerToken("");
     setNeedsLookup(true);
   };
 
@@ -488,11 +524,13 @@ function PayContent() {
   if (needsLookup && !activeCustomerId) {
     return (
       <CustomerLookupCard
-        onSuccess={(docId) => {
+        onSuccess={(docId, accessToken) => {
           try {
             localStorage.setItem(STORAGE_CUSTOMER_KEY, docId);
+            if (accessToken) localStorage.setItem(STORAGE_TOKEN_KEY, accessToken);
           } catch {}
           setNeedsLookup(false);
+          if (accessToken) setCustomerToken(accessToken);
           setActiveCustomerId(docId);
         }}
       />
@@ -762,7 +800,11 @@ function PayContent() {
 
           <div className="p-5 sm:p-6 space-y-4">
             {activeTab === "support" ? (
-              <CustomerSupportTab customerDocId={customer.id} hasStb={Boolean(customer.stbId)} />
+              <CustomerSupportTab
+                customerDocId={customer.id}
+                actionToken={customerToken}
+                hasStb={Boolean(customer.stbId)}
+              />
             ) : (
               <>
                 {nxtPackages.length > 0 && customer.stbId && (
@@ -977,7 +1019,7 @@ function PayContent() {
               </div>
 
               <a
-                href={`/passbook?id=${customer.id}`}
+                href={`/passbook?id=${encodeURIComponent(customer.id)}${customerToken ? `&token=${encodeURIComponent(customerToken)}` : ""}`}
                 className="text-orange-600 hover:text-orange-700 font-semibold inline-flex items-center gap-1 transition"
               >
                 <BookOpen className="w-3.5 h-3.5" />

@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  extractCustomerToken,
+  isHighEntropyDocId,
+  verifyCustomerToken,
+} from "@/lib/crypto/customer-token";
 import { getAdminDb } from "@/lib/firebase-admin";
+import { logSystemEvent } from "@/lib/system-logger";
 
 function toIsoDate(val: any): string {
   if (!val) return new Date().toISOString();
@@ -16,18 +22,27 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
     }
 
-    const adminDb = getAdminDb();
-    let custSnap = await adminDb.collection("customers").doc(id).get();
-    if (!custSnap.exists) {
-      const byCid = await adminDb
-        .collection("customers")
-        .where("customerId", "==", id)
-        .limit(1)
-        .get();
-      if (!byCid.empty) {
-        custSnap = byCid.docs[0];
+    const rawToken = extractCustomerToken(req);
+    const verifiedToken = verifyCustomerToken(rawToken, id, ["portal", "action"]);
+
+    if (!verifiedToken && !isHighEntropyDocId(id)) {
+      if (rawToken) {
+        await logSystemEvent({
+          level: "warn",
+          category: "security",
+          source: "/api/customer/passbook",
+          message: `Invalid or tampered passbook token for id="${id}"`,
+          customerId: id,
+        });
       }
+      return NextResponse.json(
+        { error: "Verification required. Please open your passbook from the Customer App." },
+        { status: 401 }
+      );
     }
+
+    const adminDb = getAdminDb();
+    const custSnap = await adminDb.collection("customers").doc(id).get();
 
     if (!custSnap.exists) {
       return NextResponse.json({ error: "Customer not found." }, { status: 404 });

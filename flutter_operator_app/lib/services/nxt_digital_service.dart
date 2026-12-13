@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'nxt_http_client_stub.dart'
@@ -155,33 +156,64 @@ class NxtDigitalService {
   static const String _keyUsername = 'nxt_username';
   static const String _keyPassword = 'nxt_password';
   static const String _baseUrl = 'https://lcoportalnew6.nxtdigital.in';
-  
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
+
   static String? _cachedSessionCookie;
   static List<NxtPlan>? _cachedPlans;
   static String? _cachedWalletBalance;
 
-  /// Check if operator credentials are saved
+  /// Migrates legacy plaintext NXT credentials out of SharedPreferences once.
+  static Future<void> _migrateLegacyCredentialsIfNeeded() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final legacyU = prefs.getString(_keyUsername)?.trim() ?? '';
+      final legacyP = prefs.getString(_keyPassword)?.trim() ?? '';
+      if (legacyU.isNotEmpty && legacyP.isNotEmpty) {
+        final secureU = (await _secureStorage.read(key: _keyUsername))?.trim() ?? '';
+        final secureP = (await _secureStorage.read(key: _keyPassword))?.trim() ?? '';
+        if (secureU.isEmpty || secureP.isEmpty) {
+          await _secureStorage.write(key: _keyUsername, value: legacyU);
+          await _secureStorage.write(key: _keyPassword, value: legacyP);
+        }
+      }
+      if (prefs.containsKey(_keyUsername) || prefs.containsKey(_keyPassword)) {
+        await prefs.remove(_keyUsername);
+        await prefs.remove(_keyPassword);
+      }
+    } catch (e) {
+      debugPrint('Legacy NXT credential migration skipped: $e');
+    }
+  }
+
+  /// Check if operator credentials are saved in hardware-backed secure storage
   static Future<bool> hasCredentials() async {
-    final prefs = await SharedPreferences.getInstance();
-    final u = prefs.getString(_keyUsername) ?? '';
-    final p = prefs.getString(_keyPassword) ?? '';
-    return u.trim().isNotEmpty && p.trim().isNotEmpty;
+    final creds = await getCredentials();
+    return (creds['username'] ?? '').trim().isNotEmpty &&
+        (creds['password'] ?? '').trim().isNotEmpty;
   }
 
-  /// Get saved credentials
+  /// Get saved credentials from secure storage (auto-migrating legacy plaintext entries)
   static Future<Map<String, String>> getCredentials() async {
-    final prefs = await SharedPreferences.getInstance();
-    return {
-      'username': prefs.getString(_keyUsername) ?? '',
-      'password': prefs.getString(_keyPassword) ?? '',
-    };
+    await _migrateLegacyCredentialsIfNeeded();
+    try {
+      final username = await _secureStorage.read(key: _keyUsername) ?? '';
+      final password = await _secureStorage.read(key: _keyPassword) ?? '';
+      return {'username': username, 'password': password};
+    } catch (e) {
+      debugPrint('Failed reading secure NXT credentials: $e');
+      return {'username': '', 'password': ''};
+    }
   }
 
-  /// Save credentials in local storage
+  /// Save credentials in hardware-backed secure storage and purge legacy plaintext copies
   static Future<void> saveCredentials(String username, String password) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyUsername, username.trim());
-    await prefs.setString(_keyPassword, password.trim());
+    await _secureStorage.write(key: _keyUsername, value: username.trim());
+    await _secureStorage.write(key: _keyPassword, value: password.trim());
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_keyUsername);
+      await prefs.remove(_keyPassword);
+    } catch (_) {}
     _cachedSessionCookie = null; // Clear old session cache
   }
 

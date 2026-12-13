@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { attachCustomerSessionCookie, signCustomerToken } from "@/lib/crypto/customer-token";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 import { logSystemEvent } from "@/lib/system-logger";
@@ -65,10 +66,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({
+    const accessToken = signCustomerToken(matched.id, "portal");
+    const res = NextResponse.json({
       success: true,
       customerDocId: matched.id,
+      accessToken,
     });
+    return attachCustomerSessionCookie(res, accessToken);
   } catch (err: any) {
     return NextResponse.json(
       { error: err?.message || "Lookup failed." },

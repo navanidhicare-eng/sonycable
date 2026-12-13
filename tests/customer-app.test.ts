@@ -9,7 +9,15 @@ import {
   resolveAuthoritativeRechargePackage,
 } from "../src/lib/payments/intent-validator";
 import { CashfreeGateway } from "../src/lib/payments/cashfree-gateway";
-import { validateNxtProxyEndpoint } from "../src/lib/server-auth";
+import { NextRequest } from "next/server";
+import { buildCorsHeaders, validateNxtProxyEndpoint } from "../src/lib/server-auth";
+import {
+  CUSTOMER_SESSION_COOKIE,
+  extractCustomerToken,
+  isHighEntropyDocId,
+  signCustomerToken,
+  verifyCustomerToken,
+} from "../src/lib/crypto/customer-token";
 import { checkRateLimit, checkRetrackRateLimit } from "../src/lib/rate-limit";
 import { computeLogExpiryDate, LOG_RETENTION_DAYS, redactSensitiveData } from "../src/lib/system-logger";
 
@@ -281,4 +289,72 @@ test("System Logger: computes 90-day TTL expiration timestamp", () => {
   const now = 1_700_000_000_000;
   const exp = computeLogExpiryDate(LOG_RETENTION_DAYS, now);
   assert.equal(exp.getTime() - now, 90 * 24 * 60 * 60 * 1000);
+});
+
+test("Operator CORS Allowlist: echoes trusted origins and blocks arbitrary domains", () => {
+  const localReq = new NextRequest("http://localhost:9002/api/operator/payment-config", {
+    headers: { origin: "http://localhost:9002" },
+  });
+  assert.equal(buildCorsHeaders(localReq)["Access-Control-Allow-Origin"], "http://localhost:9002");
+
+  const prodReq = new NextRequest("https://cablekhata.navanidhi.org/api/operator/nxt-config", {
+    headers: { origin: "https://cablekhata.navanidhi.org" },
+  });
+  assert.equal(buildCorsHeaders(prodReq)["Access-Control-Allow-Origin"], "https://cablekhata.navanidhi.org");
+
+  const evilReq = new NextRequest("https://cablekhata.navanidhi.org/api/operator/payment-config", {
+    headers: { origin: "https://evil-phishing-site.com" },
+  });
+  const evilCors = buildCorsHeaders(evilReq)["Access-Control-Allow-Origin"];
+  assert.notEqual(evilCors, "*");
+  assert.notEqual(evilCors, "https://evil-phishing-site.com");
+  assert.equal(evilCors, "https://cablekhata.navanidhi.org");
+});
+
+test("Customer Tokens: signs, verifies, and blocks IDOR, tampering, and expiry", () => {
+  const t0 = 1_700_000_000_000;
+  const tok = signCustomerToken("cust_doc_abc123", "portal", 3600, t0);
+
+  // Valid match
+  const ok = verifyCustomerToken(tok, "cust_doc_abc123", ["portal"], t0 + 1000);
+  assert.ok(ok);
+  assert.equal(ok.customerDocId, "cust_doc_abc123");
+  assert.equal(ok.scope, "portal");
+
+  // Cross-customer IDOR attempt fails
+  assert.equal(verifyCustomerToken(tok, "cust_doc_OTHER", ["portal"], t0 + 1000), null);
+
+  // Wrong scope fails
+  assert.equal(verifyCustomerToken(tok, "cust_doc_abc123", ["action"], t0 + 1000), null);
+
+  // Expired fails
+  assert.equal(verifyCustomerToken(tok, "cust_doc_abc123", ["portal"], t0 + 3605 * 1000), null);
+
+  // Tampered signature or payload fails
+  const parts = tok.split(".");
+  parts[2] = parts[2].slice(0, -2) + (parts[2].endsWith("AA") ? "BB" : "AA");
+  assert.equal(verifyCustomerToken(parts.join("."), "cust_doc_abc123", ["portal"], t0 + 1000), null);
+});
+
+test("Customer DocId Entropy Check: allows random Firestore IDs and blocks sequential numeric IDs", () => {
+  assert.equal(isHighEntropyDocId("VwPdVe0F7PtZ6mmpCfq"), true);
+  assert.equal(isHighEntropyDocId("69"), false);
+  assert.equal(isHighEntropyDocId("1055"), false);
+  assert.equal(isHighEntropyDocId("cust_12"), false);
+  assert.equal(isHighEntropyDocId("12345678901234567890"), false);
+});
+
+test("Customer Token Extraction: reads header, query, or HttpOnly session cookie", () => {
+  const reqHeader = new NextRequest("https://cablekhata.navanidhi.org/api/customer/portal?id=c1", {
+    headers: { "x-customer-token": "tok_hdr" },
+  });
+  assert.equal(extractCustomerToken(reqHeader), "tok_hdr");
+
+  const reqQuery = new NextRequest("https://cablekhata.navanidhi.org/api/customer/passbook?id=c1&token=tok_qry");
+  assert.equal(extractCustomerToken(reqQuery), "tok_qry");
+
+  const reqCookie = new NextRequest("https://cablekhata.navanidhi.org/api/customer/portal?id=c1", {
+    headers: { cookie: `${CUSTOMER_SESSION_COOKIE}=tok_ck` },
+  });
+  assert.equal(extractCustomerToken(reqCookie), "tok_ck");
 });

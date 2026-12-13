@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
+import { extractCustomerToken, verifyCustomerToken } from "@/lib/crypto/customer-token";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
+import { logSystemEvent } from "@/lib/system-logger";
 
 const ALLOWED_ISSUES = ["No Signal", "Wire Cut", "Box Issue", "Billing", "Other"];
 
@@ -13,6 +15,24 @@ export async function POST(req: NextRequest) {
 
     if (!customerDocId || !issueRaw) {
       return NextResponse.json({ error: "Customer ID and issue are required." }, { status: 400 });
+    }
+
+    const rawToken = extractCustomerToken(req, body?.actionToken);
+    const verifiedToken = verifyCustomerToken(rawToken, customerDocId, ["portal", "action"]);
+    if (!verifiedToken) {
+      if (rawToken) {
+        await logSystemEvent({
+          level: "warn",
+          category: "security",
+          source: "/api/customer/complaint",
+          message: `Invalid complaint session token for customerDocId="${customerDocId}"`,
+          customerId: customerDocId,
+        });
+      }
+      return NextResponse.json(
+        { error: "Session expired or invalid. Please reload the customer portal and try again." },
+        { status: 401 }
+      );
     }
 
     const ip = getClientIp(req);

@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
+import { extractCustomerToken, verifyCustomerToken } from "@/lib/crypto/customer-token";
 import { decryptNxtCredentials } from "@/lib/crypto/nxt-cipher";
 import { nxtServerRetrackStb } from "@/lib/nxt/server-client";
 import { checkRateLimit, checkRetrackRateLimit, getClientIp } from "@/lib/rate-limit";
+import { logSystemEvent } from "@/lib/system-logger";
 
 const MAX_RETRACKS_PER_DAY = 3;
 
@@ -12,6 +14,24 @@ export async function POST(req: NextRequest) {
     const customerDocId = String(body?.customerDocId || "").trim();
     if (!customerDocId) {
       return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
+    }
+
+    const rawToken = extractCustomerToken(req, body?.actionToken);
+    const verifiedToken = verifyCustomerToken(rawToken, customerDocId, ["portal", "action"]);
+    if (!verifiedToken) {
+      if (rawToken) {
+        await logSystemEvent({
+          level: "warn",
+          category: "security",
+          source: "/api/customer/retrack",
+          message: `Invalid retrack session token for customerDocId="${customerDocId}"`,
+          customerId: customerDocId,
+        });
+      }
+      return NextResponse.json(
+        { error: "Session expired or invalid. Please reload the customer portal and try again." },
+        { status: 401 }
+      );
     }
 
     const ip = getClientIp(req);

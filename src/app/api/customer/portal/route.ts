@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  attachCustomerSessionCookie,
+  extractCustomerToken,
+  isHighEntropyDocId,
+  signCustomerToken,
+  verifyCustomerToken,
+} from "@/lib/crypto/customer-token";
 import { getAdminDb } from "@/lib/firebase-admin";
+import { logSystemEvent } from "@/lib/system-logger";
 
 function toIsoDate(val: any): string | null {
   if (!val) return null;
@@ -19,18 +27,30 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
     }
 
-    const adminDb = getAdminDb();
-    let docSnap = await adminDb.collection("customers").doc(id).get();
-    if (!docSnap.exists) {
-      const byCid = await adminDb
-        .collection("customers")
-        .where("customerId", "==", id)
-        .limit(1)
-        .get();
-      if (!byCid.empty) {
-        docSnap = byCid.docs[0];
+    const rawToken = extractCustomerToken(req);
+    const verifiedToken = verifyCustomerToken(rawToken, id, ["portal", "action"]);
+
+    if (!verifiedToken && !isHighEntropyDocId(id)) {
+      if (rawToken) {
+        await logSystemEvent({
+          level: "warn",
+          category: "security",
+          source: "/api/customer/portal",
+          message: `Invalid or tampered customer token for id="${id}"`,
+          customerId: id,
+        });
       }
+      return NextResponse.json(
+        {
+          error: "Verification required. Please sign in with your Customer ID and registered mobile number.",
+          requiresVerification: true,
+        },
+        { status: 401 }
+      );
     }
+
+    const adminDb = getAdminDb();
+    const docSnap = await adminDb.collection("customers").doc(id).get();
 
     if (!docSnap.exists) {
       return NextResponse.json(
@@ -92,7 +112,10 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return NextResponse.json({
+    const portalSessionToken = signCustomerToken(docSnap.id, "portal");
+    const actionToken = signCustomerToken(docSnap.id, "action");
+
+    const res = NextResponse.json({
       customer: {
         id: docSnap.id,
         name: String(data.name || "Subscriber"),
@@ -108,7 +131,9 @@ export async function GET(req: NextRequest) {
       businessName,
       helpline,
       packages,
+      actionToken,
     });
+    return attachCustomerSessionCookie(res, portalSessionToken);
   } catch (err: any) {
     console.error("customer/portal error:", err);
     return NextResponse.json(

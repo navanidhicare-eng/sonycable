@@ -27,9 +27,8 @@ import { useRouter } from "next/navigation";
 import { PlusCircle, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
-import { db, auth } from "@/lib/firebase";
-import { collection, onSnapshot, query, where, addDoc, getDocs } from "firebase/firestore";
-import { createUserWithEmailAndPassword } from "firebase/auth";
+import { db } from "@/lib/firebase";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
@@ -109,31 +108,24 @@ export default function AddStaffPage() {
     }
     setIsSubmitting(true);
     try {
-      const staffQuery = query(collection(db, "staff"), where("email", "==", data.email));
-      const staffSnapshot = await getDocs(staffQuery);
-      if (!staffSnapshot.empty) {
-        toast({ variant: "destructive", title: "User Exists", description: "A staff member with this email already exists under some admin." });
-        setIsSubmitting(false);
+      const idToken = await user.getIdToken();
+      const res = await fetch("/api/staff/create", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify(data),
+      });
+      const result = await res.json();
+      if (!res.ok) {
+        toast({
+          variant: "destructive",
+          title: "Failed to add staff",
+          description: result?.error || "An error occurred while adding the staff member.",
+        });
         return;
       }
-
-      const userCredential = await createUserWithEmailAndPassword(auth, data.email, data.password);
-      const newStaffUser = userCredential.user;
-
-      await addDoc(collection(db, "staff"), {
-        uid: newStaffUser.uid,
-        name: data.staffName,
-        mobile: data.mobileNumber,
-        area: data.area,
-        role: data.role,
-        commission: data.commission,
-        enrollmentCommission: data.enrollmentCommission,
-        collectionLimit: data.collectionLimit,
-        status: "active",
-        email: data.email,
-        adminId: user.uid,
-        createdAt: new Date(),
-      });
 
       toast({
         title: "Staff Added",
@@ -143,14 +135,10 @@ export default function AddStaffPage() {
 
     } catch (error: any) {
         console.error("Error adding staff: ", error);
-        let description = "An error occurred while adding the staff member.";
-        if (error.code === 'auth/email-already-in-use') {
-            description = "This email address is already in use by another account.";
-        }
         toast({
             variant: "destructive",
             title: "Failed to add staff",
-            description,
+            description: error?.message || "An error occurred while adding the staff member.",
         });
     } finally {
         setIsSubmitting(false);

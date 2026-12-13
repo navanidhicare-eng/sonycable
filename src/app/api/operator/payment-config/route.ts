@@ -1,54 +1,21 @@
 import { NextRequest, NextResponse } from "next/server";
 import { encryptSecretJson } from "@/lib/crypto/nxt-cipher";
 import { getDocWithIdToken, upsertDocWithIdToken } from "@/lib/firebase-rest-write";
+import { buildCorsHeaders, verifyOperatorFirebaseToken } from "@/lib/server-auth";
 
-const CORS_HEADERS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization",
-};
-
-export async function OPTIONS() {
-  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+export async function OPTIONS(req: NextRequest) {
+  return new NextResponse(null, { status: 204, headers: buildCorsHeaders(req) });
 }
 
-function jsonCors(data: any, status = 200) {
-  return NextResponse.json(data, { status, headers: CORS_HEADERS });
-}
-
-async function verifyOperatorToken(req: NextRequest): Promise<{ uid: string; adminId: string; idToken: string } | null> {
-  const authHeader = req.headers.get("authorization") || "";
-  const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "";
-  if (!idToken || !apiKey) return null;
-
-  const res = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ idToken }),
-      signal: AbortSignal.timeout(8000),
-    }
-  );
-  if (!res.ok) return null;
-  const data = await res.json();
-  const uid = data?.users?.[0]?.localId ? String(data.users[0].localId) : "";
-  if (!uid) return null;
-
-  const uData = await getDocWithIdToken({ collection: "users", docId: uid, idToken });
-  if (!uData) return null;
-  const role = String(uData.role || "");
-  if (role !== "Admin" && role !== "SuperAdmin") return null;
-
-  return { uid, adminId: String(uData.adminId || uid), idToken };
+function jsonCors(req: NextRequest, data: any, status = 200) {
+  return NextResponse.json(data, { status, headers: buildCorsHeaders(req) });
 }
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await verifyOperatorToken(req);
+    const auth = await verifyOperatorFirebaseToken(req);
     if (!auth) {
-      return jsonCors({ error: "Unauthorized" }, 401);
+      return jsonCors(req, { error: "Unauthorized" }, 401);
     }
     const d = await getDocWithIdToken({
       collection: "tenant_payment_configs",
@@ -56,9 +23,9 @@ export async function GET(req: NextRequest) {
       idToken: auth.idToken,
     });
     if (!d) {
-      return jsonCors({ configured: false });
+      return jsonCors(req, { configured: false });
     }
-    return jsonCors({
+    return jsonCors(req, {
       configured: Boolean(d.encryptedCreds),
       provider: d.provider || "cashfree",
       environment: d.environment || "sandbox",
@@ -66,15 +33,15 @@ export async function GET(req: NextRequest) {
       enabled: d.enabled !== false,
     });
   } catch (err: any) {
-    return jsonCors({ error: err?.message || "Failed to read config." }, 500);
+    return jsonCors(req, { error: err?.message || "Failed to read config." }, 500);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await verifyOperatorToken(req);
+    const auth = await verifyOperatorFirebaseToken(req);
     if (!auth) {
-      return jsonCors({ error: "Unauthorized" }, 401);
+      return jsonCors(req, { error: "Unauthorized" }, 401);
     }
 
     const body = await req.json();
@@ -87,10 +54,10 @@ export async function POST(req: NextRequest) {
     const enabled = body?.enabled !== false;
 
     if (provider !== "cashfree" && provider !== "razorpay") {
-      return jsonCors({ error: "Provider must be cashfree or razorpay." }, 400);
+      return jsonCors(req, { error: "Provider must be cashfree or razorpay." }, 400);
     }
     if (!keyId || !keySecret) {
-      return jsonCors({ error: "Both App ID / Key ID and Secret Key are required." }, 400);
+      return jsonCors(req, { error: "Both App ID / Key ID and Secret Key are required." }, 400);
     }
 
     const encryptedCreds = encryptSecretJson({
@@ -117,7 +84,7 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    return jsonCors({
+    return jsonCors(req, {
       success: true,
       configured: true,
       provider,
@@ -126,6 +93,6 @@ export async function POST(req: NextRequest) {
       enabled,
     });
   } catch (err: any) {
-    return jsonCors({ error: err?.message || "Failed to save payment gateway settings." }, 400);
+    return jsonCors(req, { error: err?.message || "Failed to save payment gateway settings." }, 400);
   }
 }

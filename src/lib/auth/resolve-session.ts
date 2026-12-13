@@ -105,7 +105,12 @@ export async function resolveUserSession(
     };
   }
 
-  // 5. Safe fallback for valid Firebase Auth users
+  // 5. Block legacy @sonycable.local customer Firebase Auth accounts without operator/staff profile
+  if (user.email?.toLowerCase().endsWith("@sonycable.local")) {
+    throw new Error("auth/unauthorized-user");
+  }
+
+  // 6. Safe fallback for valid Firebase Auth users
   return {
     userRole: fallback?.role || "Staff",
     shopName:

@@ -25,8 +25,15 @@ service cloud.firestore {
         : request.auth.uid;
     }
 
-    function belongsToTenant(data) {
+    function isOperatorAccount() {
       return isSignedIn() && (
+        hasUserProfile() ||
+        !(request.auth.token.email is string && request.auth.token.email.matches('.*@sonycable\\.local$'))
+      );
+    }
+
+    function belongsToTenant(data) {
+      return isOperatorAccount() && (
         data.get('adminId', null) == userAdminId() ||
         data.get('userId', null) == userAdminId() ||
         data.get('operatorUid', null) == request.auth.uid ||
@@ -37,11 +44,11 @@ service cloud.firestore {
     // Encrypted payment gateway configs (server Admin SDK reads for public checkout; owner/SuperAdmin only from client)
     match /tenant_payment_configs/{tenantId} {
       allow get: if isSuperAdmin() || (
-        isSignedIn() && (request.auth.uid == tenantId || userAdminId() == tenantId)
+        isOperatorAccount() && (request.auth.uid == tenantId || userAdminId() == tenantId)
       );
       allow list: if false;
       allow write: if isSuperAdmin() || (
-        isSignedIn() &&
+        isOperatorAccount() &&
         request.auth.uid == tenantId &&
         request.resource.data.encryptedCreds is string
       );
@@ -50,11 +57,11 @@ service cloud.firestore {
     // Encrypted NXT credentials (server Admin SDK reads for fulfillment; owner/SuperAdmin only from client)
     match /tenant_nxt_configs/{tenantId} {
       allow get: if isSuperAdmin() || (
-        isSignedIn() && (request.auth.uid == tenantId || userAdminId() == tenantId)
+        isOperatorAccount() && (request.auth.uid == tenantId || userAdminId() == tenantId)
       );
       allow list: if false;
       allow write: if isSuperAdmin() || (
-        isSignedIn() &&
+        isOperatorAccount() &&
         request.auth.uid == tenantId &&
         request.resource.data.encryptedCreds is string
       );
@@ -88,7 +95,7 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isSuperAdmin());
       allow create: if isSuperAdmin() || (
-        isSignedIn() &&
+        isOperatorAccount() &&
         request.auth.uid == uid &&
         request.resource.data.role == "Admin" &&
         request.resource.data.adminId == uid
@@ -106,18 +113,18 @@ service cloud.firestore {
     // Tenant subscription & branding metadata (public portal reads go through server Admin SDK)
     match /tenants/{tenantId} {
       allow get: if isSuperAdmin() || (
-        isSignedIn() && (request.auth.uid == tenantId || userAdminId() == tenantId)
+        isOperatorAccount() && (request.auth.uid == tenantId || userAdminId() == tenantId)
       );
       allow list: if isSuperAdmin();
       allow create: if isSuperAdmin() || (
-        isSignedIn() &&
+        isOperatorAccount() &&
         request.auth.uid == tenantId &&
         request.resource.data.adminId == tenantId &&
         request.resource.data.plan == "trial" &&
         request.resource.data.status == "trial"
       );
       allow update: if isSuperAdmin() || (
-        isSignedIn() &&
+        isOperatorAccount() &&
         (request.auth.uid == tenantId || userAdminId() == tenantId) &&
         request.resource.data.get('adminId', null) == resource.data.get('adminId', null) &&
         request.resource.data.get('plan', null) == resource.data.get('plan', null) &&
@@ -137,14 +144,14 @@ service cloud.firestore {
 
     // Receipt customization settings (readable by signed-in operators)
     match /settings/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isOperatorAccount();
       allow write: if isSuperAdmin();
     }
 
     // DTH location reference list
     match /dth_locations/{docId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
+      allow read: if isOperatorAccount();
+      allow create: if isOperatorAccount();
       allow update, delete: if isSuperAdmin();
     }
 
@@ -173,22 +180,22 @@ service cloud.firestore {
 
     match /payments/{docId} {
       allow get, list: if isSuperAdmin() || belongsToTenant(resource.data) || (
-        isSignedIn() && resource.data.get('collectedBy', null) == request.auth.uid
+        isOperatorAccount() && resource.data.get('collectedBy', null) == request.auth.uid
       );
       allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (
-        isSignedIn() && resource.data.get('collectedBy', null) == request.auth.uid
+        isOperatorAccount() && resource.data.get('collectedBy', null) == request.auth.uid
       );
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (
-        isSignedIn() && request.resource.data.get('collectedBy', null) == request.auth.uid
+        isOperatorAccount() && request.resource.data.get('collectedBy', null) == request.auth.uid
       );
     }
 
     match /recharges/{docId} {
       allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (
-        isSignedIn() && resource.data.get('rechargedBy', null) == request.auth.uid
+        isOperatorAccount() && resource.data.get('rechargedBy', null) == request.auth.uid
       );
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (
-        isSignedIn() && request.resource.data.get('rechargedBy', null) == request.auth.uid
+        isOperatorAccount() && request.resource.data.get('rechargedBy', null) == request.auth.uid
       );
     }
 
@@ -198,7 +205,7 @@ service cloud.firestore {
     }
 
     match /packages/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isOperatorAccount();
       allow update, delete: if isSuperAdmin() || belongsToTenant(resource.data);
       allow create: if isSuperAdmin() || belongsToTenant(request.resource.data);
     }
@@ -209,12 +216,12 @@ service cloud.firestore {
     }
 
     match /staff/{docId} {
-      allow read: if isSuperAdmin() || (isSignedIn() && (
+      allow read: if isSuperAdmin() || (isOperatorAccount() && (
         resource.data.get('uid', null) == request.auth.uid ||
         resource.data.get('adminId', null) == userAdminId()
       ));
-      allow create: if isSuperAdmin() || (isSignedIn() && request.resource.data.get('adminId', null) == userAdminId());
-      allow update, delete: if isSuperAdmin() || (isSignedIn() && resource.data.get('adminId', null) == userAdminId());
+      allow create: if isSuperAdmin() || (isOperatorAccount() && request.resource.data.get('adminId', null) == userAdminId());
+      allow update, delete: if isSuperAdmin() || (isOperatorAccount() && resource.data.get('adminId', null) == userAdminId());
     }
 
     match /roles/{docId} {
@@ -224,8 +231,8 @@ service cloud.firestore {
 
     // Next.js Web Dashboard collections
     match /settlements/{docId} {
-      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isSignedIn() && resource.data.get('staffId', null) == request.auth.uid);
-      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isSignedIn() && request.resource.data.get('staffId', null) == request.auth.uid);
+      allow read, update, delete: if isSuperAdmin() || belongsToTenant(resource.data) || (isOperatorAccount() && resource.data.get('staffId', null) == request.auth.uid);
+      allow create: if isSuperAdmin() || belongsToTenant(request.resource.data) || (isOperatorAccount() && request.resource.data.get('staffId', null) == request.auth.uid);
     }
 
     match /rechargeRequests/{docId} {
@@ -254,12 +261,12 @@ service cloud.firestore {
     }
 
     match /dishtv_dealers/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isOperatorAccount();
       allow write: if isSuperAdmin();
     }
 
     match /dishtv_retailers/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isOperatorAccount();
       allow write: if isSuperAdmin();
     }
 
@@ -280,7 +287,7 @@ service cloud.firestore {
 
     match /saas_payments/{docId} {
       allow get, list: if isSuperAdmin() || (
-        isSignedIn() && resource.data.get('tenantId', null) == userAdminId()
+        isOperatorAccount() && resource.data.get('tenantId', null) == userAdminId()
       );
       allow create, update, delete: if isSuperAdmin();
     }

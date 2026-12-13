@@ -79,6 +79,7 @@ export default function CustomerHistoryClient() {
   const pathname = usePathname();
   const rawParamId = params?.id as string;
   const customerId = (rawParamId && rawParamId !== "placeholder" ? rawParamId : searchParams?.get('id')) || '';
+  const passbookToken = searchParams?.get('token')?.trim() || '';
   const [customer, setCustomer] = useState<Customer | null>(null);
   const [loading, setLoading] = useState(true);
   const { toast } = useToast();
@@ -281,8 +282,9 @@ export default function CustomerHistoryClient() {
       let cancelled = false;
       const loadPublicPassbook = async () => {
         try {
+          const tokenQuery = passbookToken ? `&token=${encodeURIComponent(passbookToken)}` : "";
           const res = await fetch(
-            `/api/customer/passbook?id=${encodeURIComponent(customerId)}`
+            `/api/customer/passbook?id=${encodeURIComponent(customerId)}${tokenQuery}`
           );
           const data = await res.json();
           if (cancelled) return;
