@@ -17,6 +17,7 @@ import {
   RefreshCw,
   LogOut,
   Zap,
+  Calendar,
 } from "lucide-react";
 import { PolicyFooter } from "@/components/policy-footer";
 import { CustomerLookupCard } from "@/components/customer-app/CustomerLookupCard";
@@ -688,6 +689,10 @@ function PayContent() {
 
   const now = new Date();
   const isBoxActive = customer.expiryDate ? customer.expiryDate >= now : false;
+  const daysToExpiry = customer.expiryDate
+    ? Math.ceil((customer.expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+    : null;
+  const isExpiringSoon = isBoxActive && daysToExpiry !== null && daysToExpiry <= 5;
   const expiryLabel = customer.expiryDate
     ? customer.expiryDate.toLocaleDateString("en-IN", {
         day: "2-digit",
@@ -759,7 +764,7 @@ function PayContent() {
           <div className="bg-slate-900 text-white px-5 py-4 space-y-3">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span
                     className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                       isBoxActive
@@ -769,7 +774,18 @@ function PayContent() {
                   >
                     {isBoxActive ? "ACTIVE" : "EXPIRED"}
                   </span>
-                  <span className="text-[11px] text-slate-300">Exp: {expiryLabel}</span>
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight border ${
+                      !isBoxActive
+                        ? "bg-rose-500/25 text-rose-200 border-rose-400/50"
+                        : isExpiringSoon
+                        ? "bg-orange-500/30 text-orange-200 border-orange-400/60"
+                        : "bg-amber-400/20 text-amber-200 border-amber-300/45"
+                    }`}
+                  >
+                    <Calendar className="w-3 h-3 shrink-0" />
+                    Exp: {expiryLabel}
+                  </span>
                 </div>
                 <h2 className="text-base sm:text-lg font-bold text-white truncate mt-1">
                   {customer.name}
