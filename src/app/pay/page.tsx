@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useEffect, useState, useMemo, useCallback } from "react";
+import React, { Suspense, useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   ShieldCheck,
@@ -117,6 +117,7 @@ function PayContent() {
 
   const [activeCustomerId, setActiveCustomerId] = useState<string>(urlCustomerParam);
   const [customerToken, setCustomerToken] = useState<string>(urlTokenParam);
+  const customerTokenRef = useRef<string>(urlTokenParam);
   const [needsLookup, setNeedsLookup] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
@@ -159,7 +160,10 @@ function PayContent() {
         }
       } catch {}
       setActiveCustomerId(urlCustomerParam);
-      if (urlTokenParam) setCustomerToken(urlTokenParam);
+      if (urlTokenParam) {
+        customerTokenRef.current = urlTokenParam;
+        setCustomerToken(urlTokenParam);
+      }
       setNeedsLookup(false);
     } else {
       let saved = "";
@@ -169,8 +173,9 @@ function PayContent() {
         savedToken = localStorage.getItem(STORAGE_TOKEN_KEY) || "";
       } catch {}
       if (saved) {
-        setActiveCustomerId(saved);
+        customerTokenRef.current = savedToken;
         setCustomerToken(savedToken);
+        setActiveCustomerId(saved);
         setNeedsLookup(false);
       } else {
         setNeedsLookup(true);
@@ -231,6 +236,7 @@ function PayContent() {
   );
 
   useEffect(() => {
+    let cancelled = false;
     async function loadCustomer() {
       if (!activeCustomerId) return;
 
@@ -239,20 +245,26 @@ function PayContent() {
         setFetchError(null);
 
         const portalHeaders: Record<string, string> = {};
-        if (customerToken) {
-          portalHeaders["x-customer-token"] = customerToken;
+        const tokenToSend = customerTokenRef.current;
+        if (tokenToSend) {
+          portalHeaders["x-customer-token"] = tokenToSend;
         }
         const portalRes = await fetch(
           `/api/customer/portal?id=${encodeURIComponent(activeCustomerId)}`,
           { headers: portalHeaders }
         );
-        const portalData = await portalRes.json();
+        const contentType = portalRes.headers.get("content-type") || "";
+        const portalData = contentType.includes("application/json")
+          ? await portalRes.json()
+          : null;
+        if (cancelled) return;
 
         if (portalRes.status === 401) {
           try {
             localStorage.removeItem(STORAGE_CUSTOMER_KEY);
             localStorage.removeItem(STORAGE_TOKEN_KEY);
           } catch {}
+          customerTokenRef.current = "";
           setCustomerToken("");
           setActiveCustomerId("");
           setNeedsLookup(true);
@@ -267,6 +279,7 @@ function PayContent() {
         }
         if (portalData.actionToken) {
           const tok = String(portalData.actionToken);
+          customerTokenRef.current = tok;
           setCustomerToken(tok);
           try {
             localStorage.setItem(STORAGE_TOKEN_KEY, tok);
@@ -326,14 +339,16 @@ function PayContent() {
         console.error("Error fetching customer:", err);
         setFetchError("Unable to reach billing servers. Please try again in a moment.");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
 
     loadCustomer();
+    return () => {
+      cancelled = true;
+    };
   }, [
     activeCustomerId,
-    customerToken,
     initialAmtParam,
     returnOrderIdParam,
     returnModeParam,
@@ -380,6 +395,7 @@ function PayContent() {
     } catch {}
     setCustomer(null);
     setActiveCustomerId("");
+    customerTokenRef.current = "";
     setCustomerToken("");
     setNeedsLookup(true);
   };
@@ -530,7 +546,10 @@ function PayContent() {
             if (accessToken) localStorage.setItem(STORAGE_TOKEN_KEY, accessToken);
           } catch {}
           setNeedsLookup(false);
-          if (accessToken) setCustomerToken(accessToken);
+          if (accessToken) {
+            customerTokenRef.current = accessToken;
+            setCustomerToken(accessToken);
+          }
           setActiveCustomerId(docId);
         }}
       />
