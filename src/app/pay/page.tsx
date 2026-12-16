@@ -18,6 +18,9 @@ import {
   LogOut,
   Zap,
   Calendar,
+  X,
+  Copy,
+  Check,
 } from "lucide-react";
 import { PolicyFooter } from "@/components/policy-footer";
 import { CustomerLookupCard } from "@/components/customer-app/CustomerLookupCard";
@@ -136,19 +139,47 @@ function PayContent() {
   const [helpline, setHelpline] = useState<string>(DEFAULT_HELPLINE);
 
   const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [isStandalone, setIsStandalone] = useState<boolean>(true);
+  const [installDismissed, setInstallDismissed] = useState<boolean>(false);
+  const [showInstallGuide, setShowInstallGuide] = useState<boolean>(false);
+  const [copiedInstallUrl, setCopiedInstallUrl] = useState<boolean>(false);
+  const [deviceInfo, setDeviceInfo] = useState<{ isIos: boolean; isInApp: boolean }>({
+    isIos: false,
+    isInApp: false,
+  });
 
-  // Register Service Worker & capture PWA install prompt
+  // Register Service Worker, detect standalone/in-app browser & capture PWA install prompt
   useEffect(() => {
     if (typeof window === "undefined") return;
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => { });
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
+
+    const standalone =
+      window.matchMedia?.("(display-mode: standalone)")?.matches ||
+      (window.navigator as any).standalone === true;
+    setIsStandalone(Boolean(standalone));
+
+    const ua = navigator.userAgent || "";
+    const isIos = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
+    const isInApp = /FBAN|FBAV|Instagram|WhatsApp|Line|MicroMessenger|wv\)/i.test(ua);
+    setDeviceInfo({ isIos, isInApp });
+
     const handler = (e: Event) => {
       e.preventDefault();
       setInstallPrompt(e);
     };
+    const installedHandler = () => {
+      setIsStandalone(true);
+      setInstallPrompt(null);
+      setShowInstallGuide(false);
+    };
     window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+    window.addEventListener("appinstalled", installedHandler);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("appinstalled", installedHandler);
+    };
   }, []);
 
   // Resolve customer ID from URL or localStorage session
@@ -383,10 +414,24 @@ function PayContent() {
   }, [customer, validAmount]);
 
   const handleInstallPwa = async () => {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    await installPrompt.userChoice;
-    setInstallPrompt(null);
+    if (installPrompt) {
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      setInstallPrompt(null);
+      if (choice?.outcome === "accepted") {
+        setIsStandalone(true);
+      }
+      return;
+    }
+    setShowInstallGuide(true);
+  };
+
+  const handleCopyInstallUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedInstallUrl(true);
+      setTimeout(() => setCopiedInstallUrl(false), 2000);
+    } catch {}
   };
 
   const handleSwitchAccount = () => {
@@ -703,21 +748,103 @@ function PayContent() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-orange-50/70 via-slate-50 to-white px-3 sm:px-6 pt-4 sm:pt-6 pb-10 antialiased">
       <div className="max-w-[460px] w-full mx-auto space-y-3.5">
-        {/* Optional PWA Install App Banner */}
-        {installPrompt && (
-          <div className="bg-slate-900 text-white rounded-2xl px-4 py-2.5 flex items-center justify-between gap-3 shadow-md">
-            <div className="text-xs">
-              <p className="font-bold">Install {businessName} App</p>
-              <p className="text-[11px] text-slate-300">Fast 1-tap recharge &amp; box refresh</p>
+        {/* PWA Install App Banner (shown whenever not already installed) */}
+        {!isStandalone && !installDismissed && (
+          <div className="bg-slate-900 text-white rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2.5 shadow-md">
+            <div className="text-xs min-w-0">
+              <p className="font-bold truncate">Install {businessName} App</p>
+              <p className="text-[11px] text-slate-300 truncate">
+                {installPrompt ? "1-tap install • Fast recharge" : "Save on Home Screen for 1-tap pay"}
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={handleInstallPwa}
-              className="inline-flex items-center gap-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl shrink-0 cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Install
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleInstallPwa}
+                className="inline-flex items-center gap-1.5 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Install
+              </button>
+              <button
+                type="button"
+                onClick={() => setInstallDismissed(true)}
+                aria-label="Dismiss install banner"
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Fallback 2-Step Install Guide Modal (for WhatsApp in-app browser / iPhone / non-prompt browsers) */}
+        {showInstallGuide && (
+          <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-4">
+            <div className="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl border border-slate-200 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Install {businessName} App</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    ఫోన్ హోమ్ స్క్రీన్‌లో సేవ్ చేసుకోండి (2 స్టెప్పులు)
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowInstallGuide(false)}
+                  className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {deviceInfo.isIos ? (
+                <ol className="space-y-2.5 text-xs text-slate-700 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <li>
+                    <strong>1.</strong> కింద Safari లో ఉన్న <strong>Share (⬆️)</strong> బటన్ నొక్కండి.
+                  </li>
+                  <li>
+                    <strong>2.</strong> <strong>&ldquo;Add to Home Screen&rdquo;</strong> సెలెక్ట్ చేసి <strong>Add</strong> నొక్కండి.
+                  </li>
+                </ol>
+              ) : deviceInfo.isInApp ? (
+                <ol className="space-y-2.5 text-xs text-slate-700 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <li>
+                    <strong>1.</strong> పైన కుడివైపున ఉన్న <strong>(⋮) మెనూ</strong> నొక్కి <strong>&ldquo;Open in Chrome&rdquo;</strong> క్లిక్ చేయండి.
+                  </li>
+                  <li>
+                    <strong>2.</strong> Chrome లో పైన వచ్చే <strong>Install</strong> బటన్ నొక్కండి.
+                  </li>
+                </ol>
+              ) : (
+                <ol className="space-y-2.5 text-xs text-slate-700 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                  <li>
+                    <strong>1.</strong> బ్రౌజర్ పైన కుడివైపున ఉన్న <strong>(⋮) మెనూ</strong> నొక్కండి.
+                  </li>
+                  <li>
+                    <strong>2.</strong> <strong>&ldquo;Install app&rdquo;</strong> లేదా <strong>&ldquo;Add to Home screen&rdquo;</strong> నొక్కండి.
+                  </li>
+                </ol>
+              )}
+
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyInstallUrl}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold py-2.5 px-3 rounded-xl cursor-pointer"
+                >
+                  {copiedInstallUrl ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedInstallUrl ? "Copied!" : "Copy Link"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowInstallGuide(false)}
+                  className="flex-1 bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold py-2.5 px-3 rounded-xl cursor-pointer"
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
