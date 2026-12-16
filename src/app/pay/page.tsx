@@ -141,7 +141,7 @@ function PayContent() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js").catch(() => { });
     }
     const handler = (e: Event) => {
       e.preventDefault();
@@ -159,7 +159,7 @@ function PayContent() {
         if (urlTokenParam) {
           localStorage.setItem(STORAGE_TOKEN_KEY, urlTokenParam);
         }
-      } catch {}
+      } catch { }
       setActiveCustomerId(urlCustomerParam);
       if (urlTokenParam) {
         customerTokenRef.current = urlTokenParam;
@@ -172,7 +172,7 @@ function PayContent() {
       try {
         saved = localStorage.getItem(STORAGE_CUSTOMER_KEY) || "";
         savedToken = localStorage.getItem(STORAGE_TOKEN_KEY) || "";
-      } catch {}
+      } catch { }
       if (saved) {
         customerTokenRef.current = savedToken;
         setCustomerToken(savedToken);
@@ -264,7 +264,7 @@ function PayContent() {
           try {
             localStorage.removeItem(STORAGE_CUSTOMER_KEY);
             localStorage.removeItem(STORAGE_TOKEN_KEY);
-          } catch {}
+          } catch { }
           customerTokenRef.current = "";
           setCustomerToken("");
           setActiveCustomerId("");
@@ -284,7 +284,7 @@ function PayContent() {
           setCustomerToken(tok);
           try {
             localStorage.setItem(STORAGE_TOKEN_KEY, tok);
-          } catch {}
+          } catch { }
         }
 
         const c = portalData.customer;
@@ -393,7 +393,7 @@ function PayContent() {
     try {
       localStorage.removeItem(STORAGE_CUSTOMER_KEY);
       localStorage.removeItem(STORAGE_TOKEN_KEY);
-    } catch {}
+    } catch { }
     setCustomer(null);
     setActiveCustomerId("");
     customerTokenRef.current = "";
@@ -545,7 +545,7 @@ function PayContent() {
           try {
             localStorage.setItem(STORAGE_CUSTOMER_KEY, docId);
             if (accessToken) localStorage.setItem(STORAGE_TOKEN_KEY, accessToken);
-          } catch {}
+          } catch { }
           setNeedsLookup(false);
           if (accessToken) {
             customerTokenRef.current = accessToken;
@@ -595,7 +595,7 @@ function PayContent() {
               Call Support (+91 {helpline})
             </a>
           </div>
-          <PolicyFooter />
+          <PolicyFooter businessName={businessName} helpline={helpline} />
         </div>
       </div>
     );
@@ -623,11 +623,10 @@ function PayContent() {
             <div className="p-6 space-y-4">
               {paymentSuccess.nxtMessage && (
                 <div
-                  className={`p-3 rounded-xl text-xs font-semibold border ${
-                    paymentSuccess.nxtActivated
+                  className={`p-3 rounded-xl text-xs font-semibold border ${paymentSuccess.nxtActivated
                       ? "bg-emerald-50 text-emerald-800 border-emerald-200"
                       : "bg-amber-50 text-amber-800 border-amber-200"
-                  }`}
+                    }`}
                 >
                   {paymentSuccess.nxtMessage}
                 </div>
@@ -681,7 +680,7 @@ function PayContent() {
               </div>
             </div>
           </div>
-          <PolicyFooter />
+          <PolicyFooter businessName={businessName} helpline={helpline} />
         </div>
       </div>
     );
@@ -695,10 +694,10 @@ function PayContent() {
   const isExpiringSoon = isBoxActive && daysToExpiry !== null && daysToExpiry <= 5;
   const expiryLabel = customer.expiryDate
     ? customer.expiryDate.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      })
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    })
     : "—";
 
   return (
@@ -766,22 +765,20 @@ function PayContent() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                      isBoxActive
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${isBoxActive
                         ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
                         : "bg-rose-500/20 text-rose-300 border border-rose-400/30"
-                    }`}
+                      }`}
                   >
                     {isBoxActive ? "ACTIVE" : "EXPIRED"}
                   </span>
                   <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight border ${
-                      !isBoxActive
+                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold tracking-tight border ${!isBoxActive
                         ? "bg-rose-500/25 text-rose-200 border-rose-400/50"
                         : isExpiringSoon
-                        ? "bg-orange-500/30 text-orange-200 border-orange-400/60"
-                        : "bg-amber-400/20 text-amber-200 border-amber-300/45"
-                    }`}
+                          ? "bg-orange-500/30 text-orange-200 border-orange-400/60"
+                          : "bg-amber-400/20 text-amber-200 border-amber-300/45"
+                      }`}
                   >
                     <Calendar className="w-3 h-3 shrink-0" />
                     Exp: {expiryLabel}
@@ -799,9 +796,8 @@ function PayContent() {
               <div className="text-right shrink-0 bg-white/10 px-3.5 py-2 rounded-xl border border-white/15">
                 <p className="text-[10px] font-medium text-slate-300">Pending Due (బాకీ)</p>
                 <p
-                  className={`text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 ${
-                    customer.balanceAmount > 0 ? "text-orange-400" : "text-emerald-400"
-                  }`}
+                  className={`text-lg sm:text-xl font-extrabold tabular-nums mt-0.5 ${customer.balanceAmount > 0 ? "text-orange-400" : "text-emerald-400"
+                    }`}
                 >
                   ₹{customer.balanceAmount.toLocaleString("en-IN")}
                 </p>
@@ -813,9 +809,8 @@ function PayContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab("pay")}
-                className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  activeTab === "pay" ? "bg-orange-500 text-white shadow" : "text-slate-300"
-                }`}
+                className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${activeTab === "pay" ? "bg-orange-500 text-white shadow" : "text-slate-300"
+                  }`}
               >
                 <Zap className="w-3.5 h-3.5" />
                 Recharge &amp; Pay
@@ -823,9 +818,8 @@ function PayContent() {
               <button
                 type="button"
                 onClick={() => setActiveTab("support")}
-                className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                  activeTab === "support" ? "bg-orange-500 text-white shadow" : "text-slate-300"
-                }`}
+                className={`py-2 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${activeTab === "support" ? "bg-orange-500 text-white shadow" : "text-slate-300"
+                  }`}
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 Refresh &amp; Help
@@ -847,22 +841,20 @@ function PayContent() {
                     <button
                       type="button"
                       onClick={() => setPayMode("recharge")}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                        payMode === "recharge"
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${payMode === "recharge"
                           ? "bg-orange-50 border-orange-500 text-orange-700"
                           : "bg-slate-50 border-slate-200 text-slate-600"
-                      }`}
+                        }`}
                     >
                       Self-Recharge TV
                     </button>
                     <button
                       type="button"
                       onClick={() => setPayMode("due_only")}
-                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                        payMode === "due_only"
+                      className={`py-2.5 px-3 rounded-xl border text-xs font-bold transition cursor-pointer ${payMode === "due_only"
                           ? "bg-orange-50 border-orange-500 text-orange-700"
                           : "bg-slate-50 border-slate-200 text-slate-600"
-                      }`}
+                        }`}
                     >
                       Pay Old Due Only
                     </button>
@@ -885,11 +877,10 @@ function PayContent() {
                             key={pkg.id}
                             type="button"
                             onClick={() => setSelectedPkgId(pkg.id)}
-                            className={`w-full text-left p-3 rounded-xl border-2 flex items-center justify-between gap-2 transition cursor-pointer ${
-                              isSelected
+                            className={`w-full text-left p-3 rounded-xl border-2 flex items-center justify-between gap-2 transition cursor-pointer ${isSelected
                                 ? "border-orange-500 bg-orange-50/50"
                                 : "border-slate-200 hover:border-orange-200"
-                            }`}
+                              }`}
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
@@ -983,21 +974,20 @@ function PayContent() {
 
                     {validAmount !== null && remainingDue !== null && (
                       <div
-                        className={`flex items-center gap-2 text-xs font-medium px-3 py-2 rounded-lg border ${
-                          remainingDue === 0
+                        className={`flex items-center gap-2 text-xs font-medium px-3 py-2 rounded-lg border ${remainingDue === 0
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                             : remainingDue < 0
-                            ? "bg-sky-50 text-sky-700 border-sky-200"
-                            : "bg-amber-50 text-amber-800 border-amber-200"
-                        }`}
+                              ? "bg-sky-50 text-sky-700 border-sky-200"
+                              : "bg-amber-50 text-amber-800 border-amber-200"
+                          }`}
                       >
                         <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           {remainingDue === 0
                             ? "Full pending due will be cleared"
                             : remainingDue < 0
-                            ? `Includes ₹${Math.abs(remainingDue).toLocaleString("en-IN")} advance credit`
-                            : `Remaining due after payment: ₹${remainingDue.toLocaleString("en-IN")}`}
+                              ? `Includes ₹${Math.abs(remainingDue).toLocaleString("en-IN")} advance credit`
+                              : `Remaining due after payment: ₹${remainingDue.toLocaleString("en-IN")}`}
                         </span>
                       </div>
                     )}
@@ -1070,7 +1060,7 @@ function PayContent() {
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span>100% Secure Payment • Instant Balance &amp; TV Update</span>
           </p>
-          <PolicyFooter />
+          <PolicyFooter businessName={businessName} helpline={helpline} />
         </div>
       </div>
     </div>

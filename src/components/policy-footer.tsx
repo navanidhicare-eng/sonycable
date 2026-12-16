@@ -1,9 +1,26 @@
 import Link from "next/link";
 
-export function PolicyFooter({ dark = false }: { dark?: boolean }) {
+interface PolicyFooterProps {
+  dark?: boolean;
+  businessName?: string;
+  helpline?: string;
+}
+
+export function PolicyFooter({
+  dark = false,
+  businessName,
+  helpline,
+}: PolicyFooterProps) {
   const linkClass = dark
     ? "text-slate-400 hover:text-orange-400 transition"
     : "text-slate-500 hover:text-orange-600 transition";
+  const displayOrg = (businessName || "").trim() || "SONY CABLE & DTH SERVICE";
+  const rawPhone = (helpline || "").trim();
+  const displayPhone = rawPhone
+    ? rawPhone.startsWith("+")
+      ? rawPhone
+      : `+91 ${rawPhone}`
+    : "+91 9010737882";
 
   return (
     <footer className="w-full py-4 px-4 text-center text-[11px] space-y-2">
@@ -25,7 +42,7 @@ export function PolicyFooter({ dark = false }: { dark?: boolean }) {
         </Link>
       </div>
       <p className={dark ? "text-slate-500" : "text-slate-400"}>
-        © {new Date().getFullYear()} SONY CABLE &amp; DTH SERVICE • Helpline: +91 9010737882
+        © {new Date().getFullYear()} {displayOrg} • Helpline: {displayPhone}
       </p>
     </footer>
   );
