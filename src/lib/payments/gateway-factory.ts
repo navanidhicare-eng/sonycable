@@ -1,15 +1,6 @@
-import { getAdminDb } from "@/lib/firebase-admin";
-import { decryptSecretJson } from "@/lib/crypto/nxt-cipher";
 import { CashfreeGateway } from "./cashfree-gateway";
 import { RazorpayGateway } from "./razorpay-gateway";
 import { PaymentGateway, PaymentProviderName, PaymentValidationError } from "./types";
-
-interface TenantGatewaySecret {
-  provider: PaymentProviderName;
-  keyId: string;
-  keySecret: string;
-  environment?: "sandbox" | "production";
-}
 
 export class PaymentGatewayFactory {
   private static readonly registry: Record<PaymentProviderName, () => PaymentGateway> = {
@@ -41,41 +32,13 @@ export class PaymentGatewayFactory {
   }
 
   /**
-   * Resolves the operator's own encrypted payment gateway if configured,
-   * falling back to the global env gateway when not set.
+   * Resolves master gateway credentials. Individual per-operator BYO keys are
+   * retired so only Easy Split + Master Cashfree env credentials are active.
    */
   static async getGatewayForTenant(
-    adminId: string,
+    _adminId: string,
     preferredProvider?: PaymentProviderName
   ): Promise<PaymentGateway> {
-    if (adminId) {
-      try {
-        const snap = await getAdminDb().collection("tenant_payment_configs").doc(adminId).get();
-        const data = snap.data();
-        if (snap.exists && data?.enabled !== false && data?.encryptedCreds) {
-          const creds = decryptSecretJson<TenantGatewaySecret>(
-            String(data.encryptedCreds)
-          );
-          if (!preferredProvider || creds.provider === preferredProvider) {
-            if (creds.provider === "cashfree") {
-              return new CashfreeGateway({
-                appId: creds.keyId,
-                secretKey: creds.keySecret,
-                environment: creds.environment === "production" ? "production" : "sandbox",
-              });
-            }
-            if (creds.provider === "razorpay") {
-              return new RazorpayGateway({
-                keyId: creds.keyId,
-                keySecret: creds.keySecret,
-              });
-            }
-          }
-        }
-      } catch (e) {
-        console.error("Failed to load tenant payment config:", e);
-      }
-    }
     return preferredProvider ? this.getGateway(preferredProvider) : this.getActiveGateway();
   }
 }

@@ -7,7 +7,6 @@ import {
 import { createCashfreeSplitOrder } from "@/lib/cashfree/easy-split-client";
 import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
 import { resolveOperatorCommissionSplit } from "@/lib/payments/commission-engine";
-import { PaymentGatewayFactory } from "@/lib/payments/gateway-factory";
 import { computeSelfRechargeQuote } from "@/lib/payments/self-recharge";
 import {
   PAYMENT_LIMITS,
@@ -46,9 +45,9 @@ function validateBillRupees(rawAmount: unknown): number {
  */
 export async function handleCreateOrderRequest(
   req: NextRequest,
-  forcedProvider?: PaymentProviderName,
+  _forcedProvider?: PaymentProviderName,
   logSource = "/api/payments/create-order",
-  options: CreateOrderHandlerOptions = {}
+  _options: CreateOrderHandlerOptions = {}
 ): Promise<NextResponse> {
   try {
     const body = await req.json();
@@ -87,30 +86,26 @@ export async function handleCreateOrderRequest(
     const vendorKycStatus = String(tenantData.vendorKycStatus || "").trim().toUpperCase();
     const onlineCollectionEnabled = tenantData.onlineCollectionEnabled !== false;
 
-    const useEasySplit =
-      !forcedProvider && (Boolean(options.requireEasySplit) || Boolean(cashfreeVendorId));
-
-    if (useEasySplit) {
-      if (!cashfreeVendorId) {
-        return NextResponse.json(
-          { error: "Operator payout account has not been onboarded yet." },
-          { status: 400 }
-        );
-      }
-      if (vendorKycStatus !== "ACTIVE") {
-        return NextResponse.json(
-          {
-            error: `Operator payout KYC is "${vendorKycStatus || "PENDING"}". Online collections will enable once verified.`,
-          },
-          { status: 403 }
-        );
-      }
-      if (!onlineCollectionEnabled) {
-        return NextResponse.json(
-          { error: "Online collections are temporarily paused for this operator." },
-          { status: 403 }
-        );
-      }
+    // Platform policy: ALL customer bill/recharge payments require verified Easy Split onboarding (no exceptions).
+    if (!cashfreeVendorId) {
+      return NextResponse.json(
+        { error: "Operator payout account has not been onboarded yet." },
+        { status: 400 }
+      );
+    }
+    if (vendorKycStatus !== "ACTIVE") {
+      return NextResponse.json(
+        {
+          error: `Operator payout KYC is "${vendorKycStatus || "PENDING"}". Online collections will enable once verified.`,
+        },
+        { status: 403 }
+      );
+    }
+    if (!onlineCollectionEnabled) {
+      return NextResponse.json(
+        { error: "Online collections are temporarily paused for this operator." },
+        { status: 403 }
+      );
     }
 
     let amountInRupees: number;
@@ -160,92 +155,61 @@ export async function handleCreateOrderRequest(
       req.headers.get("origin") ||
       (req.headers.get("host") ? `https://${req.headers.get("host")}` : "https://cablekhata.navanidhi.org");
 
-    if (useEasySplit) {
-      const split = await resolveOperatorCommissionSplit(adminId, amountInRupees);
-      const safeDocId = customerDocId.replace(/[^a-zA-Z0-9_-]/g, "");
-      const orderId = `cf_es_${safeDocId.slice(0, 12)}_${Date.now()}`.slice(0, 48);
-      const defaultPath = `/pay?id=${encodeURIComponent(customerDocId)}&order_id=${encodeURIComponent(orderId)}`;
-      const customPath = returnPath
-        ? `${returnPath}&order_id=${encodeURIComponent(orderId)}`
-        : defaultPath;
+    const split = await resolveOperatorCommissionSplit(adminId, amountInRupees);
+    const safeDocId = customerDocId.replace(/[^a-zA-Z0-9_-]/g, "");
+    const orderId = `cf_es_${safeDocId.slice(0, 12)}_${Date.now()}`.slice(0, 48);
+    const defaultPath = `/pay?id=${encodeURIComponent(customerDocId)}&order_id=${encodeURIComponent(orderId)}`;
+    const customPath = returnPath
+      ? `${returnPath}&order_id=${encodeURIComponent(orderId)}`
+      : defaultPath;
 
-      const splitOrder = await createCashfreeSplitOrder({
-        orderId,
-        amountInRupees: split.grossAmount,
-        customerId: safeDocId,
-        customerName: String(custData.name || "Customer"),
-        customerPhone: String(custData.mobile || ""),
-        customerDocId,
-        customerCode: String(custData.customerId || customerDocId),
-        returnUrl: `${origin}${customPath}`,
-        vendorId: cashfreeVendorId,
-        operatorShare: split.operatorShare,
-      });
-
-      const now = AdminTimestamp.now();
-      await adminDb.collection("payment_intents").doc(splitOrder.orderId).set({
-        customerDocId,
-        packageId: mode === "recharge" ? packageId : "",
-        mode,
-        expectedAmount: split.grossAmount,
-        grossAmount: split.grossAmount,
-        platformCommission: split.commissionAmount,
-        operatorShare: split.operatorShare,
-        vendorId: cashfreeVendorId,
-        commissionSnapshot: {
-          source: split.source,
-          feeType: split.feeType,
-          feeValue: split.feeValue,
-          passPgFeesToVendor: split.passPgFeesToVendor,
-        },
-        splitMode: "easy_split",
-        status: "CREATED",
-        adminId,
-        createdAt: now,
-        updatedAt: now,
-      });
-
-      return NextResponse.json({
-        order_id: splitOrder.orderId,
-        payment_session_id: splitOrder.paymentSessionId,
-        provider: "cashfree",
-        orderId: splitOrder.orderId,
-        paymentSessionId: splitOrder.paymentSessionId,
-        amount: Math.round(split.grossAmount * 100),
-        amountInRupees: split.grossAmount,
-        currency: "INR",
-        environment: splitOrder.environment,
-      });
-    }
-
-    // Legacy fallback for non-Easy-Split operators (BYO gateway or Razorpay)
-    const gateway = await PaymentGatewayFactory.getGatewayForTenant(adminId, forcedProvider);
-    const order = await gateway.createOrder({
+    const splitOrder = await createCashfreeSplitOrder({
+      orderId,
+      amountInRupees: split.grossAmount,
+      customerId: safeDocId,
+      customerName: String(custData.name || "Customer"),
+      customerPhone: String(custData.mobile || ""),
       customerDocId,
       customerCode: String(custData.customerId || customerDocId),
-      customerName: String(custData.name || "Customer"),
-      customerMobile: String(custData.mobile || ""),
-      amountInRupees,
-      returnBaseUrl: origin,
-      returnPath,
+      returnUrl: `${origin}${customPath}`,
+      vendorId: cashfreeVendorId,
+      operatorShare: split.operatorShare,
     });
 
-    if (order.orderId) {
-      const now = AdminTimestamp.now();
-      await adminDb.collection("payment_intents").doc(order.orderId).set({
-        customerDocId,
-        packageId: mode === "recharge" ? packageId : "",
-        mode,
-        expectedAmount: amountInRupees,
-        splitMode: "legacy",
-        status: "CREATED",
-        adminId,
-        createdAt: now,
-        updatedAt: now,
-      });
-    }
+    const now = AdminTimestamp.now();
+    await adminDb.collection("payment_intents").doc(splitOrder.orderId).set({
+      customerDocId,
+      packageId: mode === "recharge" ? packageId : "",
+      mode,
+      expectedAmount: split.grossAmount,
+      grossAmount: split.grossAmount,
+      platformCommission: split.commissionAmount,
+      operatorShare: split.operatorShare,
+      vendorId: cashfreeVendorId,
+      commissionSnapshot: {
+        source: split.source,
+        feeType: split.feeType,
+        feeValue: split.feeValue,
+        passPgFeesToVendor: split.passPgFeesToVendor,
+      },
+      splitMode: "easy_split",
+      status: "CREATED",
+      adminId,
+      createdAt: now,
+      updatedAt: now,
+    });
 
-    return NextResponse.json(order);
+    return NextResponse.json({
+      order_id: splitOrder.orderId,
+      payment_session_id: splitOrder.paymentSessionId,
+      provider: "cashfree",
+      orderId: splitOrder.orderId,
+      paymentSessionId: splitOrder.paymentSessionId,
+      amount: Math.round(split.grossAmount * 100),
+      amountInRupees: split.grossAmount,
+      currency: "INR",
+      environment: splitOrder.environment,
+    });
   } catch (err: any) {
     await logSystemEvent({
       level: err instanceof PaymentValidationError && err.statusCode < 500 ? "warn" : "error",

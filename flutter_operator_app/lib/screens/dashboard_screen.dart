@@ -161,20 +161,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       } catch (_) {}
     }
 
-    if (!hasEasySplit && !gwActive) {
-      try {
-        final gwSnap = await FirebaseFirestore.instance
-            .collection('tenant_payment_configs')
-            .doc(adminId)
-            .get();
-        if (gwSnap.exists) {
-          final d = gwSnap.data() ?? {};
-          gwActive = d['enabled'] != false && (d['encryptedCreds'] ?? '').toString().isNotEmpty;
-          gwProv = (d['provider'] ?? '').toString().toUpperCase();
-        }
-      } catch (_) {}
-    }
-
     if (!nxtActive) {
       try {
         final nxtSnap = await FirebaseFirestore.instance

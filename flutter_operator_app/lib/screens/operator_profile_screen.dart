@@ -47,9 +47,7 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   String _subStatus = '';
   DateTime? _expiresAt;
 
-  // Per-operator Payment Gateway, Easy Split Onboarding & NXT Self-Recharge sync
-  final _gwKeyIdController = TextEditingController();
-  final _gwSecretController = TextEditingController();
+  // Easy Split Onboarding, Bank Change & NXT Self-Recharge sync
   final _nxtUserController = TextEditingController();
   final _nxtPassController = TextEditingController();
   final _bankHolderController = TextEditingController();
@@ -62,12 +60,6 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   final _bankChangeOtpController = TextEditingController();
   final _bankChangeReasonController = TextEditingController();
 
-  String _gwProvider = 'cashfree';
-  String _gwEnv = 'production';
-  bool _gwConfigured = false;
-  String _gwMaskedKey = '';
-  bool _isEditingGateway = false;
-  bool _showLegacyGateway = false;
   bool _vendorOnboarded = false;
   String _vendorKycStatus = 'NOT_ONBOARDED';
   bool _onlineCollectionEnabled = false;
@@ -90,7 +82,6 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   bool _nxtSynced = false;
   bool _nxtLocalConfigured = false;
   bool _isEditingNxt = false;
-  bool _isSavingGateway = false;
   bool _isSyncingNxt = false;
 
   String get _tenantAdminId =>
@@ -144,7 +135,6 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
       if (token == null) return;
       final headers = {'Authorization': 'Bearer $token'};
       final results = await Future.wait([
-        http.get(Uri.parse('$_apiBaseUrl/api/operator/payment-config'), headers: headers),
         http.get(Uri.parse('$_apiBaseUrl/api/operator/nxt-config'), headers: headers),
         http.get(Uri.parse('$_apiBaseUrl/api/onboard-vendor'), headers: headers),
         http.get(Uri.parse('$_apiBaseUrl/api/request-bank-change'), headers: headers),
@@ -153,21 +143,11 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
       if (results[0].statusCode == 200) {
         final d = jsonDecode(results[0].body) as Map<String, dynamic>;
         setState(() {
-          _gwConfigured = d['configured'] == true;
-          if (_gwConfigured) WhatsAppService.hasPaymentGateway = true;
-          if (d['provider'] != null) _gwProvider = d['provider'].toString();
-          if (d['environment'] != null) _gwEnv = d['environment'].toString();
-          _gwMaskedKey = (d['maskedKey'] ?? '').toString();
-        });
-      }
-      if (results[1].statusCode == 200) {
-        final d = jsonDecode(results[1].body) as Map<String, dynamic>;
-        setState(() {
           _nxtSynced = d['configured'] == true;
         });
       }
-      if (results[2].statusCode == 200) {
-        final v = jsonDecode(results[2].body) as Map<String, dynamic>;
+      if (results[1].statusCode == 200) {
+        final v = jsonDecode(results[1].body) as Map<String, dynamic>;
         setState(() {
           _vendorOnboarded = v['onboarded'] == true;
           _vendorKycStatus = (v['vendorKycStatus'] ?? 'NOT_ONBOARDED').toString();
@@ -178,14 +158,12 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
           _vendorAccountHolder = (v['accountHolder'] ?? '').toString();
           _vendorPayoutPhone = (v['payoutPhone'] ?? '').toString();
           _vendorRemarks = (v['vendorRemarks'] ?? '').toString();
-          if (_vendorOnboarded) {
-            WhatsAppService.hasPaymentGateway =
-                _vendorKycStatus == 'ACTIVE' && _onlineCollectionEnabled;
-          }
+          WhatsAppService.hasPaymentGateway =
+              _vendorOnboarded && _vendorKycStatus == 'ACTIVE' && _onlineCollectionEnabled;
         });
       }
-      if (results[3].statusCode == 200) {
-        final b = jsonDecode(results[3].body) as Map<String, dynamic>;
+      if (results[2].statusCode == 200) {
+        final b = jsonDecode(results[2].body) as Map<String, dynamic>;
         final latest = b['latestRequest'] as Map<String, dynamic>?;
         if (latest != null) {
           setState(() {
@@ -444,59 +422,6 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     }
   }
 
-  Future<void> _savePaymentGatewayConfig() async {
-    final keyId = _gwKeyIdController.text.trim();
-    final keySecret = _gwSecretController.text.trim();
-    if (keyId.isEmpty || keySecret.isEmpty) {
-      AppFeedback.error(
-        context,
-        'Enter both your App ID / Key ID and Secret Key to save.',
-      );
-      return;
-    }
-    setState(() => _isSavingGateway = true);
-    try {
-      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
-      if (token == null) throw Exception('Not signed in');
-      final res = await http.post(
-        Uri.parse('$_apiBaseUrl/api/operator/payment-config'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
-        body: jsonEncode({
-          'provider': _gwProvider,
-          'environment': _gwEnv,
-          'keyId': keyId,
-          'keySecret': keySecret,
-        }),
-      );
-      final data = jsonDecode(res.body) as Map<String, dynamic>;
-      if (res.statusCode != 200 || data['success'] != true) {
-        throw Exception(data['error'] ?? 'Failed to save gateway config');
-      }
-      if (!mounted) return;
-      WhatsAppService.hasPaymentGateway = true;
-      setState(() {
-        _gwConfigured = true;
-        _isEditingGateway = false;
-        _gwMaskedKey = (data['maskedKey'] ?? '').toString();
-        _gwKeyIdController.clear();
-        _gwSecretController.clear();
-      });
-      AppFeedback.success(
-        context,
-        'Payment Gateway keys saved & encrypted.',
-      );
-    } catch (e) {
-      if (mounted) {
-        AppFeedback.error(context, AppFeedback.friendlyError(e));
-      }
-    } finally {
-      if (mounted) setState(() => _isSavingGateway = false);
-    }
-  }
-
   Future<void> _syncNxtForSelfRecharge() async {
     final u = _nxtUserController.text.trim();
     final p = _nxtPassController.text.trim();
@@ -581,8 +506,6 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     _districtController.dispose();
     _mandalController.dispose();
     _villageController.dispose();
-    _gwKeyIdController.dispose();
-    _gwSecretController.dispose();
     _nxtUserController.dispose();
     _nxtPassController.dispose();
     _bankHolderController.dispose();
@@ -1603,206 +1526,6 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                             ),
                           ),
                         ),
-                      ],
-                      const SizedBox(height: 10),
-                      InkWell(
-                        onTap: () => setState(() => _showLegacyGateway = !_showLegacyGateway),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Row(
-                            children: [
-                              Icon(
-                                _showLegacyGateway ? Icons.expand_less_rounded : Icons.expand_more_rounded,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                _gwConfigured
-                                    ? "Own Gateway Keys Configured (${_gwProvider.toUpperCase()} $_gwMaskedKey)"
-                                    : "Advanced: Use Own Gateway Keys (Optional)",
-                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      if (_showLegacyGateway) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            const Icon(Icons.qr_code_2_rounded, color: AppColors.primary, size: 18),
-                            const SizedBox(width: 8),
-                            const Expanded(
-                              child: Text(
-                                "Your Payment Gateway Keys",
-                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                              decoration: BoxDecoration(
-                                color: _gwConfigured ? const Color(0xFFF0FDF4) : AppColors.warningBg,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                _gwConfigured ? "${_gwProvider.toUpperCase()} ($_gwMaskedKey)" : "Not Set",
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: _gwConfigured ? const Color(0xFF15803D) : const Color(0xFF92400E),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _gwProvider,
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                labelText: "Gateway",
-                                isDense: true,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                              ),
-                              items: const [
-                                DropdownMenuItem(value: 'cashfree', child: Text('Cashfree', overflow: TextOverflow.ellipsis)),
-                                DropdownMenuItem(value: 'razorpay', child: Text('Razorpay', overflow: TextOverflow.ellipsis)),
-                              ],
-                              onChanged: (_gwConfigured && !_isEditingGateway)
-                                  ? null
-                                  : (v) {
-                                      if (v != null) setState(() => _gwProvider = v);
-                                    },
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _gwEnv,
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                labelText: "Mode",
-                                isDense: true,
-                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                              ),
-                              items: const [
-                                DropdownMenuItem(value: 'production', child: Text('Live (Prod)', overflow: TextOverflow.ellipsis)),
-                                DropdownMenuItem(value: 'sandbox', child: Text('Test (Sandbox)', overflow: TextOverflow.ellipsis)),
-                              ],
-                              onChanged: (_gwConfigured && !_isEditingGateway)
-                                  ? null
-                                  : (v) {
-                                      if (v != null) setState(() => _gwEnv = v);
-                                    },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      if (_gwConfigured && !_isEditingGateway) ...[
-                        TextFormField(
-                          key: const ValueKey('gw_masked_id'),
-                          initialValue: '••••••••••••',
-                          readOnly: true,
-                          decoration: InputDecoration(
-                            labelText: _gwProvider == 'cashfree' ? "Cashfree App ID (Configured)" : "Razorpay Key ID (Configured)",
-                            isDense: true,
-                            filled: true,
-                            fillColor: AppColors.surfaceSecondary,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextFormField(
-                          key: const ValueKey('gw_masked_secret'),
-                          initialValue: '••••••••••••••••••••',
-                          readOnly: true,
-                          decoration: InputDecoration(
-                            labelText: _gwProvider == 'cashfree' ? "Cashfree Secret Key (Configured)" : "Razorpay Key Secret (Configured)",
-                            isDense: true,
-                            filled: true,
-                            fillColor: AppColors.surfaceSecondary,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 42,
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              _gwKeyIdController.clear();
-                              _gwSecretController.clear();
-                              setState(() => _isEditingGateway = true);
-                            },
-                            icon: const Icon(Icons.edit_outlined, size: 16),
-                            label: const Text("Edit Gateway Keys", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.primaryDark,
-                              side: const BorderSide(color: AppColors.border, width: 1.3),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                          ),
-                        ),
-                      ] else ...[
-                        TextField(
-                          controller: _gwKeyIdController,
-                          decoration: InputDecoration(
-                            labelText: _gwProvider == 'cashfree' ? "Cashfree App ID" : "Razorpay Key ID",
-                            isDense: true,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        TextField(
-                          controller: _gwSecretController,
-                          obscureText: true,
-                          decoration: InputDecoration(
-                            labelText: _gwProvider == 'cashfree' ? "Cashfree Secret Key" : "Razorpay Key Secret",
-                            isDense: true,
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            if (_gwConfigured) ...[
-                              TextButton(
-                                onPressed: _isSavingGateway
-                                    ? null
-                                    : () {
-                                        _gwKeyIdController.clear();
-                                        _gwSecretController.clear();
-                                        setState(() => _isEditingGateway = false);
-                                      },
-                                child: const Text("Cancel"),
-                              ),
-                              const SizedBox(width: 8),
-                            ],
-                            Expanded(
-                              child: SizedBox(
-                                height: 42,
-                                child: ElevatedButton.icon(
-                                  onPressed: _isSavingGateway ? null : _savePaymentGatewayConfig,
-                                  icon: _isSavingGateway
-                                      ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                      : const Icon(Icons.lock_outline_rounded, size: 16),
-                                  label: const Text("Save Encrypted Gateway Keys", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.primaryDark,
-                                    foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
                       ],
                       const SizedBox(height: 12),
                       const Divider(),
