@@ -47,16 +47,46 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   String _subStatus = '';
   DateTime? _expiresAt;
 
-  // Per-operator Payment Gateway & NXT Self-Recharge sync
+  // Per-operator Payment Gateway, Easy Split Onboarding & NXT Self-Recharge sync
   final _gwKeyIdController = TextEditingController();
   final _gwSecretController = TextEditingController();
   final _nxtUserController = TextEditingController();
   final _nxtPassController = TextEditingController();
+  final _bankHolderController = TextEditingController();
+  final _bankAccountController = TextEditingController();
+  final _bankAccountConfirmController = TextEditingController();
+  final _bankIfscController = TextEditingController();
+  final _bankPanController = TextEditingController();
+  final _vendorPhoneController = TextEditingController();
+  final _vendorEmailController = TextEditingController();
+  final _bankChangeOtpController = TextEditingController();
+  final _bankChangeReasonController = TextEditingController();
+
   String _gwProvider = 'cashfree';
   String _gwEnv = 'production';
   bool _gwConfigured = false;
   String _gwMaskedKey = '';
   bool _isEditingGateway = false;
+  bool _showLegacyGateway = false;
+  bool _vendorOnboarded = false;
+  String _vendorKycStatus = 'NOT_ONBOARDED';
+  bool _onlineCollectionEnabled = false;
+  String _vendorBankMasked = '';
+  String _vendorIfsc = '';
+  String _vendorPanMasked = '';
+  String _vendorAccountHolder = '';
+  String _vendorPayoutPhone = '';
+  String _vendorRemarks = '';
+  bool _isSubmittingVendor = false;
+  bool _isSyncingVendor = false;
+  bool _isRequestingBankChange = false;
+  String? _bankChangeRequestId;
+  String? _bankChangeStatus;
+  String? _bankChangeMaskedAcct;
+  String? _bankChangeEmailMasked;
+  String? _bankChangeRejectionReason;
+  bool _isSubmittingBankChange = false;
+  bool _isVerifyingBankOtp = false;
   bool _nxtSynced = false;
   bool _nxtLocalConfigured = false;
   bool _isEditingNxt = false;
@@ -86,6 +116,10 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     _helplineController = TextEditingController(
       text: widget.operator?.helpline ?? widget.operator?.mobile ?? '9010737882',
     );
+    _vendorPhoneController.text =
+        (widget.operator?.helpline ?? widget.operator?.mobile ?? '')
+            .replaceAll(RegExp(r'\D'), '');
+    _vendorEmailController.text = _resolvedEmail;
     _loadTenantDetails();
     _loadSelfPayConfigs();
     NxtDigitalService.hasCredentials().then((hasLocal) {
@@ -112,6 +146,8 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
       final results = await Future.wait([
         http.get(Uri.parse('$_apiBaseUrl/api/operator/payment-config'), headers: headers),
         http.get(Uri.parse('$_apiBaseUrl/api/operator/nxt-config'), headers: headers),
+        http.get(Uri.parse('$_apiBaseUrl/api/onboard-vendor'), headers: headers),
+        http.get(Uri.parse('$_apiBaseUrl/api/request-bank-change'), headers: headers),
       ]);
       if (!mounted) return;
       if (results[0].statusCode == 200) {
@@ -130,7 +166,282 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
           _nxtSynced = d['configured'] == true;
         });
       }
+      if (results[2].statusCode == 200) {
+        final v = jsonDecode(results[2].body) as Map<String, dynamic>;
+        setState(() {
+          _vendorOnboarded = v['onboarded'] == true;
+          _vendorKycStatus = (v['vendorKycStatus'] ?? 'NOT_ONBOARDED').toString();
+          _onlineCollectionEnabled = v['onlineCollectionEnabled'] == true;
+          _vendorBankMasked = (v['bankMasked'] ?? '').toString();
+          _vendorIfsc = (v['ifsc'] ?? '').toString();
+          _vendorPanMasked = (v['panMasked'] ?? '').toString();
+          _vendorAccountHolder = (v['accountHolder'] ?? '').toString();
+          _vendorPayoutPhone = (v['payoutPhone'] ?? '').toString();
+          _vendorRemarks = (v['vendorRemarks'] ?? '').toString();
+          if (_vendorOnboarded) {
+            WhatsAppService.hasPaymentGateway =
+                _vendorKycStatus == 'ACTIVE' && _onlineCollectionEnabled;
+          }
+        });
+      }
+      if (results[3].statusCode == 200) {
+        final b = jsonDecode(results[3].body) as Map<String, dynamic>;
+        final latest = b['latestRequest'] as Map<String, dynamic>?;
+        if (latest != null) {
+          setState(() {
+            _bankChangeRequestId = (latest['requestId'] ?? '').toString();
+            _bankChangeStatus = (latest['status'] ?? '').toString();
+            _bankChangeMaskedAcct = (latest['maskedBankAccount'] ?? '').toString();
+            _bankChangeRejectionReason = latest['rejectionReason']?.toString();
+          });
+        }
+      }
     } catch (_) {}
+  }
+
+  Future<void> _submitVendorOnboarding() async {
+    final holder = _bankHolderController.text.trim();
+    final acct = _bankAccountController.text.replaceAll(RegExp(r'\s+'), '');
+    final acctConfirm = _bankAccountConfirmController.text.replaceAll(RegExp(r'\s+'), '');
+    final ifsc = _bankIfscController.text.trim().toUpperCase();
+    final pan = _bankPanController.text.trim().toUpperCase();
+    final phone = _vendorPhoneController.text.replaceAll(RegExp(r'\D'), '');
+    final email = _vendorEmailController.text.trim();
+
+    if (holder.length < 2) {
+      AppFeedback.error(context, 'Enter valid Bank Account Holder Name.');
+      return;
+    }
+    if (!RegExp(r'^\d{9,18}$').hasMatch(acct)) {
+      AppFeedback.error(context, 'Bank Account Number must be 9 to 18 digits.');
+      return;
+    }
+    if (acct != acctConfirm) {
+      AppFeedback.error(context, 'Bank Account Numbers do not match.');
+      return;
+    }
+    if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(ifsc)) {
+      AppFeedback.error(context, 'Enter valid 11-character IFSC code (e.g. HDFC0001234).');
+      return;
+    }
+    if (!RegExp(r'^[A-Z]{5}[0-9]{4}[A-Z]$').hasMatch(pan)) {
+      AppFeedback.error(context, 'Enter valid 10-character PAN (e.g. ABCDE1234F).');
+      return;
+    }
+    if (!RegExp(r'^[6-9]\d{9}$').hasMatch(phone.length >= 10 ? phone.substring(phone.length - 10) : phone)) {
+      AppFeedback.error(context, 'Enter valid 10-digit Payout Mobile Number.');
+      return;
+    }
+    if (!email.contains('@')) {
+      AppFeedback.error(context, 'Enter valid Email Address.');
+      return;
+    }
+
+    setState(() => _isSubmittingVendor = true);
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) throw Exception('Not signed in');
+      final cleanPhone = phone.length >= 10 ? phone.substring(phone.length - 10) : phone;
+      final res = await http.post(
+        Uri.parse('$_apiBaseUrl/api/onboard-vendor'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'operatorId': _tenantAdminId,
+          'name': holder,
+          'email': email,
+          'phone': cleanPhone,
+          'accountNumber': acct,
+          'accountHolder': holder,
+          'ifsc': ifsc,
+          'pan': pan,
+        }),
+      );
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200 || data['success'] != true) {
+        throw Exception(data['error'] ?? 'Failed to onboard bank account');
+      }
+      if (!mounted) return;
+      final kyc = (data['vendorKycStatus'] ?? 'IN_PROGRESS').toString();
+      final active = data['onlineCollectionEnabled'] == true;
+      if (kyc == 'ACTIVE' && active) {
+        WhatsAppService.hasPaymentGateway = true;
+      }
+      _bankAccountController.clear();
+      _bankAccountConfirmController.clear();
+      _bankPanController.clear();
+      setState(() {
+        _vendorOnboarded = true;
+        _vendorKycStatus = kyc;
+        _onlineCollectionEnabled = active;
+        _vendorRemarks = (data['vendorRemarks'] ?? '').toString();
+        _vendorBankMasked = (data['bankMasked'] ?? '').toString();
+        _vendorIfsc = (data['ifsc'] ?? '').toString();
+        _vendorPanMasked = (data['panMasked'] ?? '').toString();
+        _vendorAccountHolder = (data['accountHolder'] ?? '').toString();
+        _vendorPayoutPhone = (data['payoutPhone'] ?? '').toString();
+      });
+      AppFeedback.success(
+        context,
+        kyc == 'ACTIVE'
+            ? 'Bank verified & Online Split Payments Activated!'
+            : 'Bank submitted ($kyc). Tap Refresh Status shortly.',
+      );
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingVendor = false);
+    }
+  }
+
+  Future<void> _syncVendorStatus() async {
+    setState(() => _isSyncingVendor = true);
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) throw Exception('Not signed in');
+      final res = await http.get(
+        Uri.parse('$_apiBaseUrl/api/onboard-vendor?sync=true'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        throw Exception(data['error'] ?? 'Unable to sync verification status');
+      }
+      if (!mounted) return;
+      final kyc = (data['vendorKycStatus'] ?? _vendorKycStatus).toString();
+      final active = data['onlineCollectionEnabled'] == true;
+      WhatsAppService.hasPaymentGateway = kyc == 'ACTIVE' && active;
+      setState(() {
+        _vendorKycStatus = kyc;
+        _onlineCollectionEnabled = active;
+        _vendorRemarks = (data['vendorRemarks'] ?? '').toString();
+      });
+      if (_vendorRemarks.isNotEmpty && kyc == 'ACTION_REQUIRED') {
+        AppFeedback.error(context, 'Payout KYC ($kyc): $_vendorRemarks');
+      } else {
+        AppFeedback.success(context, 'Payout KYC Status: $kyc');
+      }
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
+      }
+    } finally {
+      if (mounted) setState(() => _isSyncingVendor = false);
+    }
+  }
+
+  Future<void> _submitBankChangeRequest() async {
+    final holder = _bankHolderController.text.trim();
+    final acct = _bankAccountController.text.replaceAll(RegExp(r'\s+'), '');
+    final acctConfirm = _bankAccountConfirmController.text.replaceAll(RegExp(r'\s+'), '');
+    final ifsc = _bankIfscController.text.trim().toUpperCase();
+    final reason = _bankChangeReasonController.text.trim();
+
+    if (holder.length < 2) {
+      AppFeedback.error(context, 'Enter valid Account Holder Name.');
+      return;
+    }
+    if (!RegExp(r'^\d{9,18}$').hasMatch(acct)) {
+      AppFeedback.error(context, 'New Bank Account Number must be 9 to 18 digits.');
+      return;
+    }
+    if (acct != acctConfirm) {
+      AppFeedback.error(context, 'Bank Account Numbers do not match.');
+      return;
+    }
+    if (!RegExp(r'^[A-Z]{4}0[A-Z0-9]{6}$').hasMatch(ifsc)) {
+      AppFeedback.error(context, 'Enter valid 11-character IFSC code.');
+      return;
+    }
+
+    setState(() => _isSubmittingBankChange = true);
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) throw Exception('Not signed in');
+      final res = await http.post(
+        Uri.parse('$_apiBaseUrl/api/request-bank-change'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'accountHolder': holder,
+          'accountNumber': acct,
+          'ifsc': ifsc,
+          if (reason.isNotEmpty) 'reason': reason,
+        }),
+      );
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200 || data['success'] != true) {
+        throw Exception(data['error'] ?? 'Failed to request bank change');
+      }
+      if (!mounted) return;
+      _bankAccountController.clear();
+      _bankAccountConfirmController.clear();
+      _bankChangeOtpController.clear();
+      setState(() {
+        _isRequestingBankChange = false;
+        _bankChangeRequestId = (data['requestId'] ?? '').toString();
+        _bankChangeStatus = 'PENDING_OTP';
+        _bankChangeMaskedAcct = (data['maskedBankAccount'] ?? '').toString();
+        _bankChangeEmailMasked = (data['sentToEmailMasked'] ?? '').toString();
+      });
+      AppFeedback.success(
+        context,
+        'OTP sent to ${_bankChangeEmailMasked ?? 'registered email'}. Enter OTP to confirm.',
+      );
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
+      }
+    } finally {
+      if (mounted) setState(() => _isSubmittingBankChange = false);
+    }
+  }
+
+  Future<void> _verifyBankChangeOtp() async {
+    final reqId = _bankChangeRequestId ?? '';
+    final otp = _bankChangeOtpController.text.trim();
+    if (reqId.isEmpty || !RegExp(r'^\d{6}$').hasMatch(otp)) {
+      AppFeedback.error(context, 'Enter the 6-digit OTP sent to your email.');
+      return;
+    }
+    setState(() => _isVerifyingBankOtp = true);
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) throw Exception('Not signed in');
+      final res = await http.post(
+        Uri.parse('$_apiBaseUrl/api/verify-bank-change-otp'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'requestId': reqId, 'otp': otp}),
+      );
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200 || data['success'] != true) {
+        throw Exception(data['error'] ?? 'OTP verification failed');
+      }
+      if (!mounted) return;
+      _bankChangeOtpController.clear();
+      setState(() {
+        _bankChangeStatus = 'PENDING_ADMIN_APPROVAL';
+      });
+      AppFeedback.success(
+        context,
+        'OTP verified! Waiting for Super-Admin approval.',
+      );
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
+      }
+    } finally {
+      if (mounted) setState(() => _isVerifyingBankOtp = false);
+    }
   }
 
   Future<void> _savePaymentGatewayConfig() async {
@@ -270,6 +581,19 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
     _districtController.dispose();
     _mandalController.dispose();
     _villageController.dispose();
+    _gwKeyIdController.dispose();
+    _gwSecretController.dispose();
+    _nxtUserController.dispose();
+    _nxtPassController.dispose();
+    _bankHolderController.dispose();
+    _bankAccountController.dispose();
+    _bankAccountConfirmController.dispose();
+    _bankIfscController.dispose();
+    _bankPanController.dispose();
+    _vendorPhoneController.dispose();
+    _vendorEmailController.dispose();
+    _bankChangeOtpController.dispose();
+    _bankChangeReasonController.dispose();
     super.dispose();
   }
 
@@ -858,26 +1182,34 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                     children: [
                       Row(
                         children: [
-                          const Icon(Icons.qr_code_2_rounded, color: AppColors.primary, size: 20),
+                          const Icon(Icons.account_balance_rounded, color: Color(0xFF059669), size: 20),
                           const SizedBox(width: 8),
                           const Expanded(
                             child: Text(
-                              "Your Payment Gateway Keys",
+                              "Direct Bank Payouts (No Website Needed)",
                               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
                             ),
                           ),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: _gwConfigured ? const Color(0xFFF0FDF4) : AppColors.warningBg,
+                              color: _vendorKycStatus == 'ACTIVE'
+                                  ? const Color(0xFFF0FDF4)
+                                  : (_vendorKycStatus == 'ACTION_REQUIRED' || _vendorKycStatus == 'BLOCKED')
+                                      ? const Color(0xFFFEF2F2)
+                                      : AppColors.warningBg,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              _gwConfigured ? "${_gwProvider.toUpperCase()} ($_gwMaskedKey)" : "Not Set",
+                              _vendorOnboarded ? _vendorKycStatus : "Not Setup",
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
-                                color: _gwConfigured ? const Color(0xFF15803D) : const Color(0xFF92400E),
+                                color: _vendorKycStatus == 'ACTIVE'
+                                    ? const Color(0xFF15803D)
+                                    : (_vendorKycStatus == 'ACTION_REQUIRED' || _vendorKycStatus == 'BLOCKED')
+                                        ? AppColors.danger
+                                        : const Color(0xFF92400E),
                               ),
                             ),
                           ),
@@ -885,10 +1217,446 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        "Customer online payments go directly to your bank account via your own Cashfree or Razorpay keys.",
+                        "Receive customer UPI, Card & NetBanking payments directly to your bank account (T+1) without owning a website or PG account.",
                         style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                       ),
                       const SizedBox(height: 12),
+                      if (_vendorKycStatus == 'ACTION_REQUIRED' && _vendorRemarks.isNotEmpty) ...[
+                        Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFECACA)),
+                          ),
+                          child: Text(
+                            'Cashfree Verification Issue: $_vendorRemarks',
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.danger, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
+                      if (_vendorOnboarded && _vendorKycStatus != 'ACTION_REQUIRED') ...[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSecondary,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                "$_vendorAccountHolder • $_vendorBankMasked",
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                "IFSC: $_vendorIfsc • PAN: $_vendorPanMasked • Phone: $_vendorPayoutPhone",
+                                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                              ),
+                              const SizedBox(height: 6),
+                              const Text(
+                                "Bank details are security-locked after verification.",
+                                style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 40,
+                          child: OutlinedButton.icon(
+                            onPressed: _isSyncingVendor ? null : _syncVendorStatus,
+                            icon: _isSyncingVendor
+                                ? const SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2))
+                                : const Icon(Icons.sync_rounded, size: 16),
+                            label: Text(
+                              _isSyncingVendor ? "Checking KYC Status..." : "Refresh KYC & Verification Status",
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        if (_bankChangeStatus == 'PENDING_OTP' && _bankChangeRequestId != null) ...[
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFFF7ED),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFFED7AA)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "Enter Email OTP for New Account (${_bankChangeMaskedAcct ?? ''})",
+                                  style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF9A3412)),
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _bankChangeOtpController,
+                                        keyboardType: TextInputType.number,
+                                        maxLength: 6,
+                                        decoration: InputDecoration(
+                                          counterText: '',
+                                          hintText: "6-digit Email OTP",
+                                          isDense: true,
+                                          filled: true,
+                                          fillColor: Colors.white,
+                                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    ElevatedButton(
+                                      onPressed: _isVerifyingBankOtp ? null : _verifyBankChangeOtp,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFFEA580C),
+                                        foregroundColor: Colors.white,
+                                      ),
+                                      child: Text(_isVerifyingBankOtp ? "Checking..." : "Verify OTP"),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ] else if (_bankChangeStatus == 'PENDING_ADMIN_APPROVAL') ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFFBFDBFE)),
+                            ),
+                            child: Text(
+                              "Bank change (${_bankChangeMaskedAcct ?? ''}) verified via OTP. Awaiting Super-Admin approval.",
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF1D4ED8)),
+                            ),
+                          ),
+                        ] else if (_bankChangeStatus == 'REJECTED' && (_bankChangeRejectionReason ?? '').isNotEmpty) ...[
+                          Container(
+                            width: double.infinity,
+                            margin: const EdgeInsets.only(bottom: 8),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: const Color(0xFFFECACA)),
+                            ),
+                            child: Text(
+                              "Previous bank change rejected: $_bankChangeRejectionReason",
+                              style: const TextStyle(fontSize: 11.5, color: AppColors.danger),
+                            ),
+                          ),
+                        ],
+                        if (!_isRequestingBankChange && _bankChangeStatus != 'PENDING_ADMIN_APPROVAL') ...[
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 42,
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                _bankAccountController.clear();
+                                _bankAccountConfirmController.clear();
+                                _bankIfscController.clear();
+                                setState(() => _isRequestingBankChange = true);
+                              },
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: const Color(0xFFFFF7ED),
+                                foregroundColor: const Color(0xFF9A3412),
+                                side: const BorderSide(color: Color(0xFFFDBA74), width: 1.2),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              icon: const Icon(Icons.lock_reset_rounded, size: 17),
+                              label: const Text(
+                                "Request Bank Account Change",
+                                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (_isRequestingBankChange) ...[
+                          const SizedBox(height: 10),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceSecondary,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  "New Settlement Bank Account (Email OTP Required)",
+                                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: AppColors.textPrimary),
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _bankHolderController,
+                                  textCapitalization: TextCapitalization.words,
+                                  decoration: InputDecoration(
+                                    labelText: "New Account Holder Name *",
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _bankAccountController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    labelText: "New Bank Account Number *",
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _bankAccountConfirmController,
+                                  keyboardType: TextInputType.number,
+                                  obscureText: true,
+                                  decoration: InputDecoration(
+                                    labelText: "Confirm New Account Number *",
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _bankIfscController,
+                                  textCapitalization: TextCapitalization.characters,
+                                  decoration: InputDecoration(
+                                    labelText: "New IFSC Code *",
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _bankChangeReasonController,
+                                  decoration: InputDecoration(
+                                    labelText: "Reason (optional)",
+                                    isDense: true,
+                                    filled: true,
+                                    fillColor: Colors.white,
+                                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Row(
+                                  children: [
+                                    TextButton(
+                                      onPressed: _isSubmittingBankChange
+                                          ? null
+                                          : () => setState(() => _isRequestingBankChange = false),
+                                      child: const Text("Cancel"),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: ElevatedButton(
+                                        onPressed: _isSubmittingBankChange ? null : _submitBankChangeRequest,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppColors.primaryDark,
+                                          foregroundColor: Colors.white,
+                                        ),
+                                        child: Text(_isSubmittingBankChange ? "Sending OTP..." : "Send Email OTP"),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ] else ...[
+                        TextField(
+                          controller: _bankHolderController,
+                          textCapitalization: TextCapitalization.words,
+                          decoration: InputDecoration(
+                            labelText: "Account Holder Name (As on PAN & Bank) *",
+                            hintText: "Full legal name on PAN & Bank Account",
+                            isDense: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _bankAccountController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: "Bank Account Number *",
+                            isDense: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _bankAccountConfirmController,
+                          keyboardType: TextInputType.number,
+                          obscureText: true,
+                          decoration: InputDecoration(
+                            labelText: "Confirm Bank Account Number *",
+                            isDense: true,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _bankIfscController,
+                                textCapitalization: TextCapitalization.characters,
+                                decoration: InputDecoration(
+                                  labelText: "IFSC Code *",
+                                  hintText: "HDFC0001234",
+                                  isDense: true,
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _bankPanController,
+                                textCapitalization: TextCapitalization.characters,
+                                decoration: InputDecoration(
+                                  labelText: "PAN Number *",
+                                  hintText: "ABCDE1234F",
+                                  isDense: true,
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _vendorPhoneController,
+                                keyboardType: TextInputType.phone,
+                                decoration: InputDecoration(
+                                  labelText: "Payout Mobile *",
+                                  isDense: true,
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                controller: _vendorEmailController,
+                                keyboardType: TextInputType.emailAddress,
+                                decoration: InputDecoration(
+                                  labelText: "Email *",
+                                  isDense: true,
+                                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 44,
+                          child: ElevatedButton.icon(
+                            onPressed: _isSubmittingVendor ? null : _submitVendorOnboarding,
+                            icon: _isSubmittingVendor
+                                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                : const Icon(Icons.verified_user_outlined, size: 17),
+                            label: Text(
+                              _isSubmittingVendor
+                                  ? "Verifying with Cashfree..."
+                                  : (_vendorKycStatus == 'ACTION_REQUIRED'
+                                      ? "Re-Submit Corrected Bank & KYC"
+                                      : "Verify Bank & Activate Online Pay"),
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF059669),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 10),
+                      InkWell(
+                        onTap: () => setState(() => _showLegacyGateway = !_showLegacyGateway),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _showLegacyGateway ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+                                size: 18,
+                                color: AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _gwConfigured
+                                    ? "Own Gateway Keys Configured (${_gwProvider.toUpperCase()} $_gwMaskedKey)"
+                                    : "Advanced: Use Own Gateway Keys (Optional)",
+                                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_showLegacyGateway) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            const Icon(Icons.qr_code_2_rounded, color: AppColors.primary, size: 18),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                "Your Payment Gateway Keys",
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppColors.textPrimary),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: _gwConfigured ? const Color(0xFFF0FDF4) : AppColors.warningBg,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                _gwConfigured ? "${_gwProvider.toUpperCase()} ($_gwMaskedKey)" : "Not Set",
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: _gwConfigured ? const Color(0xFF15803D) : const Color(0xFF92400E),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                       Row(
                         children: [
                           Expanded(
@@ -1034,6 +1802,7 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                             ),
                           ],
                         ),
+                      ],
                       ],
                       const SizedBox(height: 12),
                       const Divider(),

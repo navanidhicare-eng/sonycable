@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../models/customer.dart';
 import '../models/models.dart';
@@ -7,6 +8,7 @@ import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/action_modals.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/optical_power_modal.dart';
 import '../widgets/primary_add_button.dart';
 import '../widgets/skeleton_loader.dart';
@@ -132,12 +134,32 @@ class _CustomersScreenState extends State<CustomersScreen> {
           ),
         ],
       ),
-      body: StreamBuilder<QuerySnapshot>(
-        stream: TenantQueries.customersStream(),
-        builder: (context, custSnap) {
+      body: StreamBuilder<DocumentSnapshot>(
+        stream: TenantQueries.resolveAdminId(widget.adminId).isNotEmpty
+            ? FirebaseFirestore.instance
+                .collection('tenants')
+                .doc(TenantQueries.resolveAdminId(widget.adminId))
+                .snapshots()
+            : const Stream.empty(),
+        builder: (context, tenantSnap) {
+          final tData = (tenantSnap.hasData && tenantSnap.data!.exists)
+              ? tenantSnap.data!.data() as Map<String, dynamic>?
+              : null;
+          final hasVendor =
+              (tData?['cashfreeVendorId'] ?? '').toString().trim().isNotEmpty;
+          final bool isPayLinkReady = tData != null && hasVendor
+              ? WhatsAppService.isBankPayoutReady(tData)
+              : WhatsAppService.hasPaymentGateway;
+          if (tData != null && hasVendor) {
+            WhatsAppService.hasPaymentGateway = isPayLinkReady;
+          }
+
           return StreamBuilder<QuerySnapshot>(
-            stream: TenantQueries.packagesStream(),
-            builder: (context, pkgSnap) {
+            stream: TenantQueries.customersStream(),
+            builder: (context, custSnap) {
+              return StreamBuilder<QuerySnapshot>(
+                stream: TenantQueries.packagesStream(),
+                builder: (context, pkgSnap) {
               if (custSnap.connectionState == ConnectionState.waiting && !custSnap.hasData) {
                 return const SkeletonListPlaceholder(itemCount: 6, cardHeight: 108);
               }
@@ -285,6 +307,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                                 cust: cust,
                                 allCustomers: allCustomers,
                                 packages: packages,
+                                isPayLinkReady: isPayLinkReady,
                               );
                             },
                           ),
@@ -293,6 +316,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
               );
             },
           );
+        },
+      );
         },
       ),
     );
@@ -303,6 +328,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
     required Customer cust,
     required List<Customer> allCustomers,
     required List<CablePackage> packages,
+    required bool isPayLinkReady,
   }) {
     final currency = NumberFormat('#,##,###');
     final hasRecharge = cust.expiryDate != null;
@@ -599,6 +625,28 @@ class _CustomersScreenState extends State<CustomersScreen> {
                           child: const Icon(Icons.chat_bubble_rounded, size: 16, color: Color(0xFF16A34A)),
                         ),
                       ),
+                      if (isPayLinkReady) ...[
+                        const SizedBox(width: 6),
+                        // 1-Tap Share Payment Link (visible only when Bank KYC is ACTIVE)
+                        InkWell(
+                          onTap: () => _showSharePayLinkSheet(context, cust),
+                          borderRadius: BorderRadius.circular(18),
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEFF6FF),
+                              shape: BoxShape.circle,
+                              border: Border.all(color: const Color(0xFFBFDBFE)),
+                            ),
+                            child: const Icon(
+                              Icons.share_rounded,
+                              size: 16,
+                              color: Color(0xFF1D4ED8),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(width: 7),
                       // 1-Tap Collect or Recharge (aligned at far right)
                       InkWell(
@@ -658,6 +706,92 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showSharePayLinkSheet(BuildContext context, Customer cust) {
+    final payUrl = WhatsAppService.getCustomerPayUrl(cust.id);
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                "Share Payment Link • ${cust.name}",
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                payUrl,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFF0FDF4),
+                  child: Icon(Icons.send_to_mobile_rounded, color: Color(0xFF16A34A)),
+                ),
+                title: const Text(
+                  "Send on WhatsApp",
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: Text(
+                  cust.mobile.isNotEmpty
+                      ? "Send pay link to ${cust.mobile}"
+                      : "Share via WhatsApp",
+                ),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  final msg = WhatsAppService.getPayLinkMessage(
+                    customerName: cust.name,
+                    customerId: cust.displayId,
+                    customerDocId: cust.id,
+                    balanceAmount: cust.balanceAmount,
+                  );
+                  await WhatsAppService.sendWhatsApp(
+                    mobile: cust.mobile,
+                    message: msg,
+                  );
+                },
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFEFF6FF),
+                  child: Icon(Icons.copy_rounded, color: Color(0xFF1D4ED8)),
+                ),
+                title: const Text(
+                  "Copy Payment Link",
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                subtitle: const Text("Copy URL to clipboard"),
+                onTap: () async {
+                  Navigator.pop(sheetCtx);
+                  await Clipboard.setData(ClipboardData(text: payUrl));
+                  if (mounted) {
+                    AppFeedback.success(this.context, "Payment link copied");
+                  }
+                },
+              ),
+            ],
           ),
         ),
       ),

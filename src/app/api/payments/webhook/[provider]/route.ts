@@ -5,6 +5,7 @@ import { resolveAuthoritativeRechargePackage } from "@/lib/payments/intent-valid
 import { recordVerifiedGatewayPayment } from "@/lib/payments/ledger-recorder";
 import { executeSelfRechargeFulfillment } from "@/lib/payments/self-recharge";
 import { PaymentProviderName, PaymentValidationError } from "@/lib/payments/types";
+import { handleMasterCashfreeWebhookHttp } from "@/lib/payments/webhook-processor";
 import { logSystemEvent } from "@/lib/system-logger";
 
 function extractWebhookRoutingHints(
@@ -58,6 +59,19 @@ export async function POST(
         intentData = intentSnap.data() || null;
         adminId = String(intentData?.adminId || "").trim();
       }
+    }
+
+    // Route Easy Split orders and non-order Master events (VENDOR_*, REFUND_*) to fast master handler
+    if (
+      providerName === "cashfree" &&
+      (intentData?.splitMode === "easy_split" || (!hints.orderId && !hints.customerDocId))
+    ) {
+      const forwarded = new NextRequest(req.url, {
+        method: "POST",
+        headers: req.headers,
+        body: rawBody,
+      });
+      return handleMasterCashfreeWebhookHttp(forwarded);
     }
     if (!adminId && hints.customerDocId) {
       const custSnap = await adminDb

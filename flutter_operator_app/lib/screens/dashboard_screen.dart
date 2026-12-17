@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -58,6 +61,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _hasPaymentGateway = false;
   String _gatewayProvider = '';
   bool _hasNxtActive = false;
+  bool _hasEasySplitVendor = false;
+  double _settledAmount = 0;
+  double _pendingSettlementAmount = 0;
+  String _vendorBankMasked = '';
+  String _lastSettlementUtr = '';
+  bool _isLoadingSettlementSummary = false;
   String _appVersion = '';
 
   @override
@@ -94,19 +103,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     bool gwActive = false;
     String gwProv = '';
+    bool hasEasySplit = false;
     bool nxtActive = await NxtDigitalService.hasCredentials();
 
     try {
-      final gwSnap = await FirebaseFirestore.instance
-          .collection('tenant_payment_configs')
+      final tenantSnap = await FirebaseFirestore.instance
+          .collection('tenants')
           .doc(adminId)
           .get();
-      if (gwSnap.exists) {
-        final d = gwSnap.data() ?? {};
-        gwActive = d['enabled'] != false && (d['encryptedCreds'] ?? '').toString().isNotEmpty;
-        gwProv = (d['provider'] ?? '').toString().toUpperCase();
+      if (tenantSnap.exists) {
+        final tData = tenantSnap.data() ?? {};
+        final vendorId = (tData['cashfreeVendorId'] ?? '').toString();
+        final kycStatus = (tData['vendorKycStatus'] ?? '').toString().toUpperCase();
+        hasEasySplit = vendorId.isNotEmpty;
+        if (vendorId.isNotEmpty &&
+            kycStatus == 'ACTIVE' &&
+            tData['onlineCollectionEnabled'] != false) {
+          gwActive = true;
+          gwProv = 'EASY SPLIT';
+        }
       }
     } catch (_) {}
+
+    // Always cross-verify with backend Admin SDK endpoints so the sidebar matches
+    // the Profile page even if Firestore rules/cache are lagging.
+    if (!gwActive || !hasEasySplit || !nxtActive) {
+      try {
+        final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+        if (token != null && token.isNotEmpty) {
+          final headers = {'Authorization': 'Bearer $token'};
+          if (!gwActive || !hasEasySplit) {
+            final res = await http
+                .get(Uri.parse('$_apiBaseUrl/api/onboard-vendor'), headers: headers)
+                .timeout(const Duration(seconds: 12));
+            if (res.statusCode == 200) {
+              final v = jsonDecode(res.body) as Map<String, dynamic>;
+              if (v['onboarded'] == true) hasEasySplit = true;
+              final kyc = (v['vendorKycStatus'] ?? '').toString().toUpperCase();
+              if (v['onboarded'] == true &&
+                  kyc == 'ACTIVE' &&
+                  v['onlineCollectionEnabled'] == true) {
+                gwActive = true;
+                gwProv = 'EASY SPLIT';
+              }
+            }
+          }
+          if (!nxtActive) {
+            final nxtRes = await http
+                .get(Uri.parse('$_apiBaseUrl/api/operator/nxt-config'), headers: headers)
+                .timeout(const Duration(seconds: 12));
+            if (nxtRes.statusCode == 200) {
+              final n = jsonDecode(nxtRes.body) as Map<String, dynamic>;
+              if (n['configured'] == true) nxtActive = true;
+            }
+          }
+        }
+      } catch (_) {}
+    }
+
+    if (!hasEasySplit && !gwActive) {
+      try {
+        final gwSnap = await FirebaseFirestore.instance
+            .collection('tenant_payment_configs')
+            .doc(adminId)
+            .get();
+        if (gwSnap.exists) {
+          final d = gwSnap.data() ?? {};
+          gwActive = d['enabled'] != false && (d['encryptedCreds'] ?? '').toString().isNotEmpty;
+          gwProv = (d['provider'] ?? '').toString().toUpperCase();
+        }
+      } catch (_) {}
+    }
 
     if (!nxtActive) {
       try {
@@ -127,8 +194,56 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _hasPaymentGateway = gwActive;
         _gatewayProvider = gwProv;
         _hasNxtActive = nxtActive;
+        _hasEasySplitVendor = hasEasySplit;
       });
     }
+    if (hasEasySplit) {
+      await _loadSettlementSummary();
+    }
+  }
+
+  String get _apiBaseUrl {
+    const definedBaseUrl = String.fromEnvironment('PUBLIC_BASE_URL');
+    if (definedBaseUrl.isNotEmpty) return definedBaseUrl;
+    return (DefaultFirebaseOptions.isStaging ||
+            (kIsWeb && Uri.base.host == 'localhost'))
+        ? 'http://localhost:9002'
+        : WhatsAppService.publicBaseUrl;
+  }
+
+  Future<void> _loadSettlementSummary({bool sync = false}) async {
+    if (!mounted) return;
+    setState(() => _isLoadingSettlementSummary = true);
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null || token.isEmpty) {
+        if (mounted) setState(() => _isLoadingSettlementSummary = false);
+        return;
+      }
+      final uri = Uri.parse(
+        '$_apiBaseUrl/api/operator/settlements${sync ? '?sync=true' : ''}',
+      );
+      final res = await http
+          .get(uri, headers: {'Authorization': 'Bearer $token'})
+          .timeout(const Duration(seconds: 15));
+      if (!mounted) return;
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        final summary = (data['summary'] as Map<String, dynamic>?) ?? {};
+        final lastSet = (data['lastSettlement'] as Map<String, dynamic>?) ?? {};
+        setState(() {
+          _hasEasySplitVendor = data['onboarded'] == true;
+          _settledAmount = ((summary['settledAmount'] ?? 0) as num).toDouble();
+          _pendingSettlementAmount =
+              ((summary['pendingSettlementAmount'] ?? 0) as num).toDouble();
+          _vendorBankMasked = (data['vendorBankMasked'] ?? '').toString();
+          _lastSettlementUtr = (lastSet['utr'] ?? '').toString();
+          _isLoadingSettlementSummary = false;
+        });
+        return;
+      }
+    } catch (_) {}
+    if (mounted) setState(() => _isLoadingSettlementSummary = false);
   }
 
   Future<void> _loadNxtWalletBalance({bool forceRefresh = false}) async {
@@ -213,7 +328,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   void _onAuthChanged() {
     if (mounted) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowExpiryReminder());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeShowExpiryReminder();
+        _loadIntegrationHealth();
+      });
     }
   }
 
@@ -588,7 +706,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           operatorUid: widget.authService.currentUser?.uid ?? "",
                         ),
                       ),
-                    ).then((_) => setState(() {}));
+                    ).then((_) {
+                      _loadIntegrationHealth();
+                      _loadNxtWalletBalance(forceRefresh: true);
+                    });
                   },
                   borderRadius: BorderRadius.circular(14),
                   child: Container(
@@ -1007,6 +1128,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
         hasPaymentGateway: _hasPaymentGateway,
         gatewayProvider: _gatewayProvider,
         hasNxtActive: _hasNxtActive,
+        hasEasySplitVendor: _hasEasySplitVendor,
+        settledAmount: _settledAmount,
+        pendingSettlementAmount: _pendingSettlementAmount,
+        vendorBankMasked: _vendorBankMasked,
+        lastSettlementUtr: _lastSettlementUtr,
+        isLoadingSettlementSummary: _isLoadingSettlementSummary,
+        onRefreshDashboard: () async {
+          await _loadIntegrationHealth();
+          await _loadSettlementSummary(sync: true);
+        },
+        onOpenPayoutDetails: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => MyCollectionsScreen(
+                operatorName: operatorName,
+                operatorUid: operatorUid,
+                initialTabIndex: 1,
+              ),
+            ),
+          );
+          _loadSettlementSummary();
+        },
         onOpenGatewaySetup: () async {
           await Navigator.push(
             context,
@@ -1149,6 +1293,14 @@ class _DashboardHomeTab extends StatelessWidget {
   final bool hasPaymentGateway;
   final String gatewayProvider;
   final bool hasNxtActive;
+  final bool hasEasySplitVendor;
+  final double settledAmount;
+  final double pendingSettlementAmount;
+  final String vendorBankMasked;
+  final String lastSettlementUtr;
+  final bool isLoadingSettlementSummary;
+  final Future<void> Function()? onRefreshDashboard;
+  final VoidCallback? onOpenPayoutDetails;
   final VoidCallback? onOpenGatewaySetup;
 
   const _DashboardHomeTab({
@@ -1168,6 +1320,14 @@ class _DashboardHomeTab extends StatelessWidget {
     this.hasPaymentGateway = false,
     this.gatewayProvider = '',
     this.hasNxtActive = false,
+    this.hasEasySplitVendor = false,
+    this.settledAmount = 0,
+    this.pendingSettlementAmount = 0,
+    this.vendorBankMasked = '',
+    this.lastSettlementUtr = '',
+    this.isLoadingSettlementSummary = false,
+    this.onRefreshDashboard,
+    this.onOpenPayoutDetails,
     this.onOpenGatewaySetup,
   });
 
@@ -1270,7 +1430,7 @@ class _DashboardHomeTab extends StatelessWidget {
 
                     return SafeArea(
                       child: RefreshIndicator(
-                        onRefresh: () async {},
+                        onRefresh: onRefreshDashboard ?? () async {},
                         color: AppColors.primary,
                         backgroundColor: Colors.white,
                         child: SingleChildScrollView(
@@ -1373,6 +1533,10 @@ class _DashboardHomeTab extends StatelessWidget {
                                   ),
                                 ],
                               ),
+                              if (hasEasySplitVendor) ...[
+                                const SizedBox(height: 14),
+                                _buildBankPayoutsCard(context, currency),
+                              ],
                               const SizedBox(height: 20),
 
                               // Quick Actions (4 Actions)
@@ -1620,6 +1784,170 @@ class _DashboardHomeTab extends StatelessWidget {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBankPayoutsCard(BuildContext context, NumberFormat currency) {
+    return InkWell(
+      onTap: onOpenPayoutDetails ?? () => onNavigateToTab(3),
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFA7F3D0)),
+          boxShadow: AppColors.cardShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFECFDF5),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: const Icon(
+                    Icons.account_balance_rounded,
+                    size: 16,
+                    color: Color(0xFF047857),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        "Online Bank Payouts",
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      Text(
+                        vendorBankMasked.isNotEmpty
+                            ? "Direct to $vendorBankMasked"
+                            : "Easy Split Settlement Tracker",
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (isLoadingSettlementSummary)
+                  const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
+                  )
+                else
+                  const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        "Details",
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF047857),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF047857)),
+                    ],
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "Settled to Bank",
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF065F46),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          "₹${currency.format(settledAmount.round())}",
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF065F46),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          "Pending Settlement",
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          "₹${currency.format(pendingSettlementAmount.round())}",
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (lastSettlementUtr.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                "Last UTR: $lastSettlementUtr",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -2642,7 +2970,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
 
                   const SizedBox(height: 10),
 
-                  // Action Buttons Row (1-Click Retrack + Debug Log)
+                  // Action Buttons Row (1-Click Retrack + Send OSD + Debug Log)
                   Row(
                     children: [
                       Expanded(
@@ -2654,12 +2982,12 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                               elevation: 0,
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
                             ),
-                            icon: const Icon(Icons.bolt_rounded, size: 16),
+                            icon: const Icon(Icons.bolt_rounded, size: 15),
                             label: const Text(
-                              "1-Click Refresh STB",
-                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
+                              "Refresh STB",
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
                             ),
                             onPressed: () {
                               NxtDigitalModals.showRetrackModal(
@@ -2671,7 +2999,34 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: SizedBox(
+                          height: 36,
+                          child: ElevatedButton.icon(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFEA580C),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                              elevation: 0,
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                            ),
+                            icon: const Icon(Icons.tv_rounded, size: 15),
+                            label: const Text(
+                              "Send OSD",
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                            ),
+                            onPressed: () {
+                              NxtDigitalModals.showOsdModal(
+                                context,
+                                deviceId: _controller.text.trim(),
+                                customerName: _result!.customerName ?? "Customer",
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
                       SizedBox(
                         height: 36,
                         child: OutlinedButton(
@@ -2679,7 +3034,7 @@ class _StbQuickLocatorCardState extends State<_StbQuickLocatorCard> {
                             foregroundColor: AppColors.textSecondary,
                             side: const BorderSide(color: Color(0xFFCBD5E1)),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
                           onPressed: () {
                             setState(() => _showRawDebug = !_showRawDebug);

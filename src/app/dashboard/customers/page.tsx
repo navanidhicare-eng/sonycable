@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PlusCircle, Search, Loader2, Upload, RefreshCw, Pencil, Trash2, ChevronLeft, ChevronRight, MapPin, Eye, FileDown, QrCode } from "lucide-react";
+import { PlusCircle, Search, Loader2, Upload, RefreshCw, Pencil, Trash2, ChevronLeft, ChevronRight, MapPin, Eye, FileDown, QrCode, Share2 } from "lucide-react";
 import Link from "next/link";
 import { db } from "@/lib/firebase";
 import { collection, onSnapshot, query, where, Timestamp, writeBatch, doc, getDocs, deleteDoc } from "firebase/firestore";
@@ -58,11 +58,23 @@ export default function CustomersPage() {
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isGeneratingStickers, setIsGeneratingStickers] = useState(false);
+  const [bankPayLinkReady, setBankPayLinkReady] = useState(false);
 
   // ── Firestore listener ─────────────────────────────────────────────────────
   useEffect(() => {
     if (authLoading) return;
     if (!user) { setLoading(false); return; }
+    const unsubTenant = onSnapshot(doc(db, "tenants", user.uid), (snap) => {
+      if (!snap.exists()) {
+        setBankPayLinkReady(false);
+        return;
+      }
+      const d = snap.data() || {};
+      const vendorId = String(d.cashfreeVendorId || "").trim();
+      const kyc = String(d.vendorKycStatus || "").trim().toUpperCase();
+      const enabled = d.onlineCollectionEnabled !== false;
+      setBankPayLinkReady(Boolean(vendorId && kyc === "ACTIVE" && enabled));
+    });
     const unsub = onSnapshot(
       query(collection(db, "customers"), where("userId", "==", user.uid)),
       (snap) => {
@@ -83,7 +95,10 @@ export default function CustomersPage() {
         setLoading(false);
       }
     );
-    return () => unsub();
+    return () => {
+      unsubTenant();
+      unsub();
+    };
   }, [user, authLoading, toast]);
 
   // ── Cascading filter options ───────────────────────────────────────────────
@@ -362,6 +377,24 @@ export default function CustomersPage() {
     }
   };
 
+  const handleSharePaymentLink = async (c: Customer) => {
+    const payUrl = `https://cablekhata.navanidhi.org/pay?id=${encodeURIComponent(c.id)}`;
+    try {
+      await navigator.clipboard.writeText(payUrl);
+    } catch {}
+    const digits = (c.mobile || "").replace(/\D/g, "").slice(-10);
+    if (digits.length === 10) {
+      const msg = encodeURIComponent(
+        `Namaskaram ${c.name}, pay your Cable TV bill online using your personal link:\n${payUrl}`
+      );
+      window.open(`https://wa.me/91${digits}?text=${msg}`, "_blank", "noopener,noreferrer");
+    }
+    toast({
+      title: "Payment Link Shared",
+      description: `Copied link for ${c.name}${digits.length === 10 ? " & opened WhatsApp." : "."}`,
+    });
+  };
+
   const openDeleteDialog = (c: Customer) => { setCustomerToDelete(c); setIsDeleteDialogOpen(true); };
   const handleDeleteCustomer = async () => {
     if (!customerToDelete) return;
@@ -590,6 +623,17 @@ export default function CustomersPage() {
                             <TableCell className="text-xs">{formatDate(c.lastRechargeDate)}</TableCell>
                             <TableCell>
                               <div className="flex items-center justify-end gap-0.5">
+                                {bankPayLinkReady && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-7 w-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                    title="Share Payment Link (WhatsApp)"
+                                    onClick={() => handleSharePaymentLink(c)}
+                                  >
+                                    <Share2 className="h-3.5 w-3.5" />
+                                  </Button>
+                                )}
                                 <Button
                                   variant="ghost"
                                   size="icon"

@@ -28,6 +28,18 @@ export function getOtpSecret(): string {
   return secret;
 }
 
+export function getBankChangeOtpSecret(): string {
+  const secret =
+    process.env.OTP_SECRET?.trim() ||
+    process.env.NXT_CONFIG_SECRET?.trim() ||
+    process.env.CASHFREE_SECRET_KEY?.trim() ||
+    "";
+  if (!secret) {
+    throw new Error("Server OTP secret is not configured.");
+  }
+  return secret;
+}
+
 export function hashOtp(email: string, otp: string, secret: string): string {
   return crypto
     .createHmac("sha256", secret)

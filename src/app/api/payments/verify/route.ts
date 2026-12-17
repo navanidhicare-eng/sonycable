@@ -3,6 +3,7 @@ import { getAdminDb } from "@/lib/firebase-admin";
 import { PaymentGatewayFactory } from "@/lib/payments/gateway-factory";
 import { resolveAuthoritativeRechargePackage } from "@/lib/payments/intent-validator";
 import { recordVerifiedGatewayPayment } from "@/lib/payments/ledger-recorder";
+import { reconcileEasySplitOrder } from "@/lib/payments/reconcile-order";
 import { executeSelfRechargeFulfillment } from "@/lib/payments/self-recharge";
 import { PaymentProviderName, PaymentValidationError } from "@/lib/payments/types";
 import { logSystemEvent } from "@/lib/system-logger";
@@ -12,12 +13,54 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const providerRaw = (body?.provider || "").toString().trim().toLowerCase();
     const customerDocId = (body?.customerDocId || "").toString().trim();
+    const orderIdRaw = String(body?.orderId || body?.razorpay_order_id || "").trim();
 
     if (!customerDocId) {
       return NextResponse.json({ error: "Customer ID is required." }, { status: 400 });
     }
 
     const adminDb = getAdminDb();
+
+    // Easy Split orders use master Cashfree keys + monotonic state machine
+    if (orderIdRaw) {
+      const preIntentSnap = await adminDb
+        .collection("payment_intents")
+        .doc(orderIdRaw)
+        .get()
+        .catch(() => null);
+      if (
+        preIntentSnap?.exists &&
+        preIntentSnap.data()?.splitMode === "easy_split" &&
+        String(preIntentSnap.data()?.customerDocId || "") === customerDocId
+      ) {
+        const outcome = await reconcileEasySplitOrder(orderIdRaw, "checkout_verify");
+        if (outcome.status === "FAILED") {
+          return NextResponse.json(
+            { error: "Order payment was cancelled or expired." },
+            { status: 400 }
+          );
+        }
+        if (outcome.status !== "PAID" && outcome.status !== "SETTLED") {
+          return NextResponse.json(
+            { error: `Order payment status is "${outcome.status}".` },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json({
+          success: true,
+          provider: "cashfree",
+          paymentId: outcome.paymentId,
+          orderId: outcome.orderId,
+          alreadyRecorded: outcome.alreadyPaid,
+          newBalance: outcome.newBalance,
+          amountPaid: outcome.amountPaid,
+          nxtActivated: outcome.nxtActivated,
+          nxtMessage: outcome.nxtMessage,
+          validity: outcome.validity,
+        });
+      }
+    }
+
     const custSnap = await adminDb.collection("customers").doc(customerDocId).get();
     const custData = custSnap.data();
     const adminId = custSnap.exists

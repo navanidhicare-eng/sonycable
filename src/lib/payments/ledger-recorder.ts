@@ -9,6 +9,12 @@ export interface RecordGatewayPaymentParams {
   amountInRupees: number;
   method: string;
   source: "checkout_verify" | "webhook";
+  splitBreakdown?: {
+    grossAmount: number;
+    platformCommission: number;
+    operatorShare: number;
+    vendorId?: string;
+  };
 }
 
 export interface RecordGatewayPaymentResult {
@@ -28,7 +34,7 @@ export interface RecordGatewayPaymentResult {
 export async function recordVerifiedGatewayPayment(
   params: RecordGatewayPaymentParams
 ): Promise<RecordGatewayPaymentResult> {
-  const { provider, paymentId, orderId, customerDocId, amountInRupees, method, source } = params;
+  const { provider, paymentId, orderId, customerDocId, amountInRupees, method, source, splitBreakdown } = params;
 
   if (!paymentId || !customerDocId || !Number.isFinite(amountInRupees) || amountInRupees <= 0) {
     throw new PaymentValidationError("Invalid payment parameters for ledger recording.", 400);
@@ -88,6 +94,15 @@ export async function recordVerifiedGatewayPayment(
       gatewayPaymentId: paymentId,
       gatewayOrderId: orderId,
       verifiedVia: source,
+      ...(splitBreakdown
+        ? {
+            splitMode: "easy_split",
+            grossAmount: splitBreakdown.grossAmount,
+            platformCommission: splitBreakdown.platformCommission,
+            operatorShare: splitBreakdown.operatorShare,
+            vendorId: splitBreakdown.vendorId || "",
+          }
+        : {}),
     });
 
     return {

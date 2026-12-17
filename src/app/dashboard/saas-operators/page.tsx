@@ -47,6 +47,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import SuperAdminCommissionControls from "@/components/SuperAdminCommissionControls";
+import SuperAdminBankApprovals from "@/components/SuperAdminBankApprovals";
+
+interface CommissionOverride {
+  feeType: "PERCENTAGE" | "FLAT";
+  feeValue: number;
+  passPgFeesToVendor?: boolean;
+}
 
 interface TenantDoc {
   id: string;
@@ -60,6 +68,10 @@ interface TenantDoc {
   status: string;
   expiresAt: Date | null;
   createdAt: Date | null;
+  cashfreeVendorId?: string;
+  vendorKycStatus?: string;
+  bankMasked?: string;
+  commissionOverride?: CommissionOverride | null;
 }
 
 interface OperatorPaymentItem {
@@ -95,7 +107,7 @@ function parseTs(val: any): Date | null {
 }
 
 export default function SaasOperatorsPage() {
-  const { userRole, loading: authLoading } = useAuth();
+  const { user, userRole, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const [tenants, setTenants] = useState<TenantDoc[]>([]);
   const [loading, setLoading] = useState(true);
@@ -110,9 +122,17 @@ export default function SaasOperatorsPage() {
   const [selectedOperator, setSelectedOperator] = useState<TenantDoc | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [operatorDetails, setOperatorDetails] = useState<OperatorDetailsData | null>(null);
+  const [globalCommission, setGlobalCommission] = useState<{ feeType: "PERCENTAGE" | "FLAT"; feeValue: number } | null>(null);
+  const [overrideType, setOverrideType] = useState<"PERCENTAGE" | "FLAT">("PERCENTAGE");
+  const [overrideValue, setOverrideValue] = useState("0");
+  const [savingOverride, setSavingOverride] = useState(false);
 
   async function openOperatorDetails(t: TenantDoc) {
     setSelectedOperator(t);
+    setOverrideType(t.commissionOverride?.feeType || globalCommission?.feeType || "PERCENTAGE");
+    setOverrideValue(
+      String(t.commissionOverride?.feeValue ?? globalCommission?.feeValue ?? 0)
+    );
     setDetailsLoading(true);
     setOperatorDetails(null);
     try {
@@ -272,6 +292,17 @@ export default function SaasOperatorsPage() {
             status: (data.status || "trial").toString(),
             expiresAt: validUntil || trialEndsAt,
             createdAt: parseTs(data.createdAt),
+            cashfreeVendorId: data.cashfreeVendorId ? String(data.cashfreeVendorId) : "",
+            vendorKycStatus: data.vendorKycStatus ? String(data.vendorKycStatus) : "",
+            bankMasked: data.bankMasked ? String(data.bankMasked) : "",
+            commissionOverride:
+              data.commissionOverride && data.commissionOverride.feeType
+                ? {
+                    feeType: data.commissionOverride.feeType === "FLAT" ? "FLAT" : "PERCENTAGE",
+                    feeValue: Number(data.commissionOverride.feeValue ?? 0),
+                    passPgFeesToVendor: Boolean(data.commissionOverride.passPgFeesToVendor),
+                  }
+                : null,
           };
         });
         list.sort((a, b) => {
@@ -349,6 +380,64 @@ export default function SaasOperatorsPage() {
       });
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function saveOperatorCommissionOverride(clear = false) {
+    if (!user || !selectedOperator) return;
+    const numericVal = Number(overrideValue);
+    if (!clear && (!Number.isFinite(numericVal) || numericVal < 0)) {
+      toast({ variant: "destructive", title: "Invalid Fee", description: "Fee must be 0 or higher." });
+      return;
+    }
+    setSavingOverride(true);
+    try {
+      const token = await user.getIdToken();
+      const targetId = selectedOperator.id;
+      const res = await fetch("/api/admin/commission", {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(
+          clear
+            ? { scope: "operator", adminId: targetId, clearOverride: true }
+            : {
+                scope: "operator",
+                adminId: targetId,
+                feeType: overrideType,
+                feeValue: numericVal,
+                passPgFeesToVendor: false,
+              }
+        ),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Update failed");
+      setSelectedOperator((prev) =>
+        prev
+          ? {
+              ...prev,
+              commissionOverride: data.commissionOverride || null,
+            }
+          : null
+      );
+      toast({
+        title: clear ? "Override Cleared" : "Custom Rate Saved",
+        description: clear
+          ? `${selectedOperator.businessName} now uses the global commission rate.`
+          : `${selectedOperator.businessName} commission set to ${
+              overrideType === "PERCENTAGE" ? `${numericVal}%` : `₹${numericVal} flat`
+            }.`,
+      });
+    } catch (err: any) {
+      toast({
+        variant: "destructive",
+        title: "Commission Update Failed",
+        description: err?.message || "Could not update operator rate.",
+      });
+    } finally {
+      setSavingOverride(false);
     }
   }
 
@@ -541,6 +630,10 @@ export default function SaasOperatorsPage() {
         </CardContent>
       </Card>
 
+      <SuperAdminCommissionControls onGlobalConfigLoaded={setGlobalCommission} />
+
+      <SuperAdminBankApprovals />
+
       {/* Search */}
       <div className="relative max-w-md">
         <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
@@ -601,6 +694,26 @@ export default function SaasOperatorsPage() {
                       <Badge variant="secondary" className="text-[10px] uppercase">
                         Plan: {t.plan}
                       </Badge>
+                      {t.vendorKycStatus && (
+                        <Badge
+                          variant="outline"
+                          className={`text-[10px] uppercase ${
+                            t.vendorKycStatus === "ACTIVE"
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-amber-50 text-amber-800 border-amber-200"
+                          }`}
+                        >
+                          Payout: {t.vendorKycStatus}
+                        </Badge>
+                      )}
+                      {t.commissionOverride && (
+                        <Badge variant="outline" className="bg-violet-50 text-violet-700 border-violet-200 text-[10px]">
+                          Fee:{" "}
+                          {t.commissionOverride.feeType === "PERCENTAGE"
+                            ? `${t.commissionOverride.feeValue}%`
+                            : `₹${t.commissionOverride.feeValue}`}
+                        </Badge>
+                      )}
                     </div>
                     <p className="text-xs text-slate-600">
                       Owner: <span className="font-semibold">{t.ownerName}</span>
@@ -804,6 +917,78 @@ export default function SaasOperatorsPage() {
                       <div className="text-[10px] text-emerald-700 mt-0.5">
                         {operatorDetails.payments.length} payment(s)
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Cashfree Easy Split & Per-Operator Commission Override */}
+                  <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-xs font-bold uppercase tracking-wide text-slate-700">
+                          Easy Split Payout &amp; Commission Override
+                        </h4>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {selectedOperator.cashfreeVendorId
+                            ? `Vendor: ${selectedOperator.cashfreeVendorId} • Bank: ${selectedOperator.bankMasked || "Configured"} • Status: ${selectedOperator.vendorKycStatus || "IN_PROGRESS"}`
+                            : "Operator has not onboarded Cashfree Easy Split bank yet."}
+                        </p>
+                      </div>
+                      <Badge
+                        variant="outline"
+                        className={
+                          selectedOperator.commissionOverride
+                            ? "bg-violet-50 text-violet-700 border-violet-200 text-[10px]"
+                            : "bg-white text-slate-600 border-slate-200 text-[10px]"
+                        }
+                      >
+                        {selectedOperator.commissionOverride
+                          ? `Override: ${
+                              selectedOperator.commissionOverride.feeType === "PERCENTAGE"
+                                ? `${selectedOperator.commissionOverride.feeValue}%`
+                                : `₹${selectedOperator.commissionOverride.feeValue} flat`
+                            }`
+                          : "Using Global Default"}
+                      </Badge>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
+                      <select
+                        value={overrideType}
+                        onChange={(e) => setOverrideType(e.target.value === "FLAT" ? "FLAT" : "PERCENTAGE")}
+                        className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold"
+                      >
+                        <option value="PERCENTAGE">Percentage (%)</option>
+                        <option value="FLAT">Flat (₹ / Txn)</option>
+                      </select>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={overrideValue}
+                        onChange={(e) => setOverrideValue(e.target.value)}
+                        placeholder="0"
+                        className="h-9 bg-white text-xs"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={savingOverride}
+                        onClick={() => saveOperatorCommissionOverride(false)}
+                        className="h-9 bg-[#0F2A44] hover:bg-[#0F2A44]/90 text-white text-xs"
+                      >
+                        {savingOverride ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : null}
+                        Set Custom Rate
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={savingOverride || !selectedOperator.commissionOverride}
+                        onClick={() => saveOperatorCommissionOverride(true)}
+                        className="h-9 text-xs"
+                      >
+                        Reset to Global
+                      </Button>
                     </div>
                   </div>
 

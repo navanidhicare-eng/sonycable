@@ -46,6 +46,29 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
             ? Customer.fromFirestore(snapshot.data!)
             : widget.customer;
 
+        final resolvedAdminId =
+            cust.adminId.isNotEmpty ? cust.adminId : widget.operatorUid;
+
+        return StreamBuilder<DocumentSnapshot>(
+          stream: resolvedAdminId.isNotEmpty
+              ? FirebaseFirestore.instance
+                  .collection('tenants')
+                  .doc(resolvedAdminId)
+                  .snapshots()
+              : const Stream.empty(),
+          builder: (context, tenantSnap) {
+            final tData = (tenantSnap.hasData && tenantSnap.data!.exists)
+                ? tenantSnap.data!.data() as Map<String, dynamic>?
+                : null;
+            final hasVendor =
+                (tData?['cashfreeVendorId'] ?? '').toString().trim().isNotEmpty;
+            final bool isPayLinkReady = tData != null && hasVendor
+                ? WhatsAppService.isBankPayoutReady(tData)
+                : WhatsAppService.hasPaymentGateway;
+            if (tData != null && hasVendor) {
+              WhatsAppService.hasPaymentGateway = isPayLinkReady;
+            }
+
         final currency = NumberFormat('#,##,###');
         final hasRecharge = cust.expiryDate != null;
         final expStr = hasRecharge
@@ -539,26 +562,93 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 ),
                 const SizedBox(height: 8),
 
-                if (WhatsAppService.isCustomerPayLinkEnabled()) ...[
-                  _buildActionButton(
-                    title: "Send Payment Link (WhatsApp)",
-                    subtitle: "Share customer's personal online pay link",
-                    icon: Icons.send_to_mobile_rounded,
-                    iconColor: const Color(0xFF16A34A),
-                    bgColor: const Color(0xFFF0FDF4),
-                    borderColor: const Color(0xFFBBF7D0),
-                    onTap: () async {
-                      final msg = WhatsAppService.getPayLinkMessage(
-                        customerName: cust.name,
-                        customerId: cust.displayId,
-                        customerDocId: cust.id,
-                        balanceAmount: cust.balanceAmount,
-                      );
-                      await WhatsAppService.sendWhatsApp(
-                        mobile: cust.mobile,
-                        message: msg,
-                      );
-                    },
+                if (isPayLinkReady) ...[
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDF4),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            borderRadius: const BorderRadius.horizontal(
+                              left: Radius.circular(14),
+                            ),
+                            onTap: () async {
+                              final msg = WhatsAppService.getPayLinkMessage(
+                                customerName: cust.name,
+                                customerId: cust.displayId,
+                                customerDocId: cust.id,
+                                balanceAmount: cust.balanceAmount,
+                              );
+                              await WhatsAppService.sendWhatsApp(
+                                mobile: cust.mobile,
+                                message: msg,
+                              );
+                            },
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.send_to_mobile_rounded,
+                                    color: Color(0xFF16A34A),
+                                    size: 20,
+                                  ),
+                                  SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          "Share Payment Link (WhatsApp)",
+                                          style: TextStyle(
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                        Text(
+                                          "Send customer's personal online pay link",
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: "Copy Payment Link",
+                          icon: const Icon(
+                            Icons.copy_rounded,
+                            size: 18,
+                            color: Color(0xFF15803D),
+                          ),
+                          onPressed: () async {
+                            final url = WhatsAppService.getCustomerPayUrl(cust.id);
+                            await Clipboard.setData(ClipboardData(text: url));
+                            if (context.mounted) {
+                              AppFeedback.success(
+                                context,
+                                "Payment link copied for ${cust.name}",
+                              );
+                            }
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -631,6 +721,25 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                           ? cust.stbId!
                           : (cust.gtplId?.isNotEmpty == true ? cust.gtplId! : '');
                       NxtDigitalModals.showRetrackModal(
+                        context,
+                        deviceId: targetId,
+                        customerName: cust.name,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  _buildActionButton(
+                    title: "Send Payment OSD on TV",
+                    subtitle: "Show pay subscription reminder directly on subscriber TV",
+                    icon: Icons.tv_rounded,
+                    iconColor: const Color(0xFFEA580C),
+                    bgColor: const Color(0xFFFFF7ED),
+                    borderColor: const Color(0xFFFED7AA),
+                    onTap: () {
+                      final targetId = cust.stbId?.isNotEmpty == true
+                          ? cust.stbId!
+                          : (cust.gtplId?.isNotEmpty == true ? cust.gtplId! : '');
+                      NxtDigitalModals.showOsdModal(
                         context,
                         deviceId: targetId,
                         customerName: cust.name,
@@ -778,6 +887,8 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
               ],
             ),
           ),
+        );
+          },
         );
       },
     );

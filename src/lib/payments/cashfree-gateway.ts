@@ -1,3 +1,5 @@
+import { ensureCashfreeReturnUrl } from "../cashfree/easy-split-client";
+import { verifyCashfreeRawWebhook } from "./webhook-processor";
 import {
   BasePaymentGateway,
   CreateOrderInput,
@@ -71,7 +73,10 @@ export class CashfreeGateway extends BasePaymentGateway {
     const customPath = input.returnPath
       ? `${input.returnPath}${input.returnPath.includes("?") ? "&" : "?"}order_id=${encodeURIComponent(orderId)}`
       : defaultPath;
-    const returnUrl = `${input.returnBaseUrl}${customPath}`;
+    const returnUrl = ensureCashfreeReturnUrl(
+      `${input.returnBaseUrl}${customPath}`,
+      environment
+    );
 
     const res = await fetch(`${baseUrl}/orders`, {
       method: "POST",
@@ -183,13 +188,15 @@ export class CashfreeGateway extends BasePaymentGateway {
       throw new PaymentValidationError("Cashfree webhook secret is not configured.", 500);
     }
 
-    // Cashfree v3 webhook signature = Base64(HMAC-SHA256(timestamp + rawBody, secret))
-    const signedPayload = `${timestamp}${rawBody}`;
-    const signatureValid =
-      Boolean(timestamp) &&
-      candidateSecrets.some((sec) => this.verifyHmac(signedPayload, signature, sec, "base64"));
-    if (!signatureValid) {
-      throw new PaymentValidationError("Invalid Cashfree webhook signature.", 400);
+    // Cashfree v3 webhook signature = Base64(HMAC-SHA256(timestamp + rawBody, secret)) + 5-min replay check
+    const sigCheck = verifyCashfreeRawWebhook({
+      rawBody,
+      signature,
+      timestamp,
+      candidateSecrets,
+    });
+    if (!sigCheck.valid) {
+      throw new PaymentValidationError(sigCheck.reason || "Invalid Cashfree webhook signature.", 400);
     }
 
     const event = JSON.parse(rawBody);

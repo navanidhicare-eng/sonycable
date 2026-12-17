@@ -7,13 +7,22 @@ class WhatsAppService {
   static String businessName = 'SONY CABLE & DTH SERVICE';
   static bool hasPaymentGateway = false;
 
-  /// Visible for operators who configured their Payment Gateway (or Sony Cable).
-  static bool isCustomerPayLinkEnabled([String? customBusinessName]) {
-    if (hasPaymentGateway) return true;
-    final name = (customBusinessName != null && customBusinessName.isNotEmpty)
-        ? customBusinessName
-        : businessName;
-    return name.toUpperCase().contains('SONY CABLE');
+  /// Bank details are ready when Easy Split Vendor is onboarded, ACTIVE, and not paused.
+  static bool isBankPayoutReady(Map<String, dynamic>? tenantData) {
+    if (tenantData == null) return false;
+    final vendorId = (tenantData['cashfreeVendorId'] ?? '').toString().trim();
+    final kycStatus = (tenantData['vendorKycStatus'] ?? '').toString().trim().toUpperCase();
+    final enabled = tenantData['onlineCollectionEnabled'] != false;
+    return vendorId.isNotEmpty && kycStatus == 'ACTIVE' && enabled;
+  }
+
+  /// Visible ONLY when operator's bank payout KYC is verified ACTIVE (or legacy PG active).
+  static bool isCustomerPayLinkEnabled([String? _]) {
+    return hasPaymentGateway;
+  }
+
+  static String getCustomerPayUrl(String customerDocId) {
+    return '$publicBaseUrl/pay?id=$customerDocId';
   }
 
   static String cleanMobile(String mobile) {

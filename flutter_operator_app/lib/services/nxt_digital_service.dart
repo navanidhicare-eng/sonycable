@@ -450,8 +450,45 @@ class NxtDigitalService {
     return loginRes.isSuccess;
   }
 
+  static const String osdAvoidDisconnectionTemplate = 'OSD_AVOID_DISC';
+  static const String osdAvoidDisconnectionText =
+      'Dear Subscriber, pay your subscription immediately to avoid disconnection';
+
   /// 1-Click STB Refresh (Retrack API)
-  static Future<NxtRetrackResult> retrackStb(String deviceId) async {
+  static Future<NxtRetrackResult> retrackStb(String deviceId) {
+    return _executeHardwareAction(
+      deviceId: deviceId,
+      endpoint: '/lco/v1/hardware/retrack',
+      body: {'deviceid': deviceId.trim()},
+      successMessage:
+          "STB Refresh Command Sent Successfully!\nActivation signal fired to customer TV box.",
+    );
+  }
+
+  /// Send On-Screen Display (OSD) payment reminder directly to subscriber TV box
+  static Future<NxtRetrackResult> sendOsdStb(
+    String deviceId, {
+    String messageTemplate = osdAvoidDisconnectionTemplate,
+  }) {
+    final cleanId = deviceId.trim();
+    return _executeHardwareAction(
+      deviceId: cleanId,
+      endpoint: '/lco/v1/hardware/osd',
+      body: {
+        'customerno': cleanId,
+        'messagetemplate': messageTemplate,
+      },
+      successMessage:
+          "OSD Sent to TV Box!\n\"$osdAvoidDisconnectionText\" will appear on the TV screen.",
+    );
+  }
+
+  static Future<NxtRetrackResult> _executeHardwareAction({
+    required String deviceId,
+    required String endpoint,
+    required Map<String, dynamic> body,
+    required String successMessage,
+  }) async {
     final cleanId = deviceId.trim();
     if (cleanId.isEmpty) {
       return NxtRetrackResult(
@@ -479,12 +516,12 @@ class NxtDigitalService {
 
     try {
       final res = await _sendRequest(
-        endpoint: '/lco/v1/hardware/retrack',
+        endpoint: endpoint,
         method: 'POST',
         headers: {
           if (_cachedSessionCookie != null) 'Cookie': _cachedSessionCookie!,
         },
-        body: {'deviceid': cleanId},
+        body: body,
         isFormData: true,
       );
 
@@ -497,7 +534,12 @@ class NxtDigitalService {
         _cachedSessionCookie = null;
         final relogin = await login();
         if (relogin.isSuccess) {
-          return await retrackStb(cleanId);
+          return await _executeHardwareAction(
+            deviceId: cleanId,
+            endpoint: endpoint,
+            body: body,
+            successMessage: successMessage,
+          );
         } else {
           return NxtRetrackResult(
             isSuccess: false,
@@ -515,34 +557,37 @@ class NxtDigitalService {
         json = jsonDecode(rawText) as Map<String, dynamic>;
       } catch (_) {}
 
-      // Case 1: Success
-      if (json['status'] == 'SUCCESS' || json.containsKey('success')) {
-        final txId = json['success']?.toString() ?? 'OK';
+      final rawError = json['error']?.toString().trim();
+      if (rawError != null && rawError.isNotEmpty) {
+        final errCode = json['errorcode']?.toString();
+
+        String friendlyMessage = rawError;
+        if (rawError.toLowerCase().contains("invalid customer")) {
+          friendlyMessage =
+              "Box Not Mapped: This STB/VC ($cleanId) does not belong to your NXT Digital operator account.";
+        }
+
         return NxtRetrackResult(
-          isSuccess: true,
-          transactionId: txId,
-          message: "STB Refresh Command Sent Successfully!\nActivation signal fired to customer TV box.",
+          isSuccess: false,
+          message: friendlyMessage,
+          error: rawError,
+          errorCode: errCode,
           latencyMs: latency,
           rawResponse: rawText,
           statusCode: status,
         );
       }
 
-      // Case 2: Server-side Error (e.g. Invalid Customer No, Not Mapped)
-      if (json.containsKey('error')) {
-        final errStr = json['error']?.toString() ?? "Unknown error";
-        final errCode = json['errorcode']?.toString();
-
-        String friendlyMessage = errStr;
-        if (errStr.toLowerCase().contains("invalid customer")) {
-          friendlyMessage = "Box Not Mapped: This STB/VC ($cleanId) does not belong to your NXT Digital operator account.";
-        }
-
+      final statusStr = json['status']?.toString().toUpperCase();
+      if (statusStr == 'SUCCESS' ||
+          json.containsKey('success') ||
+          (status == 200 && json['message'] != null)) {
+        final txId =
+            json['success']?.toString() ?? json['message']?.toString() ?? 'OK';
         return NxtRetrackResult(
-          isSuccess: false,
-          message: friendlyMessage,
-          error: errStr,
-          errorCode: errCode,
+          isSuccess: true,
+          transactionId: txId,
+          message: successMessage,
           latencyMs: latency,
           rawResponse: rawText,
           statusCode: status,

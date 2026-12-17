@@ -619,13 +619,17 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                                 )
                                               : const Row(
                                                   mainAxisAlignment: MainAxisAlignment.center,
+                                                  mainAxisSize: MainAxisSize.min,
                                                   children: [
-                                                    Text(
-                                                      "Login to Dashboard",
-                                                      style: TextStyle(
-                                                        fontSize: 15.5,
-                                                        fontWeight: FontWeight.w800,
-                                                        letterSpacing: 0.1,
+                                                    Flexible(
+                                                      child: Text(
+                                                        "Login to Dashboard",
+                                                        overflow: TextOverflow.ellipsis,
+                                                        style: TextStyle(
+                                                          fontSize: 15.5,
+                                                          fontWeight: FontWeight.w800,
+                                                          letterSpacing: 0.1,
+                                                        ),
                                                       ),
                                                     ),
                                                     SizedBox(width: 8),

@@ -8,6 +8,7 @@ import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_feedback.dart';
+import '../widgets/nxt_digital_modals.dart';
 
 class CustomerLedgerScreen extends StatefulWidget {
   final Customer? initialCustomer;
@@ -940,24 +941,66 @@ $ledgerLink
                       ),
                       const SizedBox(height: 10),
 
-                      // Share Ledger Button
-                      SizedBox(
-                        width: double.infinity,
-                        height: 38,
-                        child: ElevatedButton.icon(
-                          icon: const Icon(Icons.share_rounded, size: 16),
-                          label: const Text(
-                            "Send Passbook Link to Customer WhatsApp",
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      // Share Ledger & Payment OSD Action Row
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 38,
+                              child: ElevatedButton.icon(
+                                icon: const Icon(Icons.share_rounded, size: 15),
+                                label: const Text(
+                                  "Share WhatsApp",
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                                ),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: const Color(0xFF25D366),
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                ),
+                                onPressed: _sharePassbookWhatsApp,
+                              ),
+                            ),
                           ),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF25D366),
-                            foregroundColor: Colors.white,
-                            elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          ),
-                          onPressed: _sharePassbookWhatsApp,
-                        ),
+                          if (!c.isDthCustomer) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: SizedBox(
+                                height: 38,
+                                child: ElevatedButton.icon(
+                                  icon: const Icon(Icons.tv_rounded, size: 15),
+                                  label: const Text(
+                                    "Payment OSD on TV",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                                  ),
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFFEA580C),
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  onPressed: () {
+                                    final targetId = c.stbId?.isNotEmpty == true
+                                        ? c.stbId!
+                                        : (c.gtplId?.isNotEmpty == true ? c.gtplId! : '');
+                                    NxtDigitalModals.showOsdModal(
+                                      context,
+                                      deviceId: targetId,
+                                      customerName: c.name,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ],
                   ),

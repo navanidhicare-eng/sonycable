@@ -30,21 +30,21 @@ async function run() {
   const snap = await getDoc(ref);
   console.log('Current Firestore config:', snap.data());
   await setDoc(ref, {
-    version: '1.0.37',
-    latestVersion: '1.0.37',
-    buildNumber: 2039,
-    apkUrl: 'https://sony.navanidhi.org/downloads/SonyCable_Operator.apk',
+    version: '1.0.38',
+    latestVersion: '1.0.38',
+    buildNumber: 2040,
+    apkUrl: 'https://cablekhata.navanidhi.org/downloads/SonyCable_Operator.apk',
     releaseNotes:
-      '• Cleaner, consistent font and responsive layout across all phone sizes\n' +
-      '• Simplified 4-tab bottom bar (Dashboard, Customers, Reminders, Collections)\n' +
-      '• New top status alerts and modern confirmation dialogs\n' +
-      '• Bigger, smoother Package, Line, and NXT Digital Pack picker\n' +
-      '• Added 6-digit Email OTP signup verification & stricter account isolation\n' +
-      '• Added live app version display in Menu and Profile',
+      '• Direct Bank Payouts (Easy Split): Self-onboard Bank & PAN in Profile without needing a website or PG account\n' +
+      '• Online Bank Payouts Clarity: Track Settled to Bank vs Pending Settlement amounts, split fees & UTRs\n' +
+      '• Customer Share Payment Link: Automatically unlocked under Customers once bank KYC is ACTIVE\n' +
+      '• Locked 2-Step Bank Change Security: Protected by Email OTP + Super-Admin verification\n' +
+      '• 1-Click Payment Reminder OSD on TV directly from Customer Profile & Passbook Ledger\n' +
+      '• Sidebar health badge sync & layout refinements',
     mandatory: false,
     updatedAt: new Date().toISOString()
   }, { merge: true });
-  console.log('Updated app_config/operator_app to 1.0.37+2039 successfully!');
+  console.log('Updated app_config/operator_app to 1.0.38+2040 successfully!');
   process.exit(0);
 }
 

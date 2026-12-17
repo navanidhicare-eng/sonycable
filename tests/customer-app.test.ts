@@ -250,7 +250,7 @@ test("Per-Tenant Cashfree Webhook: verifies HMAC using operator override secret"
       },
     },
   });
-  const ts = "1700000000";
+  const ts = String(Math.floor(Date.now() / 1000));
   const sig = crypto.createHmac("sha256", tenantSecret).update(`${ts}${payload}`).digest("base64");
   const headers = new Headers({ "x-webhook-timestamp": ts, "x-webhook-signature": sig });
 

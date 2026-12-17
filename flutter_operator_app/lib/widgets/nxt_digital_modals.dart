@@ -243,41 +243,68 @@ class NxtDigitalModals {
     );
   }
 
-  /// 2. 1-Click STB Refresh Execution Dialog
-  static Future<void> showRetrackModal(
-    BuildContext context, {
-    required String deviceId,
-    required String customerName,
-  }) async {
+  static Future<String?> _requireDeviceAndCreds(
+    BuildContext context,
+    String deviceId,
+  ) async {
     final cleanId = deviceId.trim();
     if (cleanId.isEmpty || cleanId == '0' || cleanId.toLowerCase() == 'null') {
       AppFeedback.error(
         context,
         "No valid STB or VC Number assigned to this customer.",
       );
-      return;
+      return null;
     }
 
-    // Check credentials first
     final hasCreds = await NxtDigitalService.hasCredentials();
     if (!hasCreds) {
-      if (!context.mounted) return;
+      if (!context.mounted) return null;
       AppFeedback.warning(
         context,
         "Please add your NXT Digital Username & Password first.",
       );
       await showSettingsModal(context);
-      return;
+      return null;
     }
+    return cleanId;
+  }
 
-    if (!context.mounted) return;
+  /// 2. 1-Click STB Refresh Execution Dialog
+  static Future<void> showRetrackModal(
+    BuildContext context, {
+    required String deviceId,
+    required String customerName,
+  }) async {
+    final cleanId = await _requireDeviceAndCreds(context, deviceId);
+    if (cleanId == null || !context.mounted) return;
 
-    // Show Progress Sheet & Trigger API
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => _RetrackExecutionSheet(
+      builder: (ctx) => _HardwareActionSheet(
+        actionType: _HardwareActionType.retrack,
+        deviceId: cleanId,
+        customerName: customerName,
+      ),
+    );
+  }
+
+  /// 2B. 1-Click Payment Reminder OSD Execution Dialog
+  static Future<void> showOsdModal(
+    BuildContext context, {
+    required String deviceId,
+    required String customerName,
+  }) async {
+    final cleanId = await _requireDeviceAndCreds(context, deviceId);
+    if (cleanId == null || !context.mounted) return;
+
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => _HardwareActionSheet(
+        actionType: _HardwareActionType.osd,
         deviceId: cleanId,
         customerName: customerName,
       ),
@@ -525,34 +552,50 @@ class NxtDigitalModals {
   }
 }
 
-/// Execution Sheet for Retrack with real API state and debug log
-class _RetrackExecutionSheet extends StatefulWidget {
+enum _HardwareActionType { retrack, osd }
+
+/// Execution Sheet for NXT Digital STB commands (Retrack & Payment OSD)
+class _HardwareActionSheet extends StatefulWidget {
+  final _HardwareActionType actionType;
   final String deviceId;
   final String customerName;
 
-  const _RetrackExecutionSheet({
+  const _HardwareActionSheet({
+    required this.actionType,
     required this.deviceId,
     required this.customerName,
   });
 
   @override
-  State<_RetrackExecutionSheet> createState() => _RetrackExecutionSheetState();
+  State<_HardwareActionSheet> createState() => _HardwareActionSheetState();
 }
 
-class _RetrackExecutionSheetState extends State<_RetrackExecutionSheet> {
-  bool _isLoading = true;
+class _HardwareActionSheetState extends State<_HardwareActionSheet> {
+  late bool _isConfirming;
+  bool _isLoading = false;
   NxtRetrackResult? _result;
   bool _showDebugLog = false;
+
+  bool get _isOsd => widget.actionType == _HardwareActionType.osd;
 
   @override
   void initState() {
     super.initState();
-    _executeRetrack();
+    // Show a 1-tap message preview for OSD; execute Retrack immediately as before
+    _isConfirming = _isOsd;
+    if (!_isOsd) {
+      _executeAction();
+    }
   }
 
-  Future<void> _executeRetrack() async {
-    setState(() => _isLoading = true);
-    final res = await NxtDigitalService.retrackStb(widget.deviceId);
+  Future<void> _executeAction() async {
+    setState(() {
+      _isConfirming = false;
+      _isLoading = true;
+    });
+    final res = _isOsd
+        ? await NxtDigitalService.sendOsdStb(widget.deviceId)
+        : await NxtDigitalService.retrackStb(widget.deviceId);
     if (!mounted) return;
 
     setState(() {
@@ -583,7 +626,69 @@ class _RetrackExecutionSheetState extends State<_RetrackExecutionSheet> {
           ),
           const SizedBox(height: 18),
 
-          if (_isLoading) ...[
+          if (_isConfirming) ...[
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: const BoxDecoration(
+                color: Color(0xFFFFF7ED),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.tv_rounded, color: Color(0xFFEA580C), size: 36),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              "Send Payment OSD to TV?",
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              "${widget.customerName} • STB: ${widget.deviceId}",
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F3D75),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Text(
+                NxtDigitalService.osdAvoidDisconnectionText,
+                style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600, height: 1.4),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text("Cancel", style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFEA580C),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: _executeAction,
+                    icon: const Icon(Icons.send_rounded, size: 16),
+                    label: const Text("Send to TV", style: TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ],
+            ),
+          ] else if (_isLoading) ...[
             const SizedBox(height: 20),
             const SizedBox(
               width: 52,
@@ -591,9 +696,9 @@ class _RetrackExecutionSheetState extends State<_RetrackExecutionSheet> {
               child: CircularProgressIndicator(color: AppColors.primary, strokeWidth: 3.5),
             ),
             const SizedBox(height: 20),
-            const Text(
-              "Sending STB Refresh Command...",
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textPrimary),
+            Text(
+              _isOsd ? "Sending OSD Message to TV..." : "Sending STB Refresh Command...",
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textPrimary),
             ),
             const SizedBox(height: 6),
             Text(
@@ -619,7 +724,9 @@ class _RetrackExecutionSheetState extends State<_RetrackExecutionSheet> {
             const SizedBox(height: 16),
 
             Text(
-              _result!.isSuccess ? "STB Refreshed Successfully!" : "Refresh Request Failed",
+              _result!.isSuccess
+                  ? (_isOsd ? "OSD Sent Successfully!" : "STB Refreshed Successfully!")
+                  : (_isOsd ? "OSD Request Failed" : "Refresh Request Failed"),
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 18,
@@ -736,7 +843,7 @@ class _RetrackExecutionSheetState extends State<_RetrackExecutionSheet> {
                   Expanded(
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 13), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
-                      onPressed: _executeRetrack,
+                      onPressed: _executeAction,
                       child: const Text("Retry", style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),

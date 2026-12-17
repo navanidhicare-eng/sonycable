@@ -8,6 +8,24 @@ export interface VerifiedFirebaseUser {
   idToken: string;
 }
 
+export function getTokenProjectMismatchHint(req: NextRequest): string | null {
+  try {
+    const authHeader = req.headers.get("authorization") || "";
+    const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+    const parts = idToken.split(".");
+    if (parts.length !== 3) return null;
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    const tokenAud = String(payload?.aud || "").trim();
+    const serverProject = String(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "").trim();
+    if (tokenAud && serverProject && tokenAud !== serverProject) {
+      return `Firebase project mismatch: app token is for "${tokenAud}", but server is running "${serverProject}". Run Flutter with --dart-define=STAGING=true or Next.js with npm run dev:production.`;
+    }
+  } catch {
+    // ignore malformed JWT diagnostics
+  }
+  return null;
+}
+
 /**
  * Verifies a Firebase Auth Bearer token and loads the user's profile from `users/{uid}`
  * using their own ID token (no Admin SDK required).
@@ -30,16 +48,24 @@ export async function verifyOperatorFirebaseToken(
       signal: AbortSignal.timeout(8000),
     }
   );
-  if (!res.ok) return null;
+  if (!res.ok) {
+    const hint = getTokenProjectMismatchHint(req);
+    if (hint) console.warn(`[Auth 401] ${hint}`);
+    return null;
+  }
   const data = await res.json();
   const uid = data?.users?.[0]?.localId ? String(data.users[0].localId) : "";
   if (!uid) return null;
 
   const uData = await getDocWithIdToken({ collection: "users", docId: uid, idToken });
-  if (!uData) return null;
+  if (!uData) {
+    console.warn(`[Auth 401] users/${uid} profile not found.`);
+    return null;
+  }
 
   const role = String(uData.role || "").trim();
   if (allowedRoles.length > 0 && !allowedRoles.includes(role)) {
+    console.warn(`[Auth 403/401] uid=${uid} has role="${role}", allowed=[${allowedRoles.join(", ")}]`);
     return null;
   }
 
@@ -83,7 +109,7 @@ export function buildCorsHeaders(req: NextRequest): Record<string, string> {
 
   return {
     "Access-Control-Allow-Origin": isAllowed ? origin : "https://cablekhata.navanidhi.org",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     Vary: "Origin",
   };

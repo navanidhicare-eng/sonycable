@@ -148,10 +148,12 @@ function PayContent() {
     isInApp: false,
   });
 
+  // Register Service Worker & capture PWA install prompt
   // Register Service Worker, detect standalone/in-app browser & capture PWA install prompt
   useEffect(() => {
     if (typeof window === "undefined") return;
     if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => { });
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
 
@@ -175,6 +177,7 @@ function PayContent() {
       setShowInstallGuide(false);
     };
     window.addEventListener("beforeinstallprompt", handler);
+    return () => window.removeEventListener("beforeinstallprompt", handler);
     window.addEventListener("appinstalled", installedHandler);
     return () => {
       window.removeEventListener("beforeinstallprompt", handler);
@@ -414,6 +417,10 @@ function PayContent() {
   }, [customer, validAmount]);
 
   const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
     if (installPrompt) {
       installPrompt.prompt();
       const choice = await installPrompt.userChoice;
@@ -452,14 +459,19 @@ function PayContent() {
     setIsProcessing(true);
 
     try {
+      const orderHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      if (customerToken) {
+        orderHeaders["x-customer-token"] = customerToken;
+      }
       const orderRes = await fetch("/api/payments/create-order", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: orderHeaders,
         body: JSON.stringify({
           customerDocId: customer.id,
           amount: validAmount,
           mode: payMode,
           packageId: payMode === "recharge" ? selectedPkgId : undefined,
+          actionToken: customerToken || undefined,
         }),
       });
       const orderData = await orderRes.json();
