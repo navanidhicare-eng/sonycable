@@ -33,6 +33,41 @@ const MIN_AMOUNT = 1;
 const MAX_AMOUNT = 50000;
 const STORAGE_CUSTOMER_KEY = "ck_customer_doc_id";
 const STORAGE_TOKEN_KEY = "ck_customer_token";
+const STORAGE_PENDING_ORDER_KEY = "ck_pending_cashfree_order";
+const PENDING_ORDER_MAX_AGE_MS = 30 * 60 * 1000;
+
+function clearPendingCashfreeOrder() {
+  try {
+    localStorage.removeItem(STORAGE_PENDING_ORDER_KEY);
+  } catch {}
+}
+
+function readPendingCashfreeOrder(customerDocId: string): {
+  orderId: string;
+  mode?: string;
+  packageId?: string;
+} | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_PENDING_ORDER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      !parsed?.orderId ||
+      String(parsed.customerDocId || "") !== customerDocId ||
+      Date.now() - Number(parsed.savedAt || 0) > PENDING_ORDER_MAX_AGE_MS
+    ) {
+      localStorage.removeItem(STORAGE_PENDING_ORDER_KEY);
+      return null;
+    }
+    return {
+      orderId: String(parsed.orderId),
+      mode: parsed.mode ? String(parsed.mode) : undefined,
+      packageId: parsed.packageId ? String(parsed.packageId) : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
 
 interface CustomerRecord {
   id: string;
@@ -123,6 +158,7 @@ function PayContent() {
   const [activeCustomerId, setActiveCustomerId] = useState<string>(urlCustomerParam);
   const [customerToken, setCustomerToken] = useState<string>(urlTokenParam);
   const customerTokenRef = useRef<string>(urlTokenParam);
+  const verifyingOrderRef = useRef<boolean>(false);
   const [needsLookup, setNeedsLookup] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [customer, setCustomer] = useState<CustomerRecord | null>(null);
@@ -221,9 +257,19 @@ function PayContent() {
   }, [urlCustomerParam, urlTokenParam]);
 
   const verifyCashfreeOrder = useCallback(
-    async (orderId: string, customerDocId: string, mode?: string, pkgId?: string) => {
+    async (
+      orderId: string,
+      customerDocId: string,
+      mode?: string,
+      pkgId?: string,
+      options?: { silentIfUnpaid?: boolean }
+    ): Promise<boolean> => {
+      if (verifyingOrderRef.current) return false;
+      verifyingOrderRef.current = true;
       setIsProcessing(true);
-      setPayError(null);
+      if (!options?.silentIfUnpaid) {
+        setPayError(null);
+      }
       try {
         const verifyRes = await fetch("/api/payments/verify", {
           method: "POST",
@@ -238,10 +284,20 @@ function PayContent() {
         });
         const verifyData = await verifyRes.json();
         if (!verifyRes.ok || !verifyData?.success) {
-          setPayError(
-            verifyData?.error || "Payment verification is pending. Please check your passbook."
-          );
+          const errMsg = String(verifyData?.error || "");
+          const isStillUnpaid =
+            /status is "(CREATED|ACTIVE|PENDING)"/i.test(errMsg) ||
+            /cancelled or expired/i.test(errMsg);
+          if (/cancelled or expired/i.test(errMsg)) {
+            clearPendingCashfreeOrder();
+          }
+          if (!options?.silentIfUnpaid || !isStillUnpaid) {
+            setPayError(
+              errMsg || "Payment verification is pending. Please check your passbook."
+            );
+          }
         } else {
+          clearPendingCashfreeOrder();
           setCustomer((prev) => {
             if (!prev) return prev;
             const nextExp = verifyData.validity
@@ -261,15 +317,40 @@ function PayContent() {
             nxtMessage: verifyData.nxtMessage,
             validity: verifyData.validity,
           });
+          return true;
         }
+        return false;
       } catch (e: any) {
-        setPayError(e?.message || "Unable to verify payment right now. Please check your passbook.");
+        if (!options?.silentIfUnpaid) {
+          setPayError(e?.message || "Unable to verify payment right now. Please check your passbook.");
+        }
+        return false;
       } finally {
+        verifyingOrderRef.current = false;
         setIsProcessing(false);
       }
     },
     []
   );
+
+  // When customer switches back from PhonePe / GPay app on mobile, auto-reconcile any pending Cashfree order
+  useEffect(() => {
+    if (!customer?.id || paymentSuccess) return;
+    const handleVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      const pending = readPendingCashfreeOrder(customer.id);
+      if (!pending) return;
+      verifyCashfreeOrder(
+        pending.orderId,
+        customer.id,
+        pending.mode,
+        pending.packageId,
+        { silentIfUnpaid: true }
+      );
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => document.removeEventListener("visibilitychange", handleVisibility);
+  }, [customer?.id, paymentSuccess, verifyCashfreeOrder]);
 
   useEffect(() => {
     let cancelled = false;
@@ -370,6 +451,17 @@ function PayContent() {
             returnModeParam,
             returnPkgParam
           );
+        } else {
+          const pending = readPendingCashfreeOrder(loadedCust.id);
+          if (pending) {
+            await verifyCashfreeOrder(
+              pending.orderId,
+              loadedCust.id,
+              pending.mode,
+              pending.packageId,
+              { silentIfUnpaid: true }
+            );
+          }
         }
       } catch (err) {
         console.error("Error fetching customer:", err);
@@ -493,27 +585,47 @@ function PayContent() {
           mode: orderData.environment === "production" ? "production" : "sandbox",
         });
 
+        try {
+          localStorage.setItem(
+            STORAGE_PENDING_ORDER_KEY,
+            JSON.stringify({
+              orderId: orderData.orderId,
+              customerDocId: customer.id,
+              mode: payMode,
+              packageId: payMode === "recharge" ? selectedPkgId : "",
+              savedAt: Date.now(),
+            })
+          );
+        } catch {}
+
         const result = await cashfree.checkout({
           paymentSessionId: orderData.paymentSessionId,
           redirectTarget: "_modal",
         });
 
         if (result?.error) {
-          setPayError(result.error.message || "Payment was cancelled.");
+          // Verify quietly once in case UPI app completed payment right as user closed modal
+          const confirmed = await verifyCashfreeOrder(
+            orderData.orderId,
+            customer.id,
+            payMode,
+            payMode === "recharge" ? selectedPkgId : undefined,
+            { silentIfUnpaid: true }
+          );
+          if (!confirmed) {
+            setPayError(result.error.message || "Payment was cancelled.");
+          }
           setIsProcessing(false);
           return;
         }
 
-        if (result?.paymentDetails) {
-          await verifyCashfreeOrder(
-            orderData.orderId,
-            customer.id,
-            payMode,
-            payMode === "recharge" ? selectedPkgId : undefined
-          );
-        } else {
-          setIsProcessing(false);
-        }
+        await verifyCashfreeOrder(
+          orderData.orderId,
+          customer.id,
+          payMode,
+          payMode === "recharge" ? selectedPkgId : undefined,
+          { silentIfUnpaid: !result?.paymentDetails }
+        );
         return;
       }
 

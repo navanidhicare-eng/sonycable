@@ -176,7 +176,7 @@ export default function SuperAdminLogMonitor({
     try {
       const [pendingAgg, nxtAgg, errAgg, secAgg] = await Promise.all([
         getCountFromServer(
-          query(collection(db, "pending_nxt_activations"), where("status", "==", "pending"))
+          query(collection(db, "pending_nxt_activations"), where("status", "in", ["pending", "queued"]))
         ),
         getCountFromServer(
           query(collection(db, "nxt_logs"), where("isSuccess", "==", false))

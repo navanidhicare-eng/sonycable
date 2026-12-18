@@ -1,9 +1,10 @@
 import crypto from "crypto";
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { normalizeVendorKycStatus } from "@/lib/cashfree/easy-split-client";
 import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
 import { recordVerifiedGatewayPayment } from "@/lib/payments/ledger-recorder";
 import { canTransitionOrderStatus } from "@/lib/payments/order-state";
+import { runRechargeAndUpdateQueue } from "@/lib/payments/reconcile-order";
 import { PaymentValidationError } from "@/lib/payments/types";
 import { logSystemEvent } from "@/lib/system-logger";
 
@@ -167,26 +168,56 @@ async function handlePaymentSuccessWebhook(event: Record<string, any>) {
     });
   }
 
-  // Enqueue MSO recharge cleanly without blocking Cashfree webhook HTTP < 500ms budget
-  if (packageId && !recorded.alreadyRecorded) {
-    await adminDb
-      .collection("pending_nxt_activations")
-      .doc(recorded.paymentDocId)
-      .set(
-        {
-          adminId: String(intentData?.adminId || ""),
-          customerId: customerDocId,
-          customerName: recorded.customerName,
-          packageId,
-          orderId,
-          amountPaid: recorded.amountPaid,
-          status: "queued",
-          reason: "Payment confirmed via webhook; awaiting MSO box activation.",
-          createdAt: now,
-        },
-        { merge: true }
-      )
-      .catch(() => {});
+  // Enqueue MSO recharge cleanly and execute asynchronously AFTER HTTP 200 OK via Next.js after().
+  // Because `executeSelfRechargeFulfillment` holds an atomic Firestore transaction lock on
+  // `payments/{paymentDocId}`, concurrent browser `/api/payments/verify` calls can never double-recharge.
+  if (packageId) {
+    if (!recorded.alreadyRecorded) {
+      await adminDb
+        .collection("pending_nxt_activations")
+        .doc(recorded.paymentDocId)
+        .set(
+          {
+            adminId: String(intentData?.adminId || ""),
+            customerId: customerDocId,
+            customerName: recorded.customerName,
+            stbId: String(intentData?.stbId || ""),
+            packageId,
+            packageName: String(intentData?.packageName || ""),
+            orderId,
+            amountPaid: recorded.amountPaid,
+            status: "queued",
+            reason: "Payment confirmed via webhook; activating MSO box automatically.",
+            createdAt: now,
+          },
+          { merge: true }
+        )
+        .catch(() => {});
+    }
+
+    const adminId = String(intentData?.adminId || "");
+    const paymentDocId = recorded.paymentDocId;
+    const amountPaid = recorded.amountPaid;
+    try {
+      after(async () => {
+        try {
+          await runRechargeAndUpdateQueue({
+            paymentDocId,
+            customerDocId,
+            packageId,
+            amountPaid,
+            adminId,
+            orderId,
+            cfPaymentId,
+            source: "webhook",
+          });
+        } catch {
+          // Errors already logged inside runRechargeAndUpdateQueue
+        }
+      });
+    } catch {
+      // Safe fallback when invoked outside a Next.js request lifecycle (e.g. unit tests)
+    }
   }
 
   return {

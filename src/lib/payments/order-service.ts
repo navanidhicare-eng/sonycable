@@ -110,6 +110,8 @@ export async function handleCreateOrderRequest(
 
     let amountInRupees: number;
     let returnPath: string | undefined;
+    let packageName = "";
+    const stbId = String(custData.stbId || "").trim();
 
     if (mode === "recharge") {
       if (!packageId) {
@@ -133,6 +135,7 @@ export async function handleCreateOrderRequest(
       }
 
       const pkgPrice = Number(pkgData.packageAmount ?? pkgData.price ?? 0);
+      packageName = String(pkgData.packageName ?? pkgData.name ?? "").trim();
       const quote = computeSelfRechargeQuote(Number(custData.balanceAmount ?? 0), pkgPrice);
       if (quote.payableAmount < 1) {
         return NextResponse.json(
@@ -180,6 +183,8 @@ export async function handleCreateOrderRequest(
     await adminDb.collection("payment_intents").doc(splitOrder.orderId).set({
       customerDocId,
       packageId: mode === "recharge" ? packageId : "",
+      packageName,
+      stbId,
       mode,
       expectedAmount: split.grossAmount,
       grossAmount: split.grossAmount,

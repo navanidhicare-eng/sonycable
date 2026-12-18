@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Megaphone } from "lucide-react";
 import {
   CustomerPromoConfig,
@@ -47,6 +47,7 @@ export function CustomerPromoBanner({
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
+  const touchStartXRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -68,8 +69,17 @@ export function CustomerPromoBanner({
   const safeIndex =
     visibleBanners.length > 0 ? activeIndex % visibleBanners.length : 0;
 
+  const activePosition = config?.bannerPosition || "top";
+  const shouldRenderCarousel =
+    mode === "carousel" && (!position || activePosition === position);
+
   useEffect(() => {
-    if (mode !== "carousel" || paused || visibleBanners.length <= 1 || !config) {
+    if (
+      !shouldRenderCarousel ||
+      paused ||
+      visibleBanners.length <= 1 ||
+      !config
+    ) {
       return;
     }
     const intervalMs = Math.min(15, Math.max(3, config.autoSlideSec || 4)) * 1000;
@@ -77,7 +87,7 @@ export function CustomerPromoBanner({
       setActiveIndex((prev) => (prev + 1) % visibleBanners.length);
     }, intervalMs);
     return () => clearInterval(timer);
-  }, [mode, paused, visibleBanners.length, config]);
+  }, [shouldRenderCarousel, paused, visibleBanners.length, config]);
 
   if (!config?.enabled) return null;
 
@@ -127,64 +137,93 @@ export function CustomerPromoBanner({
   }
 
   // mode === "carousel"
-  const activePosition = config.bannerPosition || "top";
-  if (position && activePosition !== position) return null;
-  if (visibleBanners.length === 0) return null;
-
-  const current = visibleBanners[safeIndex];
-  const hasValidTarget =
-    Boolean(current.targetUrl) && isValidPromoTargetUrl(current.targetUrl || "");
-  const isTelTarget = /^tel:/i.test((current.targetUrl || "").trim());
-
-  const imageNode = (
-    <div className="relative w-full aspect-[16/7] bg-slate-100">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={current.imageUrl}
-        alt={current.title || "Special Offer"}
-        className="w-full h-full object-cover"
-        onError={() =>
-          setBrokenIds((prev) => ({
-            ...prev,
-            [current.id]: true,
-          }))
-        }
-      />
-      <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/60 via-black/20 to-transparent pointer-events-none" />
-      {current.title && (
-        <div className="absolute bottom-2.5 left-3 right-12 pointer-events-none">
-          <p className="text-xs font-bold text-white drop-shadow truncate">
-            {current.title}
-          </p>
-        </div>
-      )}
-      <span className="absolute top-2 right-2 text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/45 text-white/90 backdrop-blur-sm pointer-events-none">
-        Featured
-      </span>
-    </div>
-  );
+  if (!shouldRenderCarousel || visibleBanners.length === 0) return null;
 
   return (
     <section
       aria-label="Promotions and Offers"
       className="relative rounded-2xl overflow-hidden border border-slate-200/80 bg-white shadow-sm"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onTouchStart={() => setPaused(true)}
-      onTouchEnd={() => setPaused(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setPaused(true);
+      }}
+      onPointerLeave={(e) => {
+        if (e.pointerType === "mouse") setPaused(false);
+      }}
+      onTouchStart={(e) => {
+        touchStartXRef.current = e.touches[0]?.clientX ?? null;
+      }}
+      onTouchEnd={(e) => {
+        if (touchStartXRef.current === null || visibleBanners.length <= 1) return;
+        const endX = e.changedTouches[0]?.clientX ?? touchStartXRef.current;
+        const deltaX = endX - touchStartXRef.current;
+        touchStartXRef.current = null;
+        if (Math.abs(deltaX) > 40) {
+          setActiveIndex((prev) =>
+            deltaX < 0
+              ? (prev + 1) % visibleBanners.length
+              : (prev - 1 + visibleBanners.length) % visibleBanners.length
+          );
+        }
+      }}
+      onTouchCancel={() => {
+        touchStartXRef.current = null;
+      }}
     >
-      {hasValidTarget ? (
-        <a
-          href={current.targetUrl}
-          target={isTelTarget ? undefined : "_blank"}
-          rel={isTelTarget ? undefined : "noopener noreferrer"}
-          className="block focus:outline-none focus:ring-2 focus:ring-indigo-500"
-        >
-          {imageNode}
-        </a>
-      ) : (
-        imageNode
-      )}
+      <div
+        className="flex transition-transform duration-500 ease-out"
+        style={{ transform: `translateX(-${safeIndex * 100}%)` }}
+      >
+        {visibleBanners.map((banner) => {
+          const hasValidTarget =
+            Boolean(banner.targetUrl) && isValidPromoTargetUrl(banner.targetUrl || "");
+          const isTelTarget = /^tel:/i.test((banner.targetUrl || "").trim());
+
+          const slideContent = (
+            <div className="relative w-full aspect-[16/7] bg-slate-100">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={banner.imageUrl}
+                alt={banner.title || "Special Offer"}
+                className="w-full h-full object-cover"
+                onError={() =>
+                  setBrokenIds((prev) => ({
+                    ...prev,
+                    [banner.id]: true,
+                  }))
+                }
+              />
+              <div className="absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/60 via-black/20 to-transparent pointer-events-none" />
+              {banner.title && (
+                <div className="absolute bottom-2.5 left-3 right-12 pointer-events-none">
+                  <p className="text-xs font-bold text-white drop-shadow truncate">
+                    {banner.title}
+                  </p>
+                </div>
+              )}
+              <span className="absolute top-2 right-2 text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-black/45 text-white/90 backdrop-blur-sm pointer-events-none">
+                Featured
+              </span>
+            </div>
+          );
+
+          return (
+            <div key={banner.id} className="w-full shrink-0">
+              {hasValidTarget ? (
+                <a
+                  href={banner.targetUrl}
+                  target={isTelTarget ? undefined : "_blank"}
+                  rel={isTelTarget ? undefined : "noopener noreferrer"}
+                  className="block focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  {slideContent}
+                </a>
+              ) : (
+                slideContent
+              )}
+            </div>
+          );
+        })}
+      </div>
 
       {visibleBanners.length > 1 && (
         <>

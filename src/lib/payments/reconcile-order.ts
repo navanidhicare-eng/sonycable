@@ -43,7 +43,7 @@ export function shouldAttemptNxtFulfillment(params: {
   return !status || params.source === "checkout_verify";
 }
 
-async function runRechargeAndUpdateQueue(params: {
+export async function runRechargeAndUpdateQueue(params: {
   paymentDocId: string;
   customerDocId: string;
   packageId: string;
@@ -53,35 +53,50 @@ async function runRechargeAndUpdateQueue(params: {
   cfPaymentId?: string;
   source: "checkout_verify" | "webhook";
 }) {
-  const outcome = await executeSelfRechargeFulfillment({
-    paymentDocId: params.paymentDocId,
-    customerDocId: params.customerDocId,
-    packageId: params.packageId,
-    amountPaid: params.amountPaid,
-  });
+  try {
+    const outcome = await executeSelfRechargeFulfillment({
+      paymentDocId: params.paymentDocId,
+      customerDocId: params.customerDocId,
+      packageId: params.packageId,
+      amountPaid: params.amountPaid,
+    });
 
-  const adminDb = getAdminDb();
-  if (outcome.nxtActivated) {
-    await adminDb
-      .collection("pending_nxt_activations")
-      .doc(params.paymentDocId)
-      .delete()
-      .catch(() => {});
-  } else {
+    const adminDb = getAdminDb();
+    if (outcome.nxtActivated) {
+      await adminDb
+        .collection("pending_nxt_activations")
+        .doc(params.paymentDocId)
+        .delete()
+        .catch(() => {});
+    } else {
+      await logSystemEvent({
+        level: "critical",
+        category: "nxt",
+        source: `/api/payments/${params.source}`,
+        message: `Split payment ₹${params.amountPaid} captured but NXT activation pending: ${outcome.nxtMessage}`,
+        adminId: params.adminId,
+        customerId: params.customerDocId,
+        orderId: params.orderId,
+        paymentId: params.cfPaymentId,
+        metadata: { packageId: params.packageId, splitMode: "easy_split" },
+      });
+    }
+
+    return outcome;
+  } catch (err: any) {
     await logSystemEvent({
       level: "critical",
       category: "nxt",
       source: `/api/payments/${params.source}`,
-      message: `Split payment ₹${params.amountPaid} captured but NXT activation pending: ${outcome.nxtMessage}`,
+      message: `Split payment ₹${params.amountPaid} captured but NXT trigger errored: ${err?.message || err}`,
       adminId: params.adminId,
       customerId: params.customerDocId,
       orderId: params.orderId,
       paymentId: params.cfPaymentId,
       metadata: { packageId: params.packageId, splitMode: "easy_split" },
     });
+    throw err;
   }
-
-  return outcome;
 }
 
 /**
