@@ -47,8 +47,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import SuperAdminCommissionControls from "@/components/SuperAdminCommissionControls";
-import SuperAdminBankApprovals from "@/components/SuperAdminBankApprovals";
 
 interface CommissionOverride {
   feeType: "PERCENTAGE" | "FLAT";
@@ -320,6 +318,31 @@ export default function SaasOperatorsPage() {
     );
     return () => unsub();
   }, []);
+
+  useEffect(() => {
+    if (!user || userRole !== "SuperAdmin") return;
+    let cancelled = false;
+    user
+      .getIdToken()
+      .then((token) =>
+        fetch("/api/admin/commission", {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.globalConfig) {
+          setGlobalCommission({
+            feeType: data.globalConfig.feeType,
+            feeValue: Number(data.globalConfig.feeValue ?? 0),
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user, userRole]);
 
   const stats = useMemo(() => {
     const now = new Date();
@@ -629,10 +652,6 @@ export default function SaasOperatorsPage() {
           </div>
         </CardContent>
       </Card>
-
-      <SuperAdminCommissionControls onGlobalConfigLoaded={setGlobalCommission} />
-
-      <SuperAdminBankApprovals />
 
       {/* Search */}
       <div className="relative max-w-md">

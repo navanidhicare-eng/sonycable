@@ -21,6 +21,8 @@ import {
   X,
   Crown,
   Activity,
+  Percent,
+  Megaphone,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -222,6 +224,8 @@ export default function DashboardLayout({
             </p>
             <div className="space-y-0.5">
               <NavItem href="/dashboard/saas-operators" icon={<Crown className="h-4 w-4 text-teal-400" />} label="SaaS Operators" />
+              <NavItem href="/dashboard/commission" icon={<Percent className="h-4 w-4 text-emerald-400" />} label="Commission & KYC" />
+              <NavItem href="/dashboard/customer-banners" icon={<Megaphone className="h-4 w-4 text-indigo-400" />} label="Customer Banners" />
               <NavItem href="/dashboard/logs" icon={<Activity className="h-4 w-4 text-sky-400" />} label="System Logs" />
             </div>
           </div>

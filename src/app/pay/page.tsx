@@ -25,6 +25,7 @@ import {
 import { PolicyFooter } from "@/components/policy-footer";
 import { CustomerLookupCard } from "@/components/customer-app/CustomerLookupCard";
 import { CustomerSupportTab } from "@/components/customer-app/CustomerSupportTab";
+import { CustomerPromoBanner } from "@/components/customer-app/CustomerPromoBanner";
 
 const DEFAULT_BUSINESS_NAME = "CableKhata Billing";
 const DEFAULT_HELPLINE = "9010737882";
@@ -760,6 +761,8 @@ function PayContent() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-orange-50/70 via-slate-50 to-white px-3 sm:px-6 pt-4 sm:pt-6 pb-10 antialiased">
       <div className="max-w-[460px] w-full mx-auto space-y-3.5">
+        <CustomerPromoBanner mode="ticker" />
+
         {/* PWA Install App Banner (shown whenever not already installed) */}
         {!isStandalone && !installDismissed && (
           <div className="bg-slate-900 text-white rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2.5 shadow-md">
@@ -1193,6 +1196,8 @@ function PayContent() {
             </div>
           </div>
         </main>
+
+        <CustomerPromoBanner mode="carousel" />
 
         <div className="space-y-1.5 text-center pt-1">
           <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">

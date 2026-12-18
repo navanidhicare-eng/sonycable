@@ -45,6 +45,7 @@ import { useToast } from '@/hooks/use-toast';
 import { db } from '@/lib/firebase';
 import { collection, doc, getDoc, onSnapshot, query, where } from "firebase/firestore";
 import { useAuth } from '@/hooks/useAuth';
+import { CustomerPromoBanner } from '@/components/customer-app/CustomerPromoBanner';
 
 interface Customer {
   id: string;
@@ -865,6 +866,11 @@ export default function CustomerHistoryClient() {
             </Card>
           </TabsContent>
         </Tabs>
+        {isPublicView && customer !== null && (
+          <div className="mt-4 max-w-[460px] mx-auto">
+            <CustomerPromoBanner mode="carousel" />
+          </div>
+        )}
       </div>
     </main>
   );
