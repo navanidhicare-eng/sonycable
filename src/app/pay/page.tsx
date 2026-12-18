@@ -91,10 +91,12 @@ interface NxtPackageOption {
 }
 
 interface PaymentSuccessState {
+  orderId?: string;
   paymentId: string;
   amountPaid: number;
   newBalance: number;
   nxtActivated?: boolean;
+  nxtQueued?: boolean;
   nxtMessage?: string;
   validity?: string;
 }
@@ -165,6 +167,7 @@ function PayContent() {
   const [nxtPackages, setNxtPackages] = useState<NxtPackageOption[]>([]);
   const [selectedPkgId, setSelectedPkgId] = useState<string>("");
   const [payMode, setPayMode] = useState<"recharge" | "due_only">("due_only");
+  const [tvConfirmedOn, setTvConfirmedOn] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<"pay" | "support">("pay");
 
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -310,10 +313,12 @@ function PayContent() {
             };
           });
           setPaymentSuccess({
+            orderId,
             paymentId: verifyData.paymentId,
             amountPaid: verifyData.amountPaid,
             newBalance: verifyData.newBalance,
             nxtActivated: verifyData.nxtActivated,
+            nxtQueued: Boolean(verifyData.nxtQueued),
             nxtMessage: verifyData.nxtMessage,
             validity: verifyData.validity,
           });
@@ -351,6 +356,82 @@ function PayContent() {
     document.addEventListener("visibilitychange", handleVisibility);
     return () => document.removeEventListener("visibilitychange", handleVisibility);
   }, [customer?.id, paymentSuccess, verifyCashfreeOrder]);
+
+  // While a paid order is processing sequentially in the NXT queue, lightly poll up to 5 times (20s)
+  // so the customer sees live Processing -> Activated confirmation without leaving the screen.
+  useEffect(() => {
+    if (
+      !customer?.id ||
+      !paymentSuccess?.orderId ||
+      !paymentSuccess?.nxtQueued ||
+      paymentSuccess?.nxtActivated
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      if (cancelled || attempts >= 5) {
+        clearInterval(timer);
+        return;
+      }
+      attempts += 1;
+      try {
+        const res = await fetch("/api/payments/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            provider: "cashfree",
+            orderId: paymentSuccess.orderId,
+            customerDocId: customer.id,
+          }),
+        });
+        const data = await res.json();
+        if (!cancelled && res.ok && data?.success) {
+          if (data.nxtActivated || !data.nxtQueued) {
+            setPaymentSuccess({
+              orderId: paymentSuccess.orderId,
+              paymentId: data.paymentId || paymentSuccess.paymentId,
+              amountPaid: data.amountPaid ?? paymentSuccess.amountPaid,
+              newBalance: data.newBalance ?? paymentSuccess.newBalance,
+              nxtActivated: Boolean(data.nxtActivated),
+              nxtQueued: Boolean(data.nxtQueued),
+              nxtMessage: data.nxtMessage || paymentSuccess.nxtMessage,
+              validity: data.validity || paymentSuccess.validity,
+            });
+            if (data.validity) {
+              const nextExp = new Date(`${data.validity}T23:59:59`);
+              if (!isNaN(nextExp.getTime())) {
+                setCustomer((prev) =>
+                  prev
+                    ? { ...prev, balanceAmount: data.newBalance ?? prev.balanceAmount, expiryDate: nextExp }
+                    : prev
+                );
+              }
+            }
+          }
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    }, 4000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [
+    customer?.id,
+    paymentSuccess?.orderId,
+    paymentSuccess?.nxtQueued,
+    paymentSuccess?.nxtActivated,
+    paymentSuccess?.paymentId,
+    paymentSuccess?.amountPaid,
+    paymentSuccess?.newBalance,
+    paymentSuccess?.nxtMessage,
+    paymentSuccess?.validity,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -776,17 +857,33 @@ function PayContent() {
       <div className="min-h-screen bg-gradient-to-b from-orange-50/50 via-white to-slate-50 px-4 pt-6 sm:pt-10 pb-10">
         <div className="max-w-md w-full mx-auto space-y-5">
           <div className="bg-white rounded-2xl shadow-[0_12px_35px_rgba(15,23,42,0.08)] border border-slate-200 overflow-hidden">
-            <div className="bg-gradient-to-r from-emerald-600 to-teal-600 px-6 py-6 text-center text-white space-y-2">
+            <div
+              className={`px-6 py-6 text-center text-white space-y-2 ${
+                paymentSuccess.nxtQueued && !paymentSuccess.nxtActivated
+                  ? "bg-gradient-to-r from-amber-600 to-orange-600"
+                  : "bg-gradient-to-r from-emerald-600 to-teal-600"
+              }`}
+            >
               <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center mx-auto">
-                <CheckCircle2 className="w-7 h-7 text-white" />
+                {paymentSuccess.nxtQueued && !paymentSuccess.nxtActivated ? (
+                  <Loader2 className="w-7 h-7 text-white animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-7 h-7 text-white" />
+                )}
               </div>
               <h2 className="text-xl font-bold tracking-tight">
-                {paymentSuccess.nxtActivated ? "TV Recharged & Active!" : "Payment Successful!"}
+                {paymentSuccess.nxtActivated
+                  ? "TV Recharged & Active!"
+                  : paymentSuccess.nxtQueued
+                    ? "Processing TV Activation..."
+                    : "Payment Successful!"}
               </h2>
-              <p className="text-xs text-emerald-50 font-medium">
+              <p className="text-xs text-white/95 font-medium">
                 {paymentSuccess.nxtActivated
                   ? `Set-Top Box activated${paymentSuccess.validity ? ` until ${paymentSuccess.validity}` : ""}`
-                  : "చెల్లింపు పూర్తయింది • Balance updated instantly"}
+                  : paymentSuccess.nxtQueued
+                    ? "దయచేసి రీచార్జ్ పూర్తయ్యే వరకు మీ TV & Set-Top Box ను ON లోనే ఉంచండి."
+                    : "చెల్లింపు పూర్తయింది • Balance updated instantly"}
               </p>
             </div>
 
@@ -1250,6 +1347,25 @@ function PayContent() {
                   </div>
                 )}
 
+                {payMode === "recharge" && nxtPackages.length > 0 && (
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl border-2 border-amber-200 bg-amber-50/70 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={tvConfirmedOn}
+                      onChange={(e) => setTvConfirmedOn(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-amber-400 text-orange-600 focus:ring-orange-500 cursor-pointer shrink-0"
+                    />
+                    <span className="text-xs leading-snug text-amber-950">
+                      <strong className="block font-bold">
+                        My TV &amp; Set-Top Box are switched ON right now
+                      </strong>
+                      <span className="text-[11px] text-amber-900">
+                        టీవీ మరియు సెట్-టాప్ బాక్స్ ఆన్‌లో ఉన్నాయి. రీచార్జ్ పూర్తయ్యే వరకు ఆన్‌లోనే ఉంచండి.
+                      </span>
+                    </span>
+                  </label>
+                )}
+
                 {payError && (
                   <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0" />
@@ -1259,7 +1375,11 @@ function PayContent() {
 
                 <button
                   type="button"
-                  disabled={!validAmount || isProcessing}
+                  disabled={
+                    !validAmount ||
+                    isProcessing ||
+                    (payMode === "recharge" && nxtPackages.length > 0 && !tvConfirmedOn)
+                  }
                   onClick={handlePayNow}
                   className="w-full min-h-[52px] flex items-center justify-center gap-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 active:scale-[0.99] disabled:from-slate-300 disabled:to-slate-300 disabled:text-slate-500 text-white font-bold py-3.5 px-5 rounded-xl shadow-md shadow-orange-500/25 transition-all text-sm sm:text-base cursor-pointer"
                 >

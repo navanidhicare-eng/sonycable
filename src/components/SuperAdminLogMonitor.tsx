@@ -45,6 +45,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 
 const PAGE_SIZE = 20;
 const RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
@@ -59,6 +60,8 @@ interface PendingNxtItem {
   amountPaid: number;
   reason: string;
   status: string;
+  retryCount: number;
+  nextRunAt: Date | null;
   createdAt: Date | null;
 }
 
@@ -129,6 +132,7 @@ export default function SuperAdminLogMonitor({
   tenantNames: Record<string, string>;
 }) {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<LogTab>("pending");
   const [search, setSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState<string>("all");
@@ -176,7 +180,10 @@ export default function SuperAdminLogMonitor({
     try {
       const [pendingAgg, nxtAgg, errAgg, secAgg] = await Promise.all([
         getCountFromServer(
-          query(collection(db, "pending_nxt_activations"), where("status", "in", ["pending", "queued"]))
+          query(
+            collection(db, "pending_nxt_activations"),
+            where("status", "in", ["pending", "queued", "retry_wait", "manual_action_needed", "processing"])
+          )
         ),
         getCountFromServer(
           query(collection(db, "nxt_logs"), where("isSuccess", "==", false))
@@ -246,6 +253,8 @@ export default function SuperAdminLogMonitor({
               amountPaid: Number(data.amountPaid || 0),
               reason: String(data.reason || ""),
               status: String(data.status || "pending").toLowerCase(),
+              retryCount: Number(data.retryCount || 0),
+              nextRunAt: parseDate(data.nextRunAt),
               createdAt: parseDate(data.createdAt),
             };
           });
@@ -335,6 +344,35 @@ export default function SuperAdminLogMonitor({
     fetchTabPage(activeTab, true);
   }
 
+  async function retryQueueItem(id: string) {
+    if (!user) return;
+    setBusyId(id);
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch("/api/admin/nxt-queue/retry", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ paymentDocId: id }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || "Retry failed.");
+      toast({
+        variant: data.activated ? "default" : "destructive",
+        title: data.activated ? "NXT Recharge Completed!" : "Retry Attempted",
+        description: data.message,
+      });
+      await Promise.all([loadCounts(), fetchTabPage("pending", true)]);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Failed to retry queue item.";
+      toast({ variant: "destructive", title: "Retry Error", description: msg });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function markResolved(
     collectionName: "pending_nxt_activations" | "system_logs",
     id: string
@@ -416,6 +454,8 @@ export default function SuperAdminLogMonitor({
     const q = search.trim().toLowerCase();
     return pendingNxt.filter((p) => {
       if (levelFilter === "pending" && p.status === "resolved") return false;
+      if (levelFilter === "manual_action_needed" && p.status !== "manual_action_needed") return false;
+      if (levelFilter === "retry_wait" && p.status !== "retry_wait") return false;
       if (levelFilter === "resolved" && p.status !== "resolved") return false;
       if (!q) return true;
       const opName = (tenantNames[p.adminId] || "").toLowerCase();
@@ -600,7 +640,9 @@ export default function SuperAdminLogMonitor({
                 className="h-8 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
               >
                 <option value="all">All Status</option>
-                <option value="pending">Pending Only</option>
+                <option value="pending">Active / Unresolved</option>
+                <option value="retry_wait">Auto-Retry Wait</option>
+                <option value="manual_action_needed">Manual Action Needed</option>
                 <option value="resolved">Resolved</option>
               </select>
             )}
@@ -683,27 +725,46 @@ export default function SuperAdminLogMonitor({
                           <span className="text-xs font-semibold text-emerald-700">
                             Paid ₹{item.amountPaid}
                           </span>
+                          {item.retryCount > 0 && (
+                            <Badge variant="outline" className="text-[10px]">
+                              Retries: {item.retryCount}/3
+                            </Badge>
+                          )}
                         </div>
                         <p className="text-xs text-slate-600">{item.reason}</p>
                         <p className="text-[11px] text-slate-400">
                           Operator: {tenantNames[item.adminId] || item.adminId || "Unknown"} • Pack:{" "}
-                          {item.packageName} • Payment ID: {item.id} • {fmtDate(item.createdAt)}
+                          {item.packageName || "N/A"} • Payment ID: {item.id} • {fmtDate(item.createdAt)}
+                          {item.status === "retry_wait" && item.nextRunAt
+                            ? ` • Next Auto-Retry: ${fmtDate(item.nextRunAt)}`
+                            : ""}
                         </p>
                       </div>
                       {item.status !== "resolved" && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={busyId === item.id}
-                          onClick={() => markResolved("pending_nxt_activations", item.id)}
-                          className="h-8 text-xs shrink-0"
-                        >
-                          {busyId === item.id ? (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          ) : (
-                            "Mark Resolved"
-                          )}
-                        </Button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            size="sm"
+                            variant="default"
+                            disabled={busyId === item.id}
+                            onClick={() => retryQueueItem(item.id)}
+                            className="h-8 text-xs bg-indigo-600 hover:bg-indigo-700 text-white"
+                          >
+                            {busyId === item.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              "Retry Now"
+                            )}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={busyId === item.id}
+                            onClick={() => markResolved("pending_nxt_activations", item.id)}
+                            className="h-8 text-xs"
+                          >
+                            Mark Resolved
+                          </Button>
+                        </div>
                       )}
                     </div>
                   ))
