@@ -59,6 +59,7 @@ export default function SuperAdminCustomerBanners() {
           enabled: Boolean(data.config.enabled),
           tickerText: String(data.config.tickerText || ""),
           autoSlideSec: Number(data.config.autoSlideSec || 4),
+          bannerPosition: data.config.bannerPosition === "bottom" ? "bottom" : "top",
           banners: Array.isArray(data.config.banners) ? data.config.banners : [],
         });
       }
@@ -234,6 +235,7 @@ export default function SuperAdminCustomerBanners() {
           enabled: config.enabled,
           tickerText: config.tickerText.trim().slice(0, 240),
           autoSlideSec: Math.min(15, Math.max(3, Number(config.autoSlideSec || 4))),
+          bannerPosition: config.bannerPosition === "bottom" ? "bottom" : "top",
           banners: bannersToSave,
         }),
       });
@@ -293,7 +295,7 @@ export default function SuperAdminCustomerBanners() {
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Shown <strong>only after customer login</strong> (Pay &amp; Passbook pages). Top scrolling ticker + bottom image carousel. Zero Operator APK update needed.
+            Shown <strong>only after customer login</strong> (Pay &amp; Passbook pages). Top scrolling ticker + Top/Bottom image carousel. Zero Operator APK update needed.
           </p>
         </div>
 
@@ -335,8 +337,8 @@ export default function SuperAdminCustomerBanners() {
           </div>
         ) : (
           <>
-            {/* Top Ticker & Slide Speed */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-3 bg-white border rounded-xl p-3">
+            {/* Top Ticker, Position Switch & Slide Speed */}
+            <div className="grid grid-cols-1 md:grid-cols-6 gap-3 bg-white border rounded-xl p-3">
               <div className="md:col-span-3 space-y-1">
                 <label className="text-xs font-semibold text-slate-700">
                   Top Scrolling Ticker Text (Optional, 1-line announcement)
@@ -351,7 +353,42 @@ export default function SuperAdminCustomerBanners() {
                   }}
                 />
               </div>
-              <div className="space-y-1">
+              <div className="md:col-span-2 space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Banner Position (పైనా / కింద)
+                </label>
+                <div className="grid grid-cols-2 gap-1.5 bg-slate-100 p-1 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfig((prev) => ({ ...prev, bannerPosition: "top" }));
+                      setDirty(true);
+                    }}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold transition ${
+                      config.bannerPosition === "top"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Top (పైన)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfig((prev) => ({ ...prev, bannerPosition: "bottom" }));
+                      setDirty(true);
+                    }}
+                    className={`py-1.5 px-2 rounded-md text-xs font-semibold transition ${
+                      config.bannerPosition === "bottom"
+                        ? "bg-indigo-600 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    Bottom (కింద)
+                  </button>
+                </div>
+              </div>
+              <div className="md:col-span-1 space-y-1">
                 <label className="text-xs font-semibold text-slate-700">
                   Auto-Slide (sec)
                 </label>
@@ -374,7 +411,7 @@ export default function SuperAdminCustomerBanners() {
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-indigo-900 flex items-center gap-1.5">
                   <ImagePlus className="h-4 w-4 text-indigo-600" />
-                  Add Bottom Image Banner ({config.banners.length}/10)
+                  Add Image Banner ({config.banners.length}/10)
                 </span>
                 <span className="text-[11px] text-muted-foreground">
                   Recommended size: 16:7 landscape (e.g. 1200×525)

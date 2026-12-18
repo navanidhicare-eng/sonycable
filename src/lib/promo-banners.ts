@@ -8,10 +8,13 @@ export interface PromoBannerItem {
   active: boolean;
 }
 
+export type PromoBannerPosition = "top" | "bottom";
+
 export interface CustomerPromoConfig {
   enabled: boolean;
   tickerText: string;
   autoSlideSec: number;
+  bannerPosition: PromoBannerPosition;
   banners: PromoBannerItem[];
 }
 
@@ -19,6 +22,7 @@ export const DEFAULT_CUSTOMER_PROMO_CONFIG: CustomerPromoConfig = {
   enabled: false,
   tickerText: "",
   autoSlideSec: 4,
+  bannerPosition: "top",
   banners: [],
 };
 
@@ -70,6 +74,7 @@ export const customerPromoConfigSchema = z.object({
   enabled: z.boolean(),
   tickerText: z.string().trim().max(240).optional().default(""),
   autoSlideSec: z.number().int().min(3).max(15).optional().default(4),
+  bannerPosition: z.enum(["top", "bottom"]).optional().default("top"),
   banners: z.array(promoBannerItemSchema).max(10),
 });
 
@@ -88,6 +93,7 @@ export function normalizePromoConfig(raw: any): CustomerPromoConfig {
     enabled: Boolean(raw.enabled),
     tickerText: String(raw.tickerText || "").trim().slice(0, 240),
     autoSlideSec: Number.isFinite(sec) ? Math.min(15, Math.max(3, Math.round(sec))) : 4,
+    bannerPosition: raw.bannerPosition === "bottom" ? "bottom" : "top",
     banners: banners.slice(0, 10),
   };
 }
@@ -98,6 +104,7 @@ export function getPublicPromoPayload(config: CustomerPromoConfig): CustomerProm
       enabled: false,
       tickerText: "",
       autoSlideSec: config.autoSlideSec,
+      bannerPosition: config.bannerPosition,
       banners: [],
     };
   }
@@ -105,6 +112,7 @@ export function getPublicPromoPayload(config: CustomerPromoConfig): CustomerProm
     enabled: true,
     tickerText: config.tickerText,
     autoSlideSec: config.autoSlideSec,
+    bannerPosition: config.bannerPosition,
     banners: config.banners.filter((b) => b.active),
   };
 }

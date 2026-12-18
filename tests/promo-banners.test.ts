@@ -89,6 +89,7 @@ test("normalizePromoConfig strips corrupt entries and clamps autoSlideSec", () =
     enabled: 1,
     tickerText: "  Special Diwali Offer  ",
     autoSlideSec: 99,
+    bannerPosition: "bottom",
     banners: [
       {
         id: "valid1",
@@ -107,8 +108,12 @@ test("normalizePromoConfig strips corrupt entries and clamps autoSlideSec", () =
   assert.equal(normalized.enabled, true);
   assert.equal(normalized.tickerText, "Special Diwali Offer");
   assert.equal(normalized.autoSlideSec, 15);
+  assert.equal(normalized.bannerPosition, "bottom");
   assert.equal(normalized.banners.length, 1);
   assert.equal(normalized.banners[0].id, "valid1");
+
+  const fallbackPos = normalizePromoConfig({ enabled: true, bannerPosition: "invalid" });
+  assert.equal(fallbackPos.bannerPosition, "top");
 });
 
 test("getPublicPromoPayload hides inactive banners and clears payload when disabled", () => {
@@ -116,6 +121,7 @@ test("getPublicPromoPayload hides inactive banners and clears payload when disab
     enabled: true,
     tickerText: "Notice text",
     autoSlideSec: 6,
+    bannerPosition: "top" as const,
     banners: [
       {
         id: "b1",

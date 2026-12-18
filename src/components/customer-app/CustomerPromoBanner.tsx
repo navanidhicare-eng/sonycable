@@ -18,23 +18,30 @@ function fetchCustomerBannersOnce(): Promise<CustomerPromoConfig> {
   const now = Date.now();
   if (!cachedPromise || now - cachedAt > CACHE_TTL_MS) {
     cachedAt = now;
-    cachedPromise = fetch("/api/customer/banners", { cache: "no-store" })
+    const nextPromise: Promise<CustomerPromoConfig> = fetch("/api/customer/banners", {
+      cache: "no-store",
+    })
       .then((res) => (res.ok ? res.json() : DEFAULT_CUSTOMER_PROMO_CONFIG))
-      .then((data) => ({
+      .then((data): CustomerPromoConfig => ({
         enabled: Boolean(data?.enabled),
         tickerText: String(data?.tickerText || ""),
         autoSlideSec: Number(data?.autoSlideSec || 4),
+        bannerPosition: data?.bannerPosition === "bottom" ? "bottom" : "top",
         banners: Array.isArray(data?.banners) ? data.banners : [],
       }))
       .catch(() => ({ ...DEFAULT_CUSTOMER_PROMO_CONFIG }));
+    cachedPromise = nextPromise;
+    return nextPromise;
   }
   return cachedPromise;
 }
 
 export function CustomerPromoBanner({
   mode,
+  position,
 }: {
   mode: "ticker" | "carousel";
+  position?: "top" | "bottom";
 }) {
   const [config, setConfig] = useState<CustomerPromoConfig | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -120,6 +127,8 @@ export function CustomerPromoBanner({
   }
 
   // mode === "carousel"
+  const activePosition = config.bannerPosition || "top";
+  if (position && activePosition !== position) return null;
   if (visibleBanners.length === 0) return null;
 
   const current = visibleBanners[safeIndex];

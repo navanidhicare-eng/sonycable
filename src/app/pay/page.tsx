@@ -763,6 +763,8 @@ function PayContent() {
       <div className="max-w-[460px] w-full mx-auto space-y-3.5">
         <CustomerPromoBanner mode="ticker" />
 
+        <CustomerPromoBanner mode="carousel" position="top" />
+
         {/* PWA Install App Banner (shown whenever not already installed) */}
         {!isStandalone && !installDismissed && (
           <div className="bg-slate-900 text-white rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2.5 shadow-md">
@@ -1197,7 +1199,7 @@ function PayContent() {
           </div>
         </main>
 
-        <CustomerPromoBanner mode="carousel" />
+        <CustomerPromoBanner mode="carousel" position="bottom" />
 
         <div className="space-y-1.5 text-center pt-1">
           <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 font-medium">

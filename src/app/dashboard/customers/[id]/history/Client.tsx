@@ -468,6 +468,13 @@ export default function CustomerHistoryClient() {
           </Button>
         </div>
 
+        {isPublicView && customer !== null && (
+          <div className="mb-4 space-y-3 max-w-[460px] mx-auto">
+            <CustomerPromoBanner mode="ticker" />
+            <CustomerPromoBanner mode="carousel" position="top" />
+          </div>
+        )}
+
         {/* Customer Detail Header Card */}
         <Card className="mb-4 sm:mb-6 border-l-4 border-l-primary shadow-sm">
           <CardHeader className="p-3.5 sm:p-6 pb-3">
@@ -868,7 +875,7 @@ export default function CustomerHistoryClient() {
         </Tabs>
         {isPublicView && customer !== null && (
           <div className="mt-4 max-w-[460px] mx-auto">
-            <CustomerPromoBanner mode="carousel" />
+            <CustomerPromoBanner mode="carousel" position="bottom" />
           </div>
         )}
       </div>
