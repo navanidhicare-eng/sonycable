@@ -55,6 +55,7 @@ export async function POST(req: NextRequest) {
           newBalance: outcome.newBalance,
           amountPaid: outcome.amountPaid,
           nxtActivated: outcome.nxtActivated,
+          nxtQueued: outcome.nxtQueued,
           nxtMessage: outcome.nxtMessage,
           validity: outcome.validity,
         });

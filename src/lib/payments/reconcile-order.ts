@@ -3,12 +3,12 @@ import {
   getCashfreeMasterOrderPayments,
 } from "@/lib/cashfree/easy-split-client";
 import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
+import { enqueueAndDrainOperatorQueue } from "@/lib/nxt/queue-worker";
 import { resolveAuthoritativeRechargePackage } from "@/lib/payments/intent-validator";
 import { recordVerifiedGatewayPayment } from "@/lib/payments/ledger-recorder";
 import { canTransitionOrderStatus, OrderIntentStatus } from "@/lib/payments/order-state";
-import { executeSelfRechargeFulfillment } from "@/lib/payments/self-recharge";
+import { ExecuteSelfRechargeOutcome } from "@/lib/payments/self-recharge";
 import { PaymentValidationError } from "@/lib/payments/types";
-import { logSystemEvent } from "@/lib/system-logger";
 
 export interface ReconcileOrderOutcome {
   orderId: string;
@@ -20,6 +20,7 @@ export interface ReconcileOrderOutcome {
   newBalance?: number;
   customerDocId: string;
   nxtActivated?: boolean;
+  nxtQueued?: boolean;
   nxtMessage?: string;
   validity?: string;
 }
@@ -52,51 +53,49 @@ export async function runRechargeAndUpdateQueue(params: {
   orderId: string;
   cfPaymentId?: string;
   source: "checkout_verify" | "webhook";
-}) {
-  try {
-    const outcome = await executeSelfRechargeFulfillment({
-      paymentDocId: params.paymentDocId,
-      customerDocId: params.customerDocId,
-      packageId: params.packageId,
-      amountPaid: params.amountPaid,
-    });
+  packageName?: string;
+  stbId?: string;
+}): Promise<ExecuteSelfRechargeOutcome & { nxtQueued?: boolean }> {
+  const drain = await enqueueAndDrainOperatorQueue({
+    paymentDocId: params.paymentDocId,
+    customerDocId: params.customerDocId,
+    stbId: params.stbId,
+    packageId: params.packageId,
+    packageName: params.packageName,
+    amountPaid: params.amountPaid,
+    adminId: params.adminId,
+    orderId: params.orderId,
+    cfPaymentId: params.cfPaymentId,
+    source: params.source,
+  });
 
-    const adminDb = getAdminDb();
-    if (outcome.nxtActivated) {
-      await adminDb
-        .collection("pending_nxt_activations")
-        .doc(params.paymentDocId)
-        .delete()
-        .catch(() => {});
-    } else {
-      await logSystemEvent({
-        level: "critical",
-        category: "nxt",
-        source: `/api/payments/${params.source}`,
-        message: `Split payment ₹${params.amountPaid} captured but NXT activation pending: ${outcome.nxtMessage}`,
-        adminId: params.adminId,
-        customerId: params.customerDocId,
-        orderId: params.orderId,
-        paymentId: params.cfPaymentId,
-        metadata: { packageId: params.packageId, splitMode: "easy_split" },
-      });
-    }
-
-    return outcome;
-  } catch (err: any) {
-    await logSystemEvent({
-      level: "critical",
-      category: "nxt",
-      source: `/api/payments/${params.source}`,
-      message: `Split payment ₹${params.amountPaid} captured but NXT trigger errored: ${err?.message || err}`,
-      adminId: params.adminId,
-      customerId: params.customerDocId,
-      orderId: params.orderId,
-      paymentId: params.cfPaymentId,
-      metadata: { packageId: params.packageId, splitMode: "easy_split" },
-    });
-    throw err;
+  if (drain.targetOutcome) {
+    return drain.targetOutcome;
   }
+
+  // Another concurrent worker holds the operator lease right now; check if it already completed
+  const adminDb = getAdminDb();
+  const [paySnap, custSnap] = await Promise.all([
+    adminDb.collection("payments").doc(params.paymentDocId).get().catch(() => null),
+    adminDb.collection("customers").doc(params.customerDocId).get().catch(() => null),
+  ]);
+  const payData = paySnap?.data() || {};
+  const finalBalance = Number(custSnap?.data()?.balanceAmount ?? 0);
+  if (payData.nxtFulfillmentStatus === "completed") {
+    return {
+      nxtActivated: true,
+      nxtMessage: String(payData.nxtFulfillmentMessage || "NXT Recharge successful."),
+      validity: payData.nxtValidity ? String(payData.nxtValidity) : undefined,
+      finalBalance,
+    };
+  }
+
+  return {
+    nxtActivated: false,
+    nxtQueued: true,
+    nxtMessage: `Payment ₹${params.amountPaid} confirmed! TV activation is processing — please keep your TV & Set-Top Box ON until activation completes.`,
+    finalBalance,
+  };
 }
 
 /**
@@ -156,6 +155,8 @@ export async function reconcileEasySplitOrder(
         orderId: cleanOrderId,
         cfPaymentId: cfPid,
         source,
+        packageName: intentData.packageName ? String(intentData.packageName) : undefined,
+        stbId: intentData.stbId ? String(intentData.stbId) : undefined,
       });
       return {
         orderId: cleanOrderId,
@@ -167,10 +168,18 @@ export async function reconcileEasySplitOrder(
         newBalance: nxtOutcome.finalBalance,
         customerDocId,
         nxtActivated: nxtOutcome.nxtActivated,
+        nxtQueued: nxtOutcome.nxtQueued,
         nxtMessage: nxtOutcome.nxtMessage,
         validity: nxtOutcome.validity,
       };
     }
+
+    const fulfillmentStatus = String(payData.nxtFulfillmentStatus || "").trim().toLowerCase();
+    const isQueuedOrProcessing =
+      Boolean(packageId) &&
+      (fulfillmentStatus === "" ||
+        fulfillmentStatus === "processing" ||
+        fulfillmentStatus === "retry_requested");
 
     return {
       orderId: cleanOrderId,
@@ -181,7 +190,8 @@ export async function reconcileEasySplitOrder(
       amountPaid,
       newBalance: Number(custSnap.data()?.balanceAmount ?? 0),
       customerDocId,
-      nxtActivated: payData.nxtFulfillmentStatus === "completed",
+      nxtActivated: fulfillmentStatus === "completed",
+      nxtQueued: isQueuedOrProcessing,
       nxtMessage: payData.nxtFulfillmentMessage ? String(payData.nxtFulfillmentMessage) : undefined,
       validity: payData.nxtValidity ? String(payData.nxtValidity) : undefined,
     };
@@ -287,6 +297,8 @@ export async function reconcileEasySplitOrder(
       orderId: cleanOrderId,
       cfPaymentId,
       source,
+      packageName: intentData.packageName ? String(intentData.packageName) : undefined,
+      stbId: intentData.stbId ? String(intentData.stbId) : undefined,
     });
 
     return {
@@ -299,6 +311,7 @@ export async function reconcileEasySplitOrder(
       newBalance: nxtOutcome.finalBalance,
       customerDocId,
       nxtActivated: nxtOutcome.nxtActivated,
+      nxtQueued: nxtOutcome.nxtQueued,
       nxtMessage: nxtOutcome.nxtMessage,
       validity: nxtOutcome.validity,
     };

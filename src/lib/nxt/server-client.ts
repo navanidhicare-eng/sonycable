@@ -16,6 +16,7 @@ export interface NxtServerRechargeResult {
   activationIds: string[];
   totalPlanPrice: number;
   error?: string;
+  sessionCookie?: string;
 }
 
 export interface NxtServerRetrackResult {
@@ -115,11 +116,54 @@ export async function nxtServerLogin(username: string, password: string): Promis
   return cookie;
 }
 
+async function resolveCustomerCan(cleanId: string, cookie: string): Promise<{
+  customerCan?: string;
+  authExpired?: boolean;
+  errorMessage?: string;
+}> {
+  const detRes = await fetch(
+    `${NXT_BASE_URL}/lco/v1/hardware/getdevicedetails?customerno=${encodeURIComponent(cleanId)}`,
+    {
+      method: "GET",
+      headers: { ...BROWSER_HEADERS, Cookie: cookie },
+      signal: AbortSignal.timeout(12000),
+    }
+  );
+  if (detRes.status === 401 || detRes.status === 403) {
+    return { authExpired: true };
+  }
+  const detText = await detRes.text();
+  let detJson: Record<string, any> = {};
+  try {
+    detJson = JSON.parse(detText);
+  } catch {
+    // Non-JSON HTML (often expired PHP session redirect)
+    if (detText.toLowerCase().includes("login") || detText.includes("<html")) {
+      return { authExpired: true };
+    }
+  }
+  const errStr = String(detJson.error || "").toLowerCase();
+  if (errStr.includes("unauth") || errStr.includes("session") || errStr.includes("login")) {
+    return { authExpired: true };
+  }
+  const customerCan = detJson.customercan ? String(detJson.customercan).trim() : "";
+  if (!customerCan || customerCan === "null") {
+    return {
+      errorMessage: detJson.error
+        ? String(detJson.error)
+        : `Box not found or not mapped on NXT (${cleanId}).`,
+    };
+  }
+  return { customerCan };
+}
+
 export async function nxtServerRechargeStb(params: {
   username: string;
   password: string;
   stbOrVcNumber: string;
   planIds: string[];
+  cachedCookie?: string;
+  cachedCan?: string;
 }): Promise<NxtServerRechargeResult> {
   const cleanId = params.stbOrVcNumber.trim();
   const cleanPlans = params.planIds.map((p) => p.trim()).filter(Boolean);
@@ -135,44 +179,56 @@ export async function nxtServerRechargeStb(params: {
   }
 
   try {
-    const cookie = await nxtServerLogin(params.username, params.password);
+    let cookie = (params.cachedCookie || "").trim();
+    let usedCachedCookie = Boolean(cookie);
+    if (!cookie) {
+      cookie = await nxtServerLogin(params.username, params.password);
+    }
 
-    // 1. Resolve Customer CAN from STB/VC
-    const detRes = await fetch(
-      `${NXT_BASE_URL}/lco/v1/hardware/getdevicedetails?customerno=${encodeURIComponent(cleanId)}`,
-      {
-        method: "GET",
-        headers: { ...BROWSER_HEADERS, Cookie: cookie },
-        signal: AbortSignal.timeout(12000),
+    // 1. Resolve Customer CAN from STB/VC (reuse cachedCan when supplied)
+    let customerCan = (params.cachedCan || "").trim();
+    let usedCachedCan = Boolean(customerCan);
+
+    if (!customerCan) {
+      let canLookup = await resolveCustomerCan(cleanId, cookie);
+      if (canLookup.authExpired && usedCachedCookie) {
+        cookie = await nxtServerLogin(params.username, params.password);
+        usedCachedCookie = false;
+        canLookup = await resolveCustomerCan(cleanId, cookie);
       }
-    );
-    const detText = await detRes.text();
-    let detJson: Record<string, any> = {};
-    try {
-      detJson = JSON.parse(detText);
-    } catch {
-      // ignore
-    }
-    const customerCan = detJson.customercan ? String(detJson.customercan).trim() : "";
-    if (!customerCan || customerCan === "null") {
-      return {
-        isSuccess: false,
-        message: detJson.error
-          ? String(detJson.error)
-          : `Box not found or not mapped on NXT (${cleanId}).`,
-        activationIds: [],
-        totalPlanPrice: 0,
-        error: "CAN not found",
-      };
+      if (!canLookup.customerCan) {
+        return {
+          isSuccess: false,
+          message: canLookup.errorMessage || `Box not found or not mapped on NXT (${cleanId}).`,
+          activationIds: [],
+          totalPlanPrice: 0,
+          error: canLookup.authExpired ? "Session expired" : "CAN not found",
+          sessionCookie: cookie,
+        };
+      }
+      customerCan = canLookup.customerCan;
     }
 
-    // 2. Clear cart & verify no foreign STB items remain
+    // 2. Clear cart & verify no foreign STB items remain (also detects stale cachedCookie)
     try {
-      await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
+      const delRes = await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
         method: "DELETE",
         headers: { ...BROWSER_HEADERS, Cookie: cookie },
         signal: AbortSignal.timeout(10000),
       });
+      if ((delRes.status === 401 || delRes.status === 403) && usedCachedCookie) {
+        cookie = await nxtServerLogin(params.username, params.password);
+        usedCachedCookie = false;
+        if (usedCachedCan) {
+          const freshCan = await resolveCustomerCan(cleanId, cookie);
+          if (freshCan.customerCan) customerCan = freshCan.customerCan;
+        }
+        await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
+          method: "DELETE",
+          headers: { ...BROWSER_HEADERS, Cookie: cookie },
+          signal: AbortSignal.timeout(10000),
+        });
+      }
       const preCartRes = await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
         method: "GET",
         headers: { ...BROWSER_HEADERS, Cookie: cookie },
@@ -192,6 +248,7 @@ export async function nxtServerRechargeStb(params: {
             activationIds: [],
             totalPlanPrice: 0,
             error: "Foreign cart items",
+            sessionCookie: cookie,
           };
         }
       }
@@ -199,28 +256,48 @@ export async function nxtServerRechargeStb(params: {
       // non-fatal pre-check
     }
 
-    // 3. Add mapped packs to cart
-    const formData = new FormData();
-    cleanPlans.forEach((pid, idx) => formData.append(`planlist[${idx}]`, pid));
-    formData.append("customerid", customerCan);
-    formData.append("type", "NEW");
-    formData.append("enteredid", cleanId);
+    // 3. Add mapped packs to cart (if cachedCan/cachedCookie rejected, refresh once cleanly)
+    const addToCart = async (activeCookie: string, activeCan: string) => {
+      const formData = new FormData();
+      cleanPlans.forEach((pid, idx) => formData.append(`planlist[${idx}]`, pid));
+      formData.append("customerid", activeCan);
+      formData.append("type", "NEW");
+      formData.append("enteredid", cleanId);
 
-    const cartRes = await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
-      method: "POST",
-      headers: { ...BROWSER_HEADERS, Cookie: cookie },
-      body: formData,
-      signal: AbortSignal.timeout(15000),
-    });
-    const cartText = await cartRes.text();
-    if (cartRes.status >= 400) {
+      const res = await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
+        method: "POST",
+        headers: { ...BROWSER_HEADERS, Cookie: activeCookie },
+        body: formData,
+        signal: AbortSignal.timeout(15000),
+      });
+      const text = await res.text();
+      return { status: res.status, text };
+    };
+
+    let cartAttempt = await addToCart(cookie, customerCan);
+    if (cartAttempt.status >= 400 && (usedCachedCookie || usedCachedCan)) {
+      if (usedCachedCookie || cartAttempt.status === 401 || cartAttempt.status === 403) {
+        cookie = await nxtServerLogin(params.username, params.password);
+        usedCachedCookie = false;
+      }
+      if (usedCachedCan) {
+        const freshCan = await resolveCustomerCan(cleanId, cookie);
+        if (freshCan.customerCan) {
+          customerCan = freshCan.customerCan;
+        }
+      }
+      cartAttempt = await addToCart(cookie, customerCan);
+    }
+
+    if (cartAttempt.status >= 400) {
       return {
         isSuccess: false,
-        message: `Failed to add packs to NXT cart (${cartRes.status}).`,
+        message: `Failed to add packs to NXT cart (${cartAttempt.status}).`,
         customerCan,
         activationIds: [],
         totalPlanPrice: 0,
-        error: cartText,
+        error: cartAttempt.text,
+        sessionCookie: cookie,
       };
     }
 
@@ -262,6 +339,7 @@ export async function nxtServerRechargeStb(params: {
         customerCan,
         activationIds,
         totalPlanPrice,
+        sessionCookie: cookie,
       };
     }
 
@@ -272,6 +350,7 @@ export async function nxtServerRechargeStb(params: {
       activationIds,
       totalPlanPrice,
       error: errors.join(" | ") || checkoutText,
+      sessionCookie: cookie,
     };
   } catch (err: any) {
     return {

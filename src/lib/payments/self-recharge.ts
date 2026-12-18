@@ -43,6 +43,8 @@ export interface ExecuteSelfRechargeParams {
   customerDocId: string;
   packageId: string;
   amountPaid: number;
+  cachedCookie?: string;
+  managedByQueue?: boolean;
 }
 
 export interface ExecuteSelfRechargeOutcome {
@@ -51,6 +53,9 @@ export interface ExecuteSelfRechargeOutcome {
   validity?: string;
   finalBalance: number;
   alreadyFulfilled?: boolean;
+  skippedDueRemaining?: boolean;
+  sessionCookie?: string;
+  errorDetail?: string;
 }
 
 /**
@@ -141,6 +146,7 @@ export async function executeSelfRechargeFulfillment(
       });
       return {
         nxtActivated: false,
+        skippedDueRemaining: true,
         nxtMessage: msg,
         finalBalance: balanceAfterPayment,
       };
@@ -155,6 +161,7 @@ export async function executeSelfRechargeFulfillment(
       return {
         nxtActivated: false,
         nxtMessage: msg,
+        errorDetail: "Missing STB number or linked NXT packs.",
         finalBalance: balanceAfterPayment,
       };
     }
@@ -164,18 +171,21 @@ export async function executeSelfRechargeFulfillment(
     const nxtCfgData = nxtCfgSnap.data();
     if (!nxtCfgSnap.exists || !nxtCfgData?.encryptedCreds) {
       const msg = "Payment credited. Operator NXT auto-recharge is not configured yet.";
-      await adminDb.collection("pending_nxt_activations").doc(paymentDocId).set({
-        adminId,
-        customerId: customerDocId,
-        customerName: custData.name || "Customer",
-        stbId,
-        packageId,
-        packageName,
-        amountPaid,
-        reason: msg,
-        status: "pending",
-        createdAt: AdminTimestamp.now(),
-      });
+      if (!params.managedByQueue) {
+        await adminDb.collection("pending_nxt_activations").doc(paymentDocId).set({
+          adminId,
+          customerId: customerDocId,
+          customerName: custData.name || "Customer",
+          stbId,
+          packageId,
+          packageName,
+          amountPaid,
+          reason: msg,
+          status: "manual_action_needed",
+          retryCount: 0,
+          createdAt: AdminTimestamp.now(),
+        });
+      }
       await paymentRef.update({
         nxtFulfillmentStatus: "failed",
         nxtFulfillmentMessage: msg,
@@ -183,16 +193,20 @@ export async function executeSelfRechargeFulfillment(
       return {
         nxtActivated: false,
         nxtMessage: msg,
+        errorDetail: "Operator NXT not configured.",
         finalBalance: balanceAfterPayment,
       };
     }
 
     const creds = decryptNxtCredentials(String(nxtCfgData.encryptedCreds));
+    const cachedCan = custData.nxtCan ? String(custData.nxtCan).trim() : undefined;
     const nxtRes = await nxtServerRechargeStb({
       username: creds.username,
       password: creds.password,
       stbOrVcNumber: stbId,
       planIds,
+      cachedCookie: params.cachedCookie,
+      cachedCan,
     });
 
     // Write nxt_logs ONLY on failures or partial activations (clean successes already live in `recharges`)
@@ -223,18 +237,20 @@ export async function executeSelfRechargeFulfillment(
         })
         .catch(() => {});
 
-      await adminDb.collection("pending_nxt_activations").doc(paymentDocId).set({
-        adminId,
-        customerId: customerDocId,
-        customerName: custData.name || "Customer",
-        stbId,
-        packageId,
-        packageName,
-        amountPaid,
-        reason: nxtRes.message,
-        status: "pending",
-        createdAt: AdminTimestamp.now(),
-      });
+      if (!params.managedByQueue) {
+        await adminDb.collection("pending_nxt_activations").doc(paymentDocId).set({
+          adminId,
+          customerId: customerDocId,
+          customerName: custData.name || "Customer",
+          stbId,
+          packageId,
+          packageName,
+          amountPaid,
+          reason: nxtRes.message,
+          status: "pending",
+          createdAt: AdminTimestamp.now(),
+        });
+      }
       await paymentRef.update({
         nxtFulfillmentStatus: "failed",
         nxtFulfillmentMessage: nxtRes.message,
@@ -243,10 +259,12 @@ export async function executeSelfRechargeFulfillment(
         nxtActivated: false,
         nxtMessage: `Payment ₹${amountPaid} saved safely! NXT activation pending: ${nxtRes.message}`,
         finalBalance: balanceAfterPayment,
+        sessionCookie: nxtRes.sessionCookie,
+        errorDetail: nxtRes.error || nxtRes.message,
       };
     }
 
-    // NXT succeeded -> atomically bill packagePrice, update expiryDate, record recharge, mark payment completed
+    // NXT succeeded -> atomically bill packagePrice, update expiryDate, cache nxtCan, record recharge, mark payment completed
     const now = new Date();
     let newExpiry = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
     if (nxtRes.validity) {
@@ -262,13 +280,18 @@ export async function executeSelfRechargeFulfillment(
       const freshBalance = Number(freshCustSnap.data()?.balanceAmount ?? balanceAfterPayment);
       computedFinalBalance = Math.round((freshBalance + packagePrice) * 100) / 100;
 
-      tx.update(customerRef, {
+      const custUpdates: Record<string, any> = {
         balanceAmount: computedFinalBalance,
         expiryDate: AdminTimestamp.fromDate(newExpiry),
         lastRechargeDate: AdminTimestamp.now(),
         packageName,
         updatedAt: AdminTimestamp.now(),
-      });
+      };
+      if (nxtRes.customerCan) {
+        custUpdates.nxtCan = nxtRes.customerCan;
+      }
+
+      tx.update(customerRef, custUpdates);
 
       tx.set(newRechargeRef, {
         customerId: customerDocId,
@@ -304,6 +327,7 @@ export async function executeSelfRechargeFulfillment(
       nxtMessage: nxtRes.message,
       validity: nxtRes.validity,
       finalBalance: computedFinalBalance,
+      sessionCookie: nxtRes.sessionCookie,
     };
   } catch (err: any) {
     await paymentRef
