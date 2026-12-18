@@ -9,6 +9,7 @@ import {
   selectActiveCommissionRule,
 } from "../src/lib/payments/commission-engine";
 import { canTransitionOrderStatus } from "../src/lib/payments/order-state";
+import { shouldAttemptNxtFulfillment } from "../src/lib/payments/reconcile-order";
 
 test("Order State Machine: allows forward transitions only and blocks out-of-order regressions", () => {
   // Normal happy path
@@ -31,6 +32,41 @@ test("Order State Machine: allows forward transitions only and blocks out-of-ord
   // Recovery from FAILED -> PAID allowed if gateway later confirms capture
   assert.equal(canTransitionOrderStatus("FAILED", "PAID"), true);
   assert.equal(canTransitionOrderStatus("FAILED", "PENDING"), false);
+});
+
+test("shouldAttemptNxtFulfillment lets checkout_verify activate NXT even if webhook already recorded payment", () => {
+  assert.equal(
+    shouldAttemptNxtFulfillment({
+      nxtFulfillmentStatus: undefined,
+      source: "checkout_verify",
+      packageId: "pkg_1",
+    }),
+    true
+  );
+  assert.equal(
+    shouldAttemptNxtFulfillment({
+      nxtFulfillmentStatus: "completed",
+      source: "checkout_verify",
+      packageId: "pkg_1",
+    }),
+    false
+  );
+  assert.equal(
+    shouldAttemptNxtFulfillment({
+      nxtFulfillmentStatus: "processing",
+      source: "checkout_verify",
+      packageId: "pkg_1",
+    }),
+    false
+  );
+  assert.equal(
+    shouldAttemptNxtFulfillment({
+      nxtFulfillmentStatus: undefined,
+      source: "checkout_verify",
+      packageId: "",
+    }),
+    false
+  );
 });
 
 test("ensureCashfreeReturnUrl upgrades http://localhost in production to https://", () => {

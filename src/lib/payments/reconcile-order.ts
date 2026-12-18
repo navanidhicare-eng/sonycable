@@ -24,6 +24,66 @@ export interface ReconcileOrderOutcome {
   validity?: string;
 }
 
+export function shouldAttemptNxtFulfillment(params: {
+  nxtFulfillmentStatus?: unknown;
+  source: "checkout_verify" | "webhook";
+  packageId: string;
+}): boolean {
+  if (!params.packageId) return false;
+  const status = String(params.nxtFulfillmentStatus || "").trim().toLowerCase();
+  if (
+    status === "completed" ||
+    status === "processing" ||
+    status === "skipped_due_remaining"
+  ) {
+    return false;
+  }
+  // If webhook already ran and stored the payment without calling NXT (`status === ""`),
+  // let `checkout_verify` fulfill NXT immediately when the customer returns to `/pay`.
+  return !status || params.source === "checkout_verify";
+}
+
+async function runRechargeAndUpdateQueue(params: {
+  paymentDocId: string;
+  customerDocId: string;
+  packageId: string;
+  amountPaid: number;
+  adminId: string;
+  orderId: string;
+  cfPaymentId?: string;
+  source: "checkout_verify" | "webhook";
+}) {
+  const outcome = await executeSelfRechargeFulfillment({
+    paymentDocId: params.paymentDocId,
+    customerDocId: params.customerDocId,
+    packageId: params.packageId,
+    amountPaid: params.amountPaid,
+  });
+
+  const adminDb = getAdminDb();
+  if (outcome.nxtActivated) {
+    await adminDb
+      .collection("pending_nxt_activations")
+      .doc(params.paymentDocId)
+      .delete()
+      .catch(() => {});
+  } else {
+    await logSystemEvent({
+      level: "critical",
+      category: "nxt",
+      source: `/api/payments/${params.source}`,
+      message: `Split payment ₹${params.amountPaid} captured but NXT activation pending: ${outcome.nxtMessage}`,
+      adminId: params.adminId,
+      customerId: params.customerDocId,
+      orderId: params.orderId,
+      paymentId: params.cfPaymentId,
+      metadata: { packageId: params.packageId, splitMode: "easy_split" },
+    });
+  }
+
+  return outcome;
+}
+
 /**
  * Authoritatively checks Cashfree order + payment status for an Easy Split order,
  * enforces the monotonic order state machine, records ledger credit atomically,
@@ -59,13 +119,51 @@ export async function reconcileEasySplitOrder(
       payDocId ? adminDb.collection("payments").doc(payDocId).get().catch(() => null) : Promise.resolve(null),
     ]);
     const payData = paySnap?.exists ? paySnap.data() || {} : {};
+    const amountPaid = Number(intentData.grossAmount ?? intentData.expectedAmount ?? 0);
+    const packageId = resolveAuthoritativeRechargePackage(intentData, customerDocId);
+
+    // Webhook records payment in <500ms without calling NXT; if checkout_verify arrives
+    // right afterward, still run instant NXT activation cleanly once.
+    if (
+      payDocId &&
+      shouldAttemptNxtFulfillment({
+        nxtFulfillmentStatus: payData.nxtFulfillmentStatus,
+        source,
+        packageId,
+      })
+    ) {
+      const nxtOutcome = await runRechargeAndUpdateQueue({
+        paymentDocId: payDocId,
+        customerDocId,
+        packageId,
+        amountPaid,
+        adminId,
+        orderId: cleanOrderId,
+        cfPaymentId: cfPid,
+        source,
+      });
+      return {
+        orderId: cleanOrderId,
+        status: currentStatus,
+        alreadyPaid: true,
+        paymentId: cfPid,
+        paymentDocId: payDocId,
+        amountPaid,
+        newBalance: nxtOutcome.finalBalance,
+        customerDocId,
+        nxtActivated: nxtOutcome.nxtActivated,
+        nxtMessage: nxtOutcome.nxtMessage,
+        validity: nxtOutcome.validity,
+      };
+    }
+
     return {
       orderId: cleanOrderId,
       status: currentStatus,
       alreadyPaid: true,
       paymentId: cfPid,
       paymentDocId: payDocId || undefined,
-      amountPaid: Number(intentData.grossAmount ?? intentData.expectedAmount ?? 0),
+      amountPaid,
       newBalance: Number(custSnap.data()?.balanceAmount ?? 0),
       customerDocId,
       nxtActivated: payData.nxtFulfillmentStatus === "completed",
@@ -165,26 +263,16 @@ export async function reconcileEasySplitOrder(
 
   const packageId = resolveAuthoritativeRechargePackage(intentData, customerDocId);
   if (packageId) {
-    const nxtOutcome = await executeSelfRechargeFulfillment({
+    const nxtOutcome = await runRechargeAndUpdateQueue({
       paymentDocId: recorded.paymentDocId,
       customerDocId,
       packageId,
       amountPaid: recorded.amountPaid,
+      adminId,
+      orderId: cleanOrderId,
+      cfPaymentId,
+      source,
     });
-
-    if (!nxtOutcome.nxtActivated) {
-      await logSystemEvent({
-        level: "critical",
-        category: "nxt",
-        source: `/api/payments/${source}`,
-        message: `Split payment ₹${recorded.amountPaid} captured but NXT activation pending: ${nxtOutcome.nxtMessage}`,
-        adminId,
-        customerId: customerDocId,
-        orderId: cleanOrderId,
-        paymentId: cfPaymentId,
-        metadata: { packageId, splitMode: "easy_split" },
-      });
-    }
 
     return {
       orderId: cleanOrderId,
