@@ -1,4 +1,4 @@
-package com.sonycable.operator.flutter_operator_app
+package com.cablekhata.operator
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -11,7 +11,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
-    private val CHANNEL = "com.sonycable.operator/sms"
+    private val CHANNEL = "com.cablekhata.operator/sms"
     private val SMS_PERMISSION_CODE = 101
 
     private var pendingResult: MethodChannel.Result? = null

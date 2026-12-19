@@ -96,7 +96,7 @@ class BillPdfService {
       if (operatorName != null && operatorName.isNotEmpty && operatorName.toLowerCase() != 'operator') {
         business = '$operatorName Cable Network';
       } else {
-        business = 'Sony Cable Network';
+        business = 'CableKhata';
       }
     }
 

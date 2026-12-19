@@ -138,7 +138,8 @@ class _CustomerLedgerScreenState extends State<CustomerLedgerScreen>
     final c = _selectedCustomer!;
     final ledgerLink = '${WhatsAppService.publicBaseUrl}/passbook?id=${c.id}';
 
-    final message = '''*Sony Cable Network - పాస్‌బుక్ లెడ్జర్*
+    final bName = WhatsAppService.businessName;
+    final message = '''*$bName - పాస్‌బుక్ లెడ్జర్*
 
 నమస్కారం *${c.name}* గారు,
 మీ సెట్-టాప్ బాక్స్ (ID: ${c.displayId}) కి సంబంధించిన పూర్తి రీఛార్జ్ మరియు చెల్లింపుల లెడ్జర్ రికార్డులను క్రింది లింక్ ద్వారా ఎప్పుడైనా చూసుకోవచ్చు:
@@ -149,7 +150,7 @@ $ledgerLink
 ప్రస్తుత బకాయి స్థితి: ${c.balanceAmount > 0 ? "₹${c.balanceAmount.toInt()} బాకీ" : (c.balanceAmount < 0 ? "-₹${(-c.balanceAmount).toInt()} అడ్వాన్స్" : "₹0 (పూర్తిగా చెల్లించబడింది)")}
 
 ధన్యవాదాలు!
-*Sony Cable Network Support*
+*$bName Support*
 హెల్ప్‌లైన్: ${WhatsAppService.helpline}''';
 
     await WhatsAppService.sendWhatsApp(mobile: c.mobile, message: message);

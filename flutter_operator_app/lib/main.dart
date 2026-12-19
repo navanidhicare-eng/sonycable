@@ -12,17 +12,17 @@ void main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  runApp(const SonyCableOperatorApp());
+  runApp(const CableKhataApp());
 }
 
-class SonyCableOperatorApp extends StatefulWidget {
-  const SonyCableOperatorApp({super.key});
+class CableKhataApp extends StatefulWidget {
+  const CableKhataApp({super.key});
 
   @override
-  State<SonyCableOperatorApp> createState() => _SonyCableOperatorAppState();
+  State<CableKhataApp> createState() => _CableKhataAppState();
 }
 
-class _SonyCableOperatorAppState extends State<SonyCableOperatorApp> {
+class _CableKhataAppState extends State<CableKhataApp> {
   final AuthService _authService = AuthService();
 
   @override

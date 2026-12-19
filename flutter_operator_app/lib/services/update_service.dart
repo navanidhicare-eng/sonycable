@@ -175,7 +175,7 @@ class _UpdateDialogContentState extends State<_UpdateDialogContent> {
 
     try {
       OtaUpdate()
-          .execute(widget.update.apkUrl, destinationFilename: 'SonyCable_Operator.apk')
+          .execute(widget.update.apkUrl, destinationFilename: 'CableKhata.apk')
           .listen(
         (OtaEvent event) {
           if (!mounted) return;
