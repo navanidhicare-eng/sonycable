@@ -4,7 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 class WhatsAppService {
   static const String publicBaseUrl = 'https://cablekhata.navanidhi.org';
   static String helpline = '9010737882';
-  static String businessName = 'SONY CABLE & DTH SERVICE';
+  static String businessName = 'CableKhata';
   static bool hasPaymentGateway = false;
 
   /// Bank details are ready when Easy Split Vendor is onboarded, ACTIVE, and not paused.

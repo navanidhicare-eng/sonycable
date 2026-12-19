@@ -52,9 +52,12 @@ firestore-debug.log
 android/app/build
 android/.gradle
 android/build
+*.jks
+*.keystore
+**/key.properties
 
 # flutter & apk
 *.apk
 *.aab
 flutter_operator_app/build
-!public/downloads/SonyCable_Operator.apk
+!public/downloads/CableKhata.apk

@@ -35,9 +35,7 @@ class OperatorModel {
 
     final resolvedBusiness = customBusiness.isNotEmpty
         ? customBusiness
-        : (rawName.toLowerCase() == 'prasad'
-            ? 'Sony Cable Network'
-            : (rawName.isNotEmpty ? '$rawName Cable Network' : 'Sony Cable Network'));
+        : (rawName.isNotEmpty ? '$rawName Cable Network' : 'CableKhata');
 
     final resolvedHelpline = rawMobile.isNotEmpty ? rawMobile : '9010737882';
 

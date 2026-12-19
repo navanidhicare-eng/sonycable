@@ -2,8 +2,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class SmsService {
-  static const MethodChannel _channel = MethodChannel('com.sonycable.operator/sms');
-  static String businessName = 'SONY CABLE & DTH SERVICE';
+  static const MethodChannel _channel = MethodChannel('com.cablekhata.operator/sms');
+  static String businessName = 'CableKhata';
 
   static String _cleanPhone(String phone) {
     return phone.replaceAll(RegExp(r'[^0-9]'), '');

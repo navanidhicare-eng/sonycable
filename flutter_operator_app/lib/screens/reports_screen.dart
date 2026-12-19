@@ -6,6 +6,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import '../models/customer.dart';
 import '../services/tenant_queries.dart';
+import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_feedback.dart';
 import 'customers_screen.dart';
@@ -349,7 +350,7 @@ class _StbVcReportScreenState extends State<StbVcReportScreen> {
                       crossAxisAlignment: pw.CrossAxisAlignment.start,
                       children: [
                         pw.Text(
-                          "SONY CABLE NETWORK",
+                          WhatsAppService.businessName.toUpperCase(),
                           style: pw.TextStyle(
                             fontSize: 18,
                             fontWeight: pw.FontWeight.bold,
@@ -400,7 +401,7 @@ class _StbVcReportScreenState extends State<StbVcReportScreen> {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(
-                    "Sony Cable Network • Confidential Operator Record",
+                    "${WhatsAppService.businessName} • Confidential Operator Record",
                     style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600),
                   ),
                   pw.Text(
@@ -474,7 +475,7 @@ class _StbVcReportScreenState extends State<StbVcReportScreen> {
 
       await Printing.sharePdf(
         bytes: pdfBytes,
-        filename: 'SonyCable_STB_VC_Report_${DateFormat('ddMMyyyy').format(DateTime.now())}.pdf',
+        filename: 'CableKhata_STB_VC_Report_${DateFormat('ddMMyyyy').format(DateTime.now())}.pdf',
       );
     } catch (e) {
       if (mounted) {

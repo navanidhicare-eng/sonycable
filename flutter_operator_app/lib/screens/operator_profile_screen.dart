@@ -571,9 +571,8 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
-      final resolvedName = (newBusinessName.trim().isEmpty ||
-              newBusinessName.trim() == 'Sony Cable Network')
-          ? 'SONY CABLE & DTH SERVICE'
+      final resolvedName = newBusinessName.trim().isEmpty
+          ? 'CableKhata'
           : newBusinessName.trim();
       WhatsAppService.businessName = resolvedName;
       WhatsAppService.helpline = newHelpline;

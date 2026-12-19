@@ -509,8 +509,8 @@ class AuthService extends ChangeNotifier {
   Future<void> logout() async {
     NxtDigitalService.clearSessionCache();
     WhatsAppService.hasPaymentGateway = false;
-    WhatsAppService.businessName = 'SONY CABLE & DTH SERVICE';
-    SmsService.businessName = 'SONY CABLE & DTH SERVICE';
+    WhatsAppService.businessName = 'CableKhata';
+    SmsService.businessName = 'CableKhata';
     await _auth.signOut();
     await TenantQueries.setAdminId('');
     final prefs = await SharedPreferences.getInstance();

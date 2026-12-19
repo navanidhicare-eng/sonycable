@@ -1,9 +1,12 @@
-name: Build Android Release APK
+name: Build CableKhata Release APK & AAB
 
 on:
   push:
     branches:
       - main
+    paths:
+      - 'flutter_operator_app/**'
+      - '.github/workflows/android-build.yml'
   workflow_dispatch:
 
 permissions:
@@ -11,7 +14,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Sony Cable Flutter Release APK
+    name: Build CableKhata Flutter Release APK & AAB
     runs-on: ubuntu-latest
 
     steps:
@@ -31,51 +34,83 @@ jobs:
           channel: 'stable'
           cache: true
 
+      - name: Configure Production Release Keystore from Secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Missing Android signing secrets. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD in GitHub Repo Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+          echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > flutter_operator_app/android/app/cablekhata-release.jks
+
+          CERT_INFO=$(keytool -list -v -keystore flutter_operator_app/android/app/cablekhata-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | grep -E "Owner:|Issuer:" || true)
+          echo "$CERT_INFO"
+          if echo "$CERT_INFO" | grep -qi "Android Debug"; then
+            echo "::error::Refusing to build release with an Android Debug certificate!"
+            exit 1
+          fi
+
+          printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=cablekhata-release.jks\n" \
+            "$ANDROID_KEYSTORE_PASSWORD" \
+            "$ANDROID_KEY_PASSWORD" \
+            "$ANDROID_KEY_ALIAS" > flutter_operator_app/android/key.properties
+
       - name: Install Flutter Dependencies
         run: |
           cd flutter_operator_app
           flutter pub get
 
-      - name: Build Flutter Release APK
+      - name: Build Universal Release APK & Play Store App Bundle
         run: |
           cd flutter_operator_app
-          flutter build apk --release --split-per-abi --tree-shake-icons --android-skip-build-dependency-validation
+          flutter build apk --release --tree-shake-icons --android-skip-build-dependency-validation
+          flutter build appbundle --release --tree-shake-icons --android-skip-build-dependency-validation
+
+      - name: Cleanup Keystore & Secrets from Workspace
+        if: always()
+        run: |
+          rm -f flutter_operator_app/android/app/cablekhata-release.jks flutter_operator_app/android/key.properties
 
       - name: Prepare Release Artifacts
         run: |
-          cp flutter_operator_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk SonyCable_Operator.apk
-          cp flutter_operator_app/build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk SonyCable_Operator_32bit.apk
-          cp flutter_operator_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk public/downloads/SonyCable_Operator.apk
+          mkdir -p public/downloads
+          cp flutter_operator_app/build/app/outputs/flutter-apk/app-release.apk CableKhata.apk
+          cp flutter_operator_app/build/app/outputs/bundle/release/app-release.aab CableKhata.aab
+          cp flutter_operator_app/build/app/outputs/flutter-apk/app-release.apk public/downloads/CableKhata.apk
 
       - name: Publish to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: "Sony Cable Operator App (v1.0.${{ github.run_number }})"
+          name: "CableKhata (v1.0.${{ github.run_number }})"
           body: |
-            ### 📱 Sony Cable Operator Mobile App
-            - Low-size optimized Release APK (`arm64-v8a` ~22-26 MB)
+            ### CableKhata Mobile App
+            - Genuine production-signed **Universal Release APK** (supports both 32-bit & 64-bit Android/Samsung devices)
+            - Includes Play Store App Bundle (`CableKhata.aab`)
             - In-App Auto Update & Check for Updates
-            - NXT Digital Direct Multi-Pack Recharge & Live Wallet Balance
-            - Recharge Expenses & Profit Statement
-            - Live MSO Rates Management
-            - Camera Barcode Scanner for STB & VC
-            - 100% English User Interface
-            
-            **Download `SonyCable_Operator.apk` for modern Android phones (or `SonyCable_Operator_32bit.apk` for older 32-bit devices).**
+            - Direct Bank Payouts (Easy Split) & Live Settlement Tracker
+            - 1-Click Payment OSD on TV & Customer Self-Pay Link
+
+            **Download `CableKhata.apk` for direct Android installation.**
           files: |
-            SonyCable_Operator.apk
-            SonyCable_Operator_32bit.apk
+            CableKhata.apk
+            CableKhata.aab
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Deploy APK to public downloads
+      - name: Deploy Universal APK to public downloads
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin main
           git reset --hard origin/main
-          cp flutter_operator_app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk public/downloads/SonyCable_Operator.apk
-          git add public/downloads/SonyCable_Operator.apk
-          git commit -m "Update public SonyCable_Operator.apk [skip ci]" || echo "No changes to commit"
+          mkdir -p public/downloads
+          cp CableKhata.apk public/downloads/CableKhata.apk
+          git add public/downloads/CableKhata.apk
+          git commit -m "Update public CableKhata.apk [skip ci]" || echo "No changes to commit"
           git push origin main

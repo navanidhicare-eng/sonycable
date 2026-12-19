@@ -259,7 +259,8 @@ class _ComplaintsScreenState extends State<ComplaintsScreen> with SingleTickerPr
                           icon: const Icon(Icons.chat_bubble_outline, color: Color(0xFF25D366), size: 18),
                           onPressed: () {
                             final tNum = comp.ticketNumber.isNotEmpty ? '• కంప్లైంట్ ID: ${comp.ticketNumber}\n' : '';
-                            final msg = '''*Sony Cable Network - కంప్లైంట్ అప్‌డేట్* ⚠️
+                            final bName = WhatsAppService.businessName;
+                            final msg = '''*$bName - కంప్లైంట్ అప్‌డేట్* ⚠️
 
 నమస్కారం *${comp.customerName}* గారు,
 మీ సమస్య పరిశీలనలో ఉంది.
@@ -270,7 +271,7 @@ $tNum• సమస్య: ${comp.complaintText}
 ----------------------------------------
 
 త్వరలోనే మా టెక్నీషియన్ మీ వద్దకు వచ్చి సమస్యను పరిష్కరిస్తారు.
-ధన్యవాదాలు - *Sony Cable Network*
+ధన్యవాదాలు - *$bName*
 హెల్ప్‌లైన్: ${WhatsAppService.helpline}''';
                             WhatsAppService.sendWhatsApp(mobile: comp.customerMobile, message: msg);
                           },
@@ -295,7 +296,8 @@ $tNum• సమస్య: ${comp.complaintText}
 
                             if (comp.customerMobile.isNotEmpty) {
                               final tNum = comp.ticketNumber.isNotEmpty ? '• కంప్లైంట్ ID: ${comp.ticketNumber}\n' : '';
-                              final resolvedMsg = '''*Sony Cable Network - కంప్లైంట్ పరిష్కరించబడింది* ✅
+                              final bName = WhatsAppService.businessName;
+                              final resolvedMsg = '''*$bName - కంప్లైంట్ పరిష్కరించబడింది* ✅
 
 నమస్కారం *${comp.customerName}* గారు,
 మీరు నమోదు చేసిన ఫిర్యాదు విజయవంతంగా పరిష్కరించబడింది.
@@ -305,7 +307,7 @@ $tNum• సమస్య: ${comp.complaintText}
 • స్టేటస్: పరిష్కరించబడింది (Resolved) ✅
 ----------------------------------------
 
-ధన్యవాదాలు! - *Sony Cable Network*
+ధన్యవాదాలు! - *$bName*
 హెల్ప్‌లైన్: ${WhatsAppService.helpline}''';
                               WhatsAppService.sendWhatsApp(mobile: comp.customerMobile, message: resolvedMsg);
                             }
