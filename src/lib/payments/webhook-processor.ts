@@ -123,14 +123,20 @@ async function handlePaymentSuccessWebhook(event: Record<string, any>) {
     return { received: true, idempotent: true, orderId, status: intentData.status };
   }
 
-  const amountInRupees = Number(payment.payment_amount ?? order.order_amount ?? 0);
+  const paidAmountInRupees = Number(payment.payment_amount ?? order.order_amount ?? 0);
+  const creditAmountInRupees =
+    intentData && Number(intentData.baseAmount) > 0
+      ? Number(intentData.baseAmount)
+      : paidAmountInRupees;
   const method = String(payment.payment_group || "UPI").toUpperCase();
   const splitBreakdown =
     intentData?.splitMode === "easy_split"
       ? {
-          grossAmount: Number(intentData.grossAmount ?? amountInRupees),
+          baseAmount: creditAmountInRupees,
+          customerPlatformFee: Number(intentData.customerPlatformFee ?? 0),
+          grossAmount: Number(intentData.grossAmount ?? paidAmountInRupees),
           platformCommission: Number(intentData.platformCommission ?? 0),
-          operatorShare: Number(intentData.operatorShare ?? amountInRupees),
+          operatorShare: Number(intentData.operatorShare ?? paidAmountInRupees),
           vendorId: String(intentData.vendorId || ""),
         }
       : undefined;
@@ -140,7 +146,7 @@ async function handlePaymentSuccessWebhook(event: Record<string, any>) {
     paymentId: cfPaymentId,
     orderId,
     customerDocId,
-    amountInRupees,
+    amountInRupees: creditAmountInRupees,
     method,
     source: "webhook",
     splitBreakdown,

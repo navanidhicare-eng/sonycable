@@ -10,6 +10,8 @@ export interface RecordGatewayPaymentParams {
   method: string;
   source: "checkout_verify" | "webhook";
   splitBreakdown?: {
+    baseAmount?: number;
+    customerPlatformFee?: number;
     grossAmount: number;
     platformCommission: number;
     operatorShare: number;
@@ -97,6 +99,8 @@ export async function recordVerifiedGatewayPayment(
       ...(splitBreakdown
         ? {
             splitMode: "easy_split",
+            baseAmount: splitBreakdown.baseAmount ?? amountInRupees,
+            customerPlatformFee: splitBreakdown.customerPlatformFee ?? 0,
             grossAmount: splitBreakdown.grossAmount,
             platformCommission: splitBreakdown.platformCommission,
             operatorShare: splitBreakdown.operatorShare,

@@ -179,3 +179,98 @@ export async function resolveOperatorCommissionSplit(
 
   return calculateCommissionSplit(grossAmount, rule, source);
 }
+
+export interface CustomerPlatformFeeConfig {
+  feeType: CommissionFeeType;
+  feeValue: number;
+}
+
+export interface ComputedCustomerPlatformFee {
+  feeType: CommissionFeeType;
+  feeValue: number;
+  baseAmount: number;
+  feeAmount: number;
+  grossAmount: number;
+}
+
+export const DEFAULT_CUSTOMER_PLATFORM_FEE: CustomerPlatformFeeConfig = {
+  feeType: "PERCENTAGE",
+  feeValue: 0,
+};
+
+export const customerPlatformFeeSchema = z
+  .object({
+    feeType: z.enum(["PERCENTAGE", "FLAT"]),
+    feeValue: z.coerce
+      .number()
+      .refine((v) => Number.isFinite(v) && !Number.isNaN(v), "Platform fee must be a valid number.")
+      .refine((v) => v >= 0, "Platform fee cannot be negative."),
+  })
+  .superRefine((data, ctx) => {
+    if (data.feeType === "PERCENTAGE" && data.feeValue > 10) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["feeValue"],
+        message: "Customer percentage platform fee cannot exceed 10%.",
+      });
+    }
+    if (data.feeType === "FLAT" && data.feeValue > 25) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["feeValue"],
+        message: "Customer flat platform fee cannot exceed ₹25.",
+      });
+    }
+  });
+
+export function validateCustomerPlatformFee(raw: unknown): CustomerPlatformFeeConfig {
+  const parsed = customerPlatformFeeSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new PaymentValidationError(
+      parsed.error.issues[0]?.message || "Invalid customer platform fee.",
+      400
+    );
+  }
+  return {
+    feeType: parsed.data.feeType,
+    feeValue: round2(parsed.data.feeValue),
+  };
+}
+
+export function normalizeCustomerPlatformFee(raw: unknown): CustomerPlatformFeeConfig {
+  if (!raw || typeof raw !== "object") {
+    return { ...DEFAULT_CUSTOMER_PLATFORM_FEE };
+  }
+  try {
+    return validateCustomerPlatformFee(raw);
+  } catch {
+    return { ...DEFAULT_CUSTOMER_PLATFORM_FEE };
+  }
+}
+
+export function computeCustomerPlatformFee(
+  baseAmountRaw: number,
+  configRaw?: unknown
+): ComputedCustomerPlatformFee {
+  const baseAmount = round2(baseAmountRaw);
+  if (!Number.isFinite(baseAmount) || baseAmount <= 0) {
+    throw new PaymentValidationError("Bill amount must be greater than ₹0.", 400);
+  }
+
+  const config = normalizeCustomerPlatformFee(configRaw);
+  const feeAmount =
+    config.feeValue <= 0
+      ? 0
+      : config.feeType === "PERCENTAGE"
+        ? round2((baseAmount * config.feeValue) / 100)
+        : round2(config.feeValue);
+  const grossAmount = round2(baseAmount + feeAmount);
+
+  return {
+    feeType: config.feeType,
+    feeValue: config.feeValue,
+    baseAmount,
+    feeAmount,
+    grossAmount,
+  };
+}

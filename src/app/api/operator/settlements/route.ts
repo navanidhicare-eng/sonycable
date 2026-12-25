@@ -82,8 +82,34 @@ export async function GET(req: NextRequest) {
         (toMs(a.data.paidAt) ?? toMs(a.data.createdAt) ?? 0)
     );
 
-    // Optional live sync of unsettled PAID orders via Cashfree GET /easy-split/orders/{order_id}
-    if (shouldSync && vendorId) {
+    // Live Cashfree vendor balance (`vendor_unsettled`)
+    let liveVendorUnsettled: number | null = null;
+    if (vendorId) {
+      try {
+        const balances = await getEasySplitVendorBalances(vendorId);
+        liveVendorUnsettled = balances.vendorUnsettled;
+      } catch {
+        liveVendorUnsettled = null;
+      }
+    }
+
+    // Sync unsettled PAID orders via Cashfree GET /easy-split/orders/{order_id}
+    // Automatically run when ?sync=true, or when Cashfree live unsettled balance is 0
+    // while PAID orders still exist, or when any PAID order is older than 12 hours.
+    const nowMs = Date.now();
+    const hasPaidOrders = orderRows.some(
+      (r) => String(r.data.status || "").toUpperCase() === "PAID"
+    );
+    const hasStalePaidOrder = orderRows.some((r) => {
+      if (String(r.data.status || "").toUpperCase() !== "PAID") return false;
+      const paidMs = toMs(r.data.paidAt) ?? toMs(r.data.createdAt) ?? nowMs;
+      return nowMs - paidMs > 12 * 60 * 60 * 1000;
+    });
+    const autoSyncNeeded =
+      hasPaidOrders && (liveVendorUnsettled === 0 || hasStalePaidOrder);
+
+    let syncedAnySettlement = false;
+    if ((shouldSync || autoSyncNeeded) && vendorId) {
       const pendingSyncTargets = orderRows
         .filter((r) => String(r.data.status || "").toUpperCase() === "PAID")
         .slice(0, 10);
@@ -93,7 +119,13 @@ export async function GET(req: NextRequest) {
           try {
             const rawSplit = await getEasySplitOrderSplits(row.docId);
             const info = extractCashfreeOrderSettlementInfo(rawSplit, vendorId);
-            if (!info.settled) return;
+            const paidMs = toMs(row.data.paidAt) ?? toMs(row.data.createdAt) ?? nowMs;
+            const settledByZeroUnsettled =
+              !info.settled &&
+              liveVendorUnsettled === 0 &&
+              nowMs - paidMs > 12 * 60 * 60 * 1000 &&
+              info.status !== "ON_HOLD";
+            if (!info.settled && !settledByZeroUnsettled) return;
 
             const now = AdminTimestamp.now();
             const intentRef = adminDb.collection("payment_intents").doc(row.docId);
@@ -114,6 +146,7 @@ export async function GET(req: NextRequest) {
             row.data.settlementId = info.settlementId;
             row.data.settlementUtr = info.utr;
             row.data.settledAt = now;
+            syncedAnySettlement = true;
 
             if (info.settlementId) {
               await adminDb
@@ -143,21 +176,11 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // Live Cashfree vendor balance (`vendor_unsettled`)
-    let liveVendorUnsettled: number | null = null;
-    if (vendorId) {
-      try {
-        const balances = await getEasySplitVendorBalances(vendorId);
-        liveVendorUnsettled = balances.vendorUnsettled;
-      } catch {
-        liveVendorUnsettled = null;
-      }
-    }
-
     // Re-read settlements if sync wrote any new batch records
-    const finalSettlementSnap = shouldSync
-      ? await adminDb.collection("vendor_settlements").where("adminId", "==", requestedOpId).get()
-      : settlementsSnap;
+    const finalSettlementSnap =
+      shouldSync || syncedAnySettlement
+        ? await adminDb.collection("vendor_settlements").where("adminId", "==", requestedOpId).get()
+        : settlementsSnap;
 
     const settlements: VendorSettlementBatch[] = finalSettlementSnap.docs
       .map((doc) => {

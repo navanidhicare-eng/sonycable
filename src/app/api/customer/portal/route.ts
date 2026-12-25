@@ -7,7 +7,31 @@ import {
   verifyCustomerToken,
 } from "@/lib/crypto/customer-token";
 import { getAdminDb } from "@/lib/firebase-admin";
+import {
+  CustomerPlatformFeeConfig,
+  DEFAULT_CUSTOMER_PLATFORM_FEE,
+  normalizeCustomerPlatformFee,
+} from "@/lib/payments/commission-engine";
 import { logSystemEvent } from "@/lib/system-logger";
+
+type PortalPackageDto = {
+  id: string;
+  name: string;
+  price: number;
+  description: string;
+  isHd: boolean;
+};
+
+type CachedTenantPortalMeta = {
+  businessName: string;
+  helpline: string;
+  packages: PortalPackageDto[];
+  customerPlatformFee: CustomerPlatformFeeConfig;
+  expiresAt: number;
+};
+
+const PORTAL_TENANT_CACHE_TTL_MS = 60_000;
+const portalTenantCache = new Map<string, CachedTenantPortalMeta>();
 
 function toIsoDate(val: any): string | null {
   if (!val) return null;
@@ -66,47 +90,69 @@ export async function GET(req: NextRequest) {
 
     let businessName = "";
     let helpline = "";
-    const packages: Array<{
-      id: string;
-      name: string;
-      price: number;
-      description: string;
-      isHd: boolean;
-    }> = [];
+    let packages: PortalPackageDto[] = [];
+    let customerPlatformFee: CustomerPlatformFeeConfig = { ...DEFAULT_CUSTOMER_PLATFORM_FEE };
 
     if (adminId) {
-      const [tenantSnap, pkgSnap] = await Promise.all([
-        adminDb.collection("tenants").doc(adminId).get().catch(() => null),
-        stbId && customerType !== "DTH"
-          ? adminDb
-              .collection("packages")
-              .where("operatorUid", "==", adminId)
-              .get()
-              .catch(() => null)
-          : Promise.resolve(null),
-      ]);
+      const includeCablePackages = Boolean(stbId && customerType !== "DTH");
+      const cacheKey = `${adminId}:${includeCablePackages ? "cable" : "basic"}`;
+      const now = Date.now();
+      const cached = portalTenantCache.get(cacheKey);
 
-      if (tenantSnap?.exists) {
-        const tData = tenantSnap.data() || {};
-        if (tData.businessName) businessName = String(tData.businessName);
-        if (tData.helpline) helpline = String(tData.helpline);
-      }
+      if (cached && cached.expiresAt > now) {
+        businessName = cached.businessName;
+        helpline = cached.helpline;
+        packages = cached.packages;
+        customerPlatformFee = cached.customerPlatformFee;
+      } else {
+        const [tenantSnap, pkgSnap] = await Promise.all([
+          adminDb.collection("tenants").doc(adminId).get().catch(() => null),
+          includeCablePackages
+            ? adminDb
+                .collection("packages")
+                .where("operatorUid", "==", adminId)
+                .get()
+                .catch(() => null)
+            : Promise.resolve(null),
+        ]);
 
-      if (pkgSnap) {
-        for (const d of pkgSnap.docs) {
-          const pd = d.data() || {};
-          const nxtList = Array.isArray(pd.nxtPlans) ? pd.nxtPlans : [];
-          const type = String(pd.packageType || pd.type || "CABLE").toUpperCase();
-          if (type !== "CABLE" || nxtList.length === 0) continue;
-          const name = String(pd.packageName || pd.name || "Cable Pack");
-          const price = Number(pd.packageAmount ?? pd.price ?? 0);
-          if (!Number.isFinite(price) || price <= 0) continue;
-          packages.push({
-            id: d.id,
-            name,
-            price,
-            description: String(pd.description || ""),
-            isHd: name.toUpperCase().includes("HD"),
+        if (tenantSnap?.exists) {
+          const tData = tenantSnap.data() || {};
+          if (tData.businessName) businessName = String(tData.businessName);
+          if (tData.helpline) helpline = String(tData.helpline);
+          customerPlatformFee = normalizeCustomerPlatformFee(tData.customerPlatformFee);
+        }
+
+        if (pkgSnap) {
+          for (const d of pkgSnap.docs) {
+            const pd = d.data() || {};
+            const nxtList = Array.isArray(pd.nxtPlans) ? pd.nxtPlans : [];
+            const type = String(pd.packageType || pd.type || "CABLE").toUpperCase();
+            if (type !== "CABLE" || nxtList.length === 0) continue;
+            const name = String(pd.packageName || pd.name || "Cable Pack");
+            const price = Number(pd.packageAmount ?? pd.price ?? 0);
+            if (!Number.isFinite(price) || price <= 0) continue;
+            packages.push({
+              id: d.id,
+              name,
+              price,
+              description: String(pd.description || ""),
+              isHd: name.toUpperCase().includes("HD"),
+            });
+          }
+        }
+
+        if (tenantSnap || pkgSnap) {
+          if (portalTenantCache.size >= 500) {
+            const oldestKey = portalTenantCache.keys().next().value;
+            if (oldestKey) portalTenantCache.delete(oldestKey);
+          }
+          portalTenantCache.set(cacheKey, {
+            businessName,
+            helpline,
+            packages,
+            customerPlatformFee,
+            expiresAt: now + PORTAL_TENANT_CACHE_TTL_MS,
           });
         }
       }
@@ -131,6 +177,7 @@ export async function GET(req: NextRequest) {
       businessName,
       helpline,
       packages,
+      customerPlatformFee,
       actionToken,
     });
     return attachCustomerSessionCookie(res, portalSessionToken);
