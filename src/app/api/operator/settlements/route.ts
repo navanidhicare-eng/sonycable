@@ -114,18 +114,17 @@ export async function GET(req: NextRequest) {
         .filter((r) => String(r.data.status || "").toUpperCase() === "PAID")
         .slice(0, 10);
 
+      const batchTotals = new Map<
+        string,
+        { settlementId: string; utr: string | null; amount: number }
+      >();
+
       await Promise.all(
         pendingSyncTargets.map(async (row) => {
           try {
             const rawSplit = await getEasySplitOrderSplits(row.docId);
             const info = extractCashfreeOrderSettlementInfo(rawSplit, vendorId);
-            const paidMs = toMs(row.data.paidAt) ?? toMs(row.data.createdAt) ?? nowMs;
-            const settledByZeroUnsettled =
-              !info.settled &&
-              liveVendorUnsettled === 0 &&
-              nowMs - paidMs > 12 * 60 * 60 * 1000 &&
-              info.status !== "ON_HOLD";
-            if (!info.settled && !settledByZeroUnsettled) return;
+            if (!info.settled) return;
 
             const now = AdminTimestamp.now();
             const intentRef = adminDb.collection("payment_intents").doc(row.docId);
@@ -149,31 +148,55 @@ export async function GET(req: NextRequest) {
             syncedAnySettlement = true;
 
             if (info.settlementId) {
-              await adminDb
-                .collection("vendor_settlements")
-                .doc(`${vendorId}_${info.settlementId}`)
-                .set(
-                  {
-                    adminId: requestedOpId,
-                    vendorId,
-                    settlementId: info.settlementId,
-                    utr: info.utr,
-                    status: "SUCCESS",
-                    settlementAmount:
-                      info.settledAmount ?? Number(row.data.operatorShare ?? 0),
-                    amountSettled:
-                      info.settledAmount ?? Number(row.data.operatorShare ?? 0),
-                    updatedAt: now,
-                  },
-                  { merge: true }
-                )
-                .catch(() => {});
+              const orderAmt =
+                info.settledAmount ?? Number(row.data.operatorShare ?? 0);
+              const existing = batchTotals.get(info.settlementId);
+              if (existing) {
+                existing.amount = Math.round((existing.amount + orderAmt) * 100) / 100;
+                if (!existing.utr && info.utr) existing.utr = info.utr;
+              } else {
+                batchTotals.set(info.settlementId, {
+                  settlementId: info.settlementId,
+                  utr: info.utr,
+                  amount: orderAmt,
+                });
+              }
             }
           } catch {
             // Keep graceful fallback if Cashfree rate-limits or order recon isn't available yet
           }
         })
       );
+
+      if (batchTotals.size > 0) {
+        const now = AdminTimestamp.now();
+        await Promise.all(
+          Array.from(batchTotals.values()).map(async (batch) => {
+            const batchRef = adminDb
+              .collection("vendor_settlements")
+              .doc(`${vendorId}_${batch.settlementId}`);
+            const existingSnap = await batchRef.get().catch(() => null);
+            const existingAmt = Number(existingSnap?.data()?.amountSettled ?? 0);
+            const finalAmt =
+              existingAmt > batch.amount ? existingAmt : batch.amount;
+            await batchRef
+              .set(
+                {
+                  adminId: requestedOpId,
+                  vendorId,
+                  settlementId: batch.settlementId,
+                  utr: batch.utr,
+                  status: "SUCCESS",
+                  settlementAmount: finalAmt,
+                  amountSettled: finalAmt,
+                  updatedAt: now,
+                },
+                { merge: true }
+              )
+              .catch(() => {});
+          })
+        );
+      }
     }
 
     // Re-read settlements if sync wrote any new batch records

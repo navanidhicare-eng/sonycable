@@ -72,13 +72,17 @@ export function extractCashfreeOrderSettlementInfo(
     };
   }
 
-  const vendorSplits = Array.isArray(raw.vendor_splits) ? raw.vendor_splits : [];
+  const vendorList = Array.isArray(raw.vendors)
+    ? raw.vendors
+    : Array.isArray(raw.vendor_splits)
+      ? raw.vendor_splits
+      : [];
   const matchedSplit =
-    vendorSplits.find(
+    vendorList.find(
       (v: any) =>
         vendorId &&
         String(v?.vendor_id || v?.merchant_vendor_id || "").trim() === vendorId.trim()
-    ) || vendorSplits[0];
+    ) || vendorList[0];
 
   const splitStatus = String(
     matchedSplit?.status ||
@@ -90,29 +94,28 @@ export function extractCashfreeOrderSettlementInfo(
     .toUpperCase();
 
   const settlementIdRaw =
-    matchedSplit?.vendor_settlement_id ??
     matchedSplit?.settlement_id ??
+    matchedSplit?.vendor_settlement_id ??
     raw?.settlement_details?.cf_settlement_id ??
     raw?.settlement_details?.settlement_id ??
     null;
-  const utrRaw =
+
+  const hasVendorSettlementId =
+    settlementIdRaw !== null &&
+    settlementIdRaw !== undefined &&
+    String(settlementIdRaw).trim() !== "" &&
+    String(settlementIdRaw).trim().toLowerCase() !== "null";
+
+  const vendorUtrRaw =
     matchedSplit?.vendor_settlement_utr ??
     matchedSplit?.transfer_utr ??
     matchedSplit?.utr ??
     raw?.settlement_details?.transfer_utr ??
     raw?.settlement_details?.utr ??
     null;
-  const amountRaw =
-    matchedSplit?.vendor_split_amount ??
-    matchedSplit?.split_amount ??
-    raw?.payment_details?.settlement_amount ??
-    null;
 
-  const hasSettlementRef = Boolean(
-    (settlementIdRaw && String(settlementIdRaw).trim()) ||
-      (utrRaw && String(utrRaw).trim())
-  );
   const settled =
+    hasVendorSettlementId ||
     splitStatus === "SUCCESS" ||
     splitStatus === "SETTLED" ||
     splitStatus === "COMPLETED" ||
@@ -120,12 +123,22 @@ export function extractCashfreeOrderSettlementInfo(
     splitStatus === "TRANSFER_PROCESSED" ||
     matchedSplit?.settled === true ||
     raw?.settlement_details?.settled === true ||
-    hasSettlementRef;
+    Boolean(vendorUtrRaw && String(vendorUtrRaw).trim());
+
+  const utrRaw =
+    vendorUtrRaw ?? (settled ? raw?.settlement?.transfer_utr ?? null : null);
+
+  const amountRaw =
+    matchedSplit?.settlement_amount ??
+    matchedSplit?.vendor_split_amount ??
+    matchedSplit?.split_amount ??
+    raw?.payment_details?.settlement_amount ??
+    null;
 
   return {
     settled,
     status: settled ? "SETTLED" : splitStatus || "PENDING",
-    settlementId: settlementIdRaw ? String(settlementIdRaw) : null,
+    settlementId: hasVendorSettlementId ? String(settlementIdRaw).trim() : null,
     utr: utrRaw ? String(utrRaw).trim() || null : null,
     settledAmount:
       amountRaw !== null && amountRaw !== undefined && Number.isFinite(Number(amountRaw))
