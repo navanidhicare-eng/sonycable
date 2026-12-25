@@ -61,6 +61,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _hasPaymentGateway = false;
   String _gatewayProvider = '';
   bool _hasNxtActive = false;
+  bool _hasNxtLocalCreds = false;
   bool _hasEasySplitVendor = false;
   double _settledAmount = 0;
   double _pendingSettlementAmount = 0;
@@ -233,8 +234,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _loadNxtWalletBalance({bool forceRefresh = false}) async {
-    if (!await NxtDigitalService.hasCredentials()) return;
-    if (mounted) setState(() => _isLoadingNxtWallet = true);
+    final hasLocal = await NxtDigitalService.hasCredentials();
+    if (!hasLocal) {
+      if (mounted) {
+        setState(() {
+          _hasNxtLocalCreds = false;
+          _nxtWalletBalance = null;
+          _isLoadingNxtWallet = false;
+        });
+      }
+      return;
+    }
+    if (mounted) {
+      setState(() {
+        _hasNxtLocalCreds = true;
+        _isLoadingNxtWallet = true;
+      });
+    }
     final bal = await NxtDigitalService.fetchWalletBalance(forceRefresh: forceRefresh);
     if (mounted) {
       setState(() {
@@ -1109,7 +1125,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         stbLocatorKey: _stbLocatorKey,
         nxtWalletBalance: _nxtWalletBalance,
         isLoadingNxtWallet: _isLoadingNxtWallet,
+        hasNxtLocalCreds: _hasNxtLocalCreds,
         onRefreshNxtWallet: () => _loadNxtWalletBalance(forceRefresh: true),
+        onLinkNxtWallet: () async {
+          await NxtDigitalModals.showSettingsModal(context);
+          await _loadIntegrationHealth();
+          await _loadNxtWalletBalance(forceRefresh: true);
+        },
         hasPaymentGateway: _hasPaymentGateway,
         gatewayProvider: _gatewayProvider,
         hasNxtActive: _hasNxtActive,
@@ -1274,7 +1296,9 @@ class _DashboardHomeTab extends StatelessWidget {
   final GlobalKey? stbLocatorKey;
   final String? nxtWalletBalance;
   final bool isLoadingNxtWallet;
+  final bool hasNxtLocalCreds;
   final VoidCallback? onRefreshNxtWallet;
+  final VoidCallback? onLinkNxtWallet;
   final bool hasPaymentGateway;
   final String gatewayProvider;
   final bool hasNxtActive;
@@ -1301,7 +1325,9 @@ class _DashboardHomeTab extends StatelessWidget {
     this.stbLocatorKey,
     this.nxtWalletBalance,
     this.isLoadingNxtWallet = false,
+    this.hasNxtLocalCreds = false,
     this.onRefreshNxtWallet,
+    this.onLinkNxtWallet,
     this.hasPaymentGateway = false,
     this.gatewayProvider = '',
     this.hasNxtActive = false,
@@ -1679,6 +1705,50 @@ class _DashboardHomeTab extends StatelessWidget {
                       fontSize: 15,
                       fontWeight: FontWeight.w900,
                       color: Color(0xFF15803D),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ] else if (hasNxtLocalCreds || hasNxtActive) ...[
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: hasNxtLocalCreds ? onRefreshNxtWallet : onLinkNxtWallet,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFFBEB),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFFCD34D), width: 1.2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.account_balance_wallet_rounded, size: 11, color: Color(0xFFB45309)),
+                      SizedBox(width: 3),
+                      Text(
+                        "NXT WALLET",
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.4,
+                          color: Color(0xFF92400E),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    hasNxtLocalCreds ? "Retry" : "Tap to link",
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFB45309),
                     ),
                   ),
                 ],

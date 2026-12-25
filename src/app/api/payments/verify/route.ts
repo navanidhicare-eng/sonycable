@@ -54,6 +54,8 @@ export async function POST(req: NextRequest) {
           alreadyRecorded: outcome.alreadyPaid,
           newBalance: outcome.newBalance,
           amountPaid: outcome.amountPaid,
+          customerPlatformFee: outcome.customerPlatformFee ?? 0,
+          grossAmount: outcome.grossAmount ?? outcome.amountPaid,
           nxtActivated: outcome.nxtActivated,
           nxtQueued: outcome.nxtQueued,
           nxtMessage: outcome.nxtMessage,

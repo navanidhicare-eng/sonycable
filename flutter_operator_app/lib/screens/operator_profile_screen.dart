@@ -59,6 +59,10 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   final _vendorEmailController = TextEditingController();
   final _bankChangeOtpController = TextEditingController();
   final _bankChangeReasonController = TextEditingController();
+  final _customerFeeController = TextEditingController(text: '0');
+
+  String _customerFeeType = 'PERCENTAGE';
+  bool _isSavingCustomerFee = false;
 
   bool _vendorOnboarded = false;
   String _vendorKycStatus = 'NOT_ONBOARDED';
@@ -83,6 +87,8 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
   bool _nxtLocalConfigured = false;
   bool _isEditingNxt = false;
   bool _isSyncingNxt = false;
+  bool _obscureConfirmBankAccount = true;
+  bool _obscureNxtPassword = true;
 
   String get _tenantAdminId =>
       (widget.operator?.adminId.isNotEmpty == true)
@@ -138,6 +144,7 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
         http.get(Uri.parse('$_apiBaseUrl/api/operator/nxt-config'), headers: headers),
         http.get(Uri.parse('$_apiBaseUrl/api/onboard-vendor'), headers: headers),
         http.get(Uri.parse('$_apiBaseUrl/api/request-bank-change'), headers: headers),
+        http.get(Uri.parse('$_apiBaseUrl/api/operator/platform-fee'), headers: headers),
       ]);
       if (!mounted) return;
       if (results[0].statusCode == 200) {
@@ -174,7 +181,69 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
           });
         }
       }
+      if (results.length > 3 && results[3].statusCode == 200) {
+        final pf = jsonDecode(results[3].body) as Map<String, dynamic>;
+        setState(() {
+          _customerFeeType =
+              (pf['feeType'] ?? 'PERCENTAGE').toString().toUpperCase() == 'FLAT'
+                  ? 'FLAT'
+                  : 'PERCENTAGE';
+          final fv = (pf['feeValue'] ?? 0);
+          _customerFeeController.text = fv.toString();
+        });
+      }
     } catch (_) {}
+  }
+
+  Future<void> _saveCustomerPlatformFee() async {
+    final raw = double.tryParse(_customerFeeController.text.trim());
+    if (raw == null || raw < 0) {
+      AppFeedback.error(context, 'Enter 0 or a valid positive fee.');
+      return;
+    }
+    if (_customerFeeType == 'PERCENTAGE' && raw > 10) {
+      AppFeedback.error(context, 'Percentage fee cannot exceed 10%.');
+      return;
+    }
+    if (_customerFeeType == 'FLAT' && raw > 25) {
+      AppFeedback.error(context, 'Flat fee cannot exceed ₹25.');
+      return;
+    }
+
+    setState(() => _isSavingCustomerFee = true);
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token == null) throw Exception('Not signed in');
+      final res = await http.post(
+        Uri.parse('$_apiBaseUrl/api/operator/platform-fee'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'feeType': _customerFeeType,
+          'feeValue': raw,
+        }),
+      );
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200 || data['success'] != true) {
+        throw Exception(data['error'] ?? 'Failed to save customer platform fee');
+      }
+      if (!mounted) return;
+      _customerFeeController.text = (data['feeValue'] ?? raw).toString();
+      AppFeedback.success(
+        context,
+        raw == 0
+            ? 'Customer Platform Fee set to ₹0.'
+            : 'Customer Platform Fee saved!',
+      );
+    } catch (e) {
+      if (mounted) {
+        AppFeedback.error(context, AppFeedback.friendlyError(e));
+      }
+    } finally {
+      if (mounted) setState(() => _isSavingCustomerFee = false);
+    }
   }
 
   Future<void> _submitVendorOnboarding() async {
@@ -1353,12 +1422,28 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                                 TextField(
                                   controller: _bankAccountConfirmController,
                                   keyboardType: TextInputType.number,
-                                  obscureText: true,
+                                  obscureText: _obscureConfirmBankAccount,
                                   decoration: InputDecoration(
                                     labelText: "Confirm New Account Number *",
                                     isDense: true,
                                     filled: true,
                                     fillColor: Colors.white,
+                                    suffixIcon: IconButton(
+                                      icon: Icon(
+                                        _obscureConfirmBankAccount
+                                            ? Icons.visibility_off_rounded
+                                            : Icons.visibility_rounded,
+                                        size: 18,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                      tooltip: _obscureConfirmBankAccount
+                                          ? "Show account number"
+                                          : "Hide account number",
+                                      onPressed: () => setState(
+                                        () => _obscureConfirmBankAccount =
+                                            !_obscureConfirmBankAccount,
+                                      ),
+                                    ),
                                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                                   ),
                                 ),
@@ -1436,10 +1521,26 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                         TextField(
                           controller: _bankAccountConfirmController,
                           keyboardType: TextInputType.number,
-                          obscureText: true,
+                          obscureText: _obscureConfirmBankAccount,
                           decoration: InputDecoration(
                             labelText: "Confirm Bank Account Number *",
                             isDense: true,
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscureConfirmBankAccount
+                                    ? Icons.visibility_off_rounded
+                                    : Icons.visibility_rounded,
+                                size: 18,
+                                color: AppColors.textSecondary,
+                              ),
+                              tooltip: _obscureConfirmBankAccount
+                                  ? "Show account number"
+                                  : "Hide account number",
+                              onPressed: () => setState(
+                                () => _obscureConfirmBankAccount =
+                                    !_obscureConfirmBankAccount,
+                              ),
+                            ),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           ),
                         ),
@@ -1531,6 +1632,108 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                       const SizedBox(height: 10),
                       Row(
                         children: [
+                          const Icon(Icons.percent_rounded, color: Color(0xFF059669), size: 18),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              "Customer Online Platform Fee",
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, color: AppColors.textPrimary),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        "Optional fee shown as \"Platform Fee\" on customer checkout. Set 0 to charge nothing extra.",
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ChoiceChip(
+                              label: const Text("% Percent (Max 10%)"),
+                              selected: _customerFeeType == 'PERCENTAGE',
+                              onSelected: (sel) {
+                                if (sel) setState(() => _customerFeeType = 'PERCENTAGE');
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ChoiceChip(
+                              label: const Text("₹ Flat (Max ₹25)"),
+                              selected: _customerFeeType == 'FLAT',
+                              onSelected: (sel) {
+                                if (sel) setState(() => _customerFeeType = 'FLAT');
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _customerFeeController,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              onChanged: (_) => setState(() {}),
+                              decoration: InputDecoration(
+                                labelText: _customerFeeType == 'PERCENTAGE'
+                                    ? "Fee % (e.g. 2)"
+                                    : "Fee ₹ (e.g. 4)",
+                                isDense: true,
+                                border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          SizedBox(
+                            height: 44,
+                            child: ElevatedButton.icon(
+                              onPressed: _isSavingCustomerFee ? null : _saveCustomerPlatformFee,
+                              icon: _isSavingCustomerFee
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                                    )
+                                  : const Icon(Icons.save_rounded, size: 16),
+                              label: const Text("Save", style: TextStyle(fontWeight: FontWeight.bold)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF059669),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Builder(
+                        builder: (_) {
+                          final v = double.tryParse(_customerFeeController.text.trim()) ?? 0;
+                          final clamped = v < 0 ? 0.0 : v;
+                          final sampleFee = clamped <= 0
+                              ? 0.0
+                              : (_customerFeeType == 'PERCENTAGE'
+                                  ? (300 * clamped * 100 / 100).roundToDouble() / 100
+                                  : (clamped * 100).roundToDouble() / 100);
+                          final sampleTotal = ((300 + sampleFee) * 100).roundToDouble() / 100;
+                          return Text(
+                            sampleFee > 0
+                                ? "Preview (₹300 bill): Bill ₹300 + Platform Fee ₹$sampleFee = Customer Pays ₹$sampleTotal"
+                                : "Preview (₹300 bill): Customer Pays ₹300 (no extra fee)",
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF047857)),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      const Divider(),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
                           const Icon(Icons.satellite_alt_rounded, color: Color(0xFF0284C7), size: 18),
                           const SizedBox(width: 8),
                           const Expanded(
@@ -1542,15 +1745,23 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
-                              color: (_nxtSynced || _nxtLocalConfigured) ? const Color(0xFFF0FDF4) : AppColors.warningBg,
+                              color: (_nxtSynced && _nxtLocalConfigured)
+                                  ? const Color(0xFFF0FDF4)
+                                  : AppColors.warningBg,
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              (_nxtSynced || _nxtLocalConfigured) ? "Active" : "Not Set",
+                              (_nxtSynced && _nxtLocalConfigured)
+                                  ? "Active"
+                                  : (_nxtSynced
+                                      ? "Link Phone"
+                                      : (_nxtLocalConfigured ? "Local Only" : "Not Set")),
                               style: TextStyle(
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.bold,
-                                color: (_nxtSynced || _nxtLocalConfigured) ? const Color(0xFF15803D) : const Color(0xFF92400E),
+                                color: (_nxtSynced && _nxtLocalConfigured)
+                                    ? const Color(0xFF15803D)
+                                    : const Color(0xFF92400E),
                               ),
                             ),
                           ),
@@ -1561,8 +1772,36 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                         "Used for operator recharges, live wallet balance & customer self-recharge.",
                         style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                       ),
+                      if (_nxtSynced && !_nxtLocalConfigured) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFDE68A)),
+                          ),
+                          child: const Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.info_outline_rounded, size: 16, color: Color(0xFFB45309)),
+                              SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  "Customer Self-Pay is active in the cloud. Enter your NXT login once on this phone to view Wallet Balance & run STB Refresh/OSD.",
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 10),
-                      if ((_nxtSynced || _nxtLocalConfigured) && !_isEditingNxt) ...[
+                      if (_nxtLocalConfigured && !_isEditingNxt) ...[
                         TextFormField(
                           key: const ValueKey('nxt_masked_user'),
                           initialValue: '••••••••••••',
@@ -1619,17 +1858,32 @@ class _OperatorProfileScreenState extends State<OperatorProfileScreen> {
                         const SizedBox(height: 10),
                         TextField(
                           controller: _nxtPassController,
-                          obscureText: true,
+                          obscureText: _obscureNxtPassword,
                           decoration: InputDecoration(
                             labelText: "NXT Portal Password",
                             isDense: true,
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                _obscureNxtPassword
+                                    ? Icons.visibility_off_rounded
+                                    : Icons.visibility_rounded,
+                                size: 18,
+                                color: AppColors.textSecondary,
+                              ),
+                              tooltip: _obscureNxtPassword
+                                  ? "Show password"
+                                  : "Hide password",
+                              onPressed: () => setState(
+                                () => _obscureNxtPassword = !_obscureNxtPassword,
+                              ),
+                            ),
                             border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                           ),
                         ),
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            if (_nxtSynced || _nxtLocalConfigured) ...[
+                            if (_nxtLocalConfigured) ...[
                               TextButton(
                                 onPressed: _isSyncingNxt
                                     ? null

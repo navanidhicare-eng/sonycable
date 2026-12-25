@@ -54,8 +54,8 @@ export async function GET(req: NextRequest) {
     const idCandidates = displayCid && displayCid !== docId ? [docId, displayCid] : [docId];
 
     const [paymentsSnap, rechargesSnap] = await Promise.all([
-      adminDb.collection("payments").where("customerId", "in", idCandidates).get(),
-      adminDb.collection("recharges").where("customerId", "in", idCandidates).get(),
+      adminDb.collection("payments").where("customerId", "in", idCandidates).limit(100).get(),
+      adminDb.collection("recharges").where("customerId", "in", idCandidates).limit(100).get(),
     ]);
 
     const payments = paymentsSnap.docs.map((d) => {

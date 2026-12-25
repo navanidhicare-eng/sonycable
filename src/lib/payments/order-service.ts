@@ -6,7 +6,10 @@ import {
 } from "@/lib/crypto/customer-token";
 import { createCashfreeSplitOrder } from "@/lib/cashfree/easy-split-client";
 import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
-import { resolveOperatorCommissionSplit } from "@/lib/payments/commission-engine";
+import {
+  computeCustomerPlatformFee,
+  resolveOperatorCommissionSplit,
+} from "@/lib/payments/commission-engine";
 import { computeSelfRechargeQuote } from "@/lib/payments/self-recharge";
 import {
   PAYMENT_LIMITS,
@@ -158,7 +161,11 @@ export async function handleCreateOrderRequest(
       req.headers.get("origin") ||
       (req.headers.get("host") ? `https://${req.headers.get("host")}` : "https://cablekhata.navanidhi.org");
 
-    const split = await resolveOperatorCommissionSplit(adminId, amountInRupees);
+    const feeCalc = computeCustomerPlatformFee(
+      amountInRupees,
+      tenantData.customerPlatformFee
+    );
+    const split = await resolveOperatorCommissionSplit(adminId, feeCalc.grossAmount);
     const safeDocId = customerDocId.replace(/[^a-zA-Z0-9_-]/g, "");
     const orderId = `cf_es_${safeDocId.slice(0, 12)}_${Date.now()}`.slice(0, 48);
     const defaultPath = `/pay?id=${encodeURIComponent(customerDocId)}&order_id=${encodeURIComponent(orderId)}`;
@@ -186,6 +193,12 @@ export async function handleCreateOrderRequest(
       packageName,
       stbId,
       mode,
+      baseAmount: feeCalc.baseAmount,
+      customerPlatformFee: feeCalc.feeAmount,
+      customerPlatformFeeSnapshot: {
+        feeType: feeCalc.feeType,
+        feeValue: feeCalc.feeValue,
+      },
       expectedAmount: split.grossAmount,
       grossAmount: split.grossAmount,
       platformCommission: split.commissionAmount,
@@ -211,6 +224,8 @@ export async function handleCreateOrderRequest(
       orderId: splitOrder.orderId,
       paymentSessionId: splitOrder.paymentSessionId,
       amount: Math.round(split.grossAmount * 100),
+      baseAmount: feeCalc.baseAmount,
+      customerPlatformFee: feeCalc.feeAmount,
       amountInRupees: split.grossAmount,
       currency: "INR",
       environment: splitOrder.environment,

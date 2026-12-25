@@ -94,6 +94,8 @@ interface PaymentSuccessState {
   orderId?: string;
   paymentId: string;
   amountPaid: number;
+  platformFee?: number;
+  grossAmount?: number;
   newBalance: number;
   nxtActivated?: boolean;
   nxtQueued?: boolean;
@@ -177,6 +179,10 @@ function PayContent() {
   const [paymentSuccess, setPaymentSuccess] = useState<PaymentSuccessState | null>(null);
   const [businessName, setBusinessName] = useState<string>(DEFAULT_BUSINESS_NAME);
   const [helpline, setHelpline] = useState<string>(DEFAULT_HELPLINE);
+  const [customerPlatformFee, setCustomerPlatformFee] = useState<{
+    feeType: "PERCENTAGE" | "FLAT";
+    feeValue: number;
+  }>({ feeType: "PERCENTAGE", feeValue: 0 });
 
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(true);
@@ -316,6 +322,8 @@ function PayContent() {
             orderId,
             paymentId: verifyData.paymentId,
             amountPaid: verifyData.amountPaid,
+            platformFee: Number(verifyData.customerPlatformFee ?? 0),
+            grossAmount: Number(verifyData.grossAmount ?? verifyData.amountPaid),
             newBalance: verifyData.newBalance,
             nxtActivated: verifyData.nxtActivated,
             nxtQueued: Boolean(verifyData.nxtQueued),
@@ -500,6 +508,19 @@ function PayContent() {
 
         if (portalData.businessName) setBusinessName(String(portalData.businessName));
         if (portalData.helpline) setHelpline(String(portalData.helpline));
+        if (portalData.customerPlatformFee && typeof portalData.customerPlatformFee === "object") {
+          const ft =
+            String(portalData.customerPlatformFee.feeType || "").toUpperCase() === "FLAT"
+              ? "FLAT"
+              : "PERCENTAGE";
+          const fv = Number(portalData.customerPlatformFee.feeValue ?? 0);
+          setCustomerPlatformFee({
+            feeType: ft,
+            feeValue: Number.isFinite(fv) && fv > 0 ? fv : 0,
+          });
+        } else {
+          setCustomerPlatformFee({ feeType: "PERCENTAGE", feeValue: 0 });
+        }
 
         const pkgs: NxtPackageOption[] = Array.isArray(portalData.packages)
           ? portalData.packages
@@ -589,6 +610,20 @@ function PayContent() {
     if (!customer || validAmount === null) return null;
     return Math.round((customer.balanceAmount - validAmount) * 100) / 100;
   }, [customer, validAmount]);
+
+  const platformFeeAmount = useMemo(() => {
+    if (validAmount === null || customerPlatformFee.feeValue <= 0) return 0;
+    const raw =
+      customerPlatformFee.feeType === "PERCENTAGE"
+        ? (validAmount * customerPlatformFee.feeValue) / 100
+        : customerPlatformFee.feeValue;
+    return Math.round(raw * 100) / 100;
+  }, [validAmount, customerPlatformFee]);
+
+  const totalPayableWithFee = useMemo(() => {
+    if (validAmount === null) return null;
+    return Math.round((validAmount + platformFeeAmount) * 100) / 100;
+  }, [validAmount, platformFeeAmount]);
 
   const handleInstallPwa = async () => {
     if (!installPrompt) return;
@@ -907,11 +942,31 @@ function PayContent() {
                   </span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-slate-500">Amount Paid</span>
+                  <span className="text-slate-500">
+                    {paymentSuccess.platformFee && paymentSuccess.platformFee > 0
+                      ? "Bill / Pack Credited"
+                      : "Amount Paid"}
+                  </span>
                   <span className="text-base font-bold text-emerald-600 tabular-nums">
                     ₹{paymentSuccess.amountPaid.toLocaleString("en-IN")}
                   </span>
                 </div>
+                {paymentSuccess.platformFee && paymentSuccess.platformFee > 0 ? (
+                  <>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500">Platform Fee</span>
+                      <span className="font-semibold text-slate-700 tabular-nums">
+                        ₹{paymentSuccess.platformFee.toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="flex justify-between items-center text-xs">
+                      <span className="text-slate-500">Total Paid</span>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        ₹{(paymentSuccess.grossAmount ?? paymentSuccess.amountPaid).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                  </>
+                ) : null}
                 <div className="flex justify-between items-center">
                   <span className="text-slate-500">Updated Balance</span>
                   <span className="font-bold text-slate-900 tabular-nums">
@@ -1281,9 +1336,24 @@ function PayContent() {
                             <span>- ₹{rechargeQuote.advanceCredit}</span>
                           </div>
                         )}
+                        {platformFeeAmount > 0 && (
+                          <div className="flex justify-between text-slate-600">
+                            <span>
+                              Platform Fee{" "}
+                              <span className="text-[10px] text-slate-400">
+                                (Online payment)
+                              </span>
+                            </span>
+                            <span className="font-semibold tabular-nums">
+                              + ₹{platformFeeAmount.toLocaleString("en-IN")}
+                            </span>
+                          </div>
+                        )}
                         <div className="flex justify-between pt-2 border-t border-slate-200 text-sm font-black text-slate-900">
                           <span>Total Payable (చెల్లించాల్సింది)</span>
-                          <span className="text-orange-600">₹{rechargeQuote.payableAmount}</span>
+                          <span className="text-orange-600 tabular-nums">
+                            ₹{(totalPayableWithFee ?? rechargeQuote.payableAmount).toLocaleString("en-IN")}
+                          </span>
                         </div>
                       </div>
                     )}
@@ -1344,6 +1414,33 @@ function PayContent() {
                         </span>
                       </div>
                     )}
+                    {validAmount !== null && platformFeeAmount > 0 && (
+                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1 text-xs">
+                        <div className="flex justify-between text-slate-600">
+                          <span>Bill Amount</span>
+                          <span className="font-semibold tabular-nums">
+                            ₹{validAmount.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-slate-600">
+                          <span>
+                            Platform Fee{" "}
+                            <span className="text-[10px] text-slate-400">
+                              (Online payment)
+                            </span>
+                          </span>
+                          <span className="font-semibold tabular-nums">
+                            + ₹{platformFeeAmount.toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <div className="flex justify-between pt-1.5 border-t border-slate-200 text-sm font-black text-slate-900">
+                          <span>Total Payable (చెల్లించాల్సింది)</span>
+                          <span className="text-orange-600 tabular-nums">
+                            ₹{(totalPayableWithFee ?? validAmount).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1393,8 +1490,8 @@ function PayContent() {
                       <Lock className="w-4 h-4 opacity-90" />
                       <span className="tabular-nums">
                         {payMode === "recharge"
-                          ? `Pay ₹${validAmount ? validAmount.toLocaleString("en-IN") : 0} & Activate TV`
-                          : `Pay ₹${validAmount ? validAmount.toLocaleString("en-IN") : 0} Now`}
+                          ? `Pay ₹${totalPayableWithFee ? totalPayableWithFee.toLocaleString("en-IN") : 0} & Activate TV`
+                          : `Pay ₹${totalPayableWithFee ? totalPayableWithFee.toLocaleString("en-IN") : 0} Now`}
                       </span>
                       <ArrowRight className="w-4 h-4 opacity-90" />
                     </>

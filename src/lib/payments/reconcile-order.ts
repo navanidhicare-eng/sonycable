@@ -17,6 +17,8 @@ export interface ReconcileOrderOutcome {
   paymentId?: string;
   paymentDocId?: string;
   amountPaid?: number;
+  customerPlatformFee?: number;
+  grossAmount?: number;
   newBalance?: number;
   customerDocId: string;
   nxtActivated?: boolean;
@@ -133,7 +135,13 @@ export async function reconcileEasySplitOrder(
       payDocId ? adminDb.collection("payments").doc(payDocId).get().catch(() => null) : Promise.resolve(null),
     ]);
     const payData = paySnap?.exists ? paySnap.data() || {} : {};
-    const amountPaid = Number(intentData.grossAmount ?? intentData.expectedAmount ?? 0);
+    const amountPaid = Number(
+      intentData.baseAmount ?? intentData.grossAmount ?? intentData.expectedAmount ?? 0
+    );
+    const customerPlatformFee = Number(intentData.customerPlatformFee ?? 0);
+    const grossAmount = Number(
+      intentData.grossAmount ?? intentData.expectedAmount ?? amountPaid
+    );
     const packageId = resolveAuthoritativeRechargePackage(intentData, customerDocId);
 
     // Webhook records payment in <500ms without calling NXT; if checkout_verify arrives
@@ -165,6 +173,8 @@ export async function reconcileEasySplitOrder(
         paymentId: cfPid,
         paymentDocId: payDocId,
         amountPaid,
+        customerPlatformFee,
+        grossAmount,
         newBalance: nxtOutcome.finalBalance,
         customerDocId,
         nxtActivated: nxtOutcome.nxtActivated,
@@ -188,6 +198,8 @@ export async function reconcileEasySplitOrder(
       paymentId: cfPid,
       paymentDocId: payDocId || undefined,
       amountPaid,
+      customerPlatformFee,
+      grossAmount,
       newBalance: Number(custSnap.data()?.balanceAmount ?? 0),
       customerDocId,
       nxtActivated: fulfillmentStatus === "completed",
@@ -249,14 +261,24 @@ export async function reconcileEasySplitOrder(
   }
 
   const cfPaymentId = String(successPayment.cf_payment_id);
-  const amountInRupees = Number(successPayment.payment_amount ?? orderData.order_amount ?? intentData.expectedAmount);
+  const paidAmountInRupees = Number(
+    successPayment.payment_amount ?? orderData.order_amount ?? intentData.expectedAmount
+  );
+  const creditAmountInRupees =
+    intentData && Number(intentData.baseAmount) > 0
+      ? Number(intentData.baseAmount)
+      : paidAmountInRupees;
+  const customerPlatformFee = Number(intentData.customerPlatformFee ?? 0);
+  const grossAmount = Number(intentData.grossAmount ?? paidAmountInRupees);
   const method = String(successPayment.payment_group || "UPI").toUpperCase();
   const splitBreakdown =
     intentData?.splitMode === "easy_split"
       ? {
-          grossAmount: Number(intentData.grossAmount ?? amountInRupees),
+          baseAmount: creditAmountInRupees,
+          customerPlatformFee,
+          grossAmount,
           platformCommission: Number(intentData.platformCommission ?? 0),
-          operatorShare: Number(intentData.operatorShare ?? amountInRupees),
+          operatorShare: Number(intentData.operatorShare ?? paidAmountInRupees),
           vendorId: String(intentData.vendorId || ""),
         }
       : undefined;
@@ -266,7 +288,7 @@ export async function reconcileEasySplitOrder(
     paymentId: cfPaymentId,
     orderId: cleanOrderId,
     customerDocId,
-    amountInRupees,
+    amountInRupees: creditAmountInRupees,
     method,
     source,
     splitBreakdown,
@@ -308,6 +330,8 @@ export async function reconcileEasySplitOrder(
       paymentId: cfPaymentId,
       paymentDocId: recorded.paymentDocId,
       amountPaid: recorded.amountPaid,
+      customerPlatformFee,
+      grossAmount,
       newBalance: nxtOutcome.finalBalance,
       customerDocId,
       nxtActivated: nxtOutcome.nxtActivated,
@@ -324,6 +348,8 @@ export async function reconcileEasySplitOrder(
     paymentId: cfPaymentId,
     paymentDocId: recorded.paymentDocId,
     amountPaid: recorded.amountPaid,
+    customerPlatformFee,
+    grossAmount,
     newBalance: recorded.newBalance,
     customerDocId,
   };

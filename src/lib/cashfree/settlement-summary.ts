@@ -81,20 +81,46 @@ export function extractCashfreeOrderSettlementInfo(
     ) || vendorSplits[0];
 
   const splitStatus = String(
-    matchedSplit?.status || raw?.settlement_details?.status || "PENDING"
+    matchedSplit?.status ||
+      matchedSplit?.settlement_status ||
+      raw?.settlement_details?.status ||
+      "PENDING"
   )
     .trim()
     .toUpperCase();
 
-  const settled = splitStatus === "SUCCESS" || splitStatus === "SETTLED";
   const settlementIdRaw =
-    matchedSplit?.vendor_settlement_id ?? raw?.settlement_details?.cf_settlement_id ?? null;
+    matchedSplit?.vendor_settlement_id ??
+    matchedSplit?.settlement_id ??
+    raw?.settlement_details?.cf_settlement_id ??
+    raw?.settlement_details?.settlement_id ??
+    null;
   const utrRaw =
-    matchedSplit?.vendor_settlement_utr ?? raw?.settlement_details?.transfer_utr ?? null;
+    matchedSplit?.vendor_settlement_utr ??
+    matchedSplit?.transfer_utr ??
+    matchedSplit?.utr ??
+    raw?.settlement_details?.transfer_utr ??
+    raw?.settlement_details?.utr ??
+    null;
   const amountRaw =
     matchedSplit?.vendor_split_amount ??
+    matchedSplit?.split_amount ??
     raw?.payment_details?.settlement_amount ??
     null;
+
+  const hasSettlementRef = Boolean(
+    (settlementIdRaw && String(settlementIdRaw).trim()) ||
+      (utrRaw && String(utrRaw).trim())
+  );
+  const settled =
+    splitStatus === "SUCCESS" ||
+    splitStatus === "SETTLED" ||
+    splitStatus === "COMPLETED" ||
+    splitStatus === "PROCESSED" ||
+    splitStatus === "TRANSFER_PROCESSED" ||
+    matchedSplit?.settled === true ||
+    raw?.settlement_details?.settled === true ||
+    hasSettlementRef;
 
   return {
     settled,

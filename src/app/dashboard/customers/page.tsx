@@ -17,6 +17,7 @@ import Papa from "papaparse";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { AP_LOCATIONS } from "@/lib/apLocations";
 import { DthLocationsDialog } from "@/components/dth-locations-dialog";
+import { CustomerPlatformFeeDialog } from "@/components/CustomerPlatformFeeDialog";
 import { generateTvQrStickersPdf } from "@/lib/qr-sticker-pdf";
 import { format } from "date-fns";
 import jsPDF from "jspdf";
@@ -451,6 +452,7 @@ export default function CustomersPage() {
                 Sync Areas
               </Button>
               {user && <DthLocationsDialog userId={user.uid} />}
+              <CustomerPlatformFeeDialog />
               <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
                 <DialogTrigger asChild>
                   <Button variant="outline" size="sm" className="h-8 text-xs">
