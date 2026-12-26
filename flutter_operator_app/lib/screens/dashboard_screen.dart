@@ -18,6 +18,7 @@ import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../services/nxt_digital_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/nxt_renewal_helper.dart';
 import '../widgets/app_confirm_dialog.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/action_modals.dart';
@@ -841,8 +842,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       const SizedBox(width: 8),
                       _buildSidebarHealthPill(
                         label: "NXT Portal",
-                        active: _hasNxtActive,
-                        statusText: _hasNxtActive ? "Active" : "Tap to Setup",
+                        active: _hasNxtLocalCreds,
+                        statusText: _hasNxtLocalCreds
+                            ? "Active"
+                            : (_hasNxtActive ? "Link Phone" : "Tap to Setup"),
                         icon: Icons.satellite_alt_rounded,
                         onTap: () async {
                           Navigator.pop(context);
@@ -2675,41 +2678,59 @@ class _DashboardHomeTab extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 7),
-                InkWell(
-                  onTap: () {
-                    ActionModals.showRechargeModal(
-                      context,
-                      allCustomers: allCustomers,
-                      packages: packages,
-                      operatorName: operatorName,
-                      operatorUid: operatorUid,
-                      preSelectedCustomer: cust,
-                    );
-                  },
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.bolt_rounded, size: 14, color: Colors.white),
-                        SizedBox(width: 3),
-                        Text(
-                          "Recharge",
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                Builder(builder: (_) {
+                  final renewal = NxtRenewalEligibility.evaluateCustomer(cust);
+                  final isLocked = renewal.action == NxtRenewalAction.locked;
+                  return InkWell(
+                    onTap: () {
+                      if (isLocked) {
+                        AppFeedback.info(
+                          context,
+                          "NXT allows Renewal 15 days after recharge (${renewal.daysRemaining} day(s) left).",
+                        );
+                        return;
+                      }
+                      ActionModals.showRechargeModal(
+                        context,
+                        allCustomers: allCustomers,
+                        packages: packages,
+                        operatorName: operatorName,
+                        operatorUid: operatorUid,
+                        preSelectedCustomer: cust,
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: isLocked ? const Color(0xFFF1F5F9) : AppColors.primary,
+                        borderRadius: BorderRadius.circular(8),
+                        border: isLocked
+                            ? Border.all(color: const Color(0xFFCBD5E1))
+                            : null,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            isLocked ? Icons.lock_clock_rounded : Icons.bolt_rounded,
+                            size: 14,
+                            color: isLocked ? const Color(0xFF64748B) : Colors.white,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 3),
+                          Text(
+                            renewal.label,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: isLocked ? const Color(0xFF64748B) : Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
+                  );
+                }),
               ],
             ),
           ),

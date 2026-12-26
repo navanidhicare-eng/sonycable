@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../services/bill_pdf_service.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/nxt_renewal_helper.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/action_modals.dart';
 import '../widgets/nxt_digital_modals.dart';
@@ -387,24 +388,37 @@ class _CustomerDetailsScreenState extends State<CustomerDetailsScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: _buildPrimaryTile(
-                        label: "Recharge",
-                        icon: Icons.bolt_rounded,
-                        gradient: const [Color(0xFF0D9488), Color(0xFF10B981)],
-                        bgColor: const Color(0xFFF0FDFA),
-                        borderColor: const Color(0xFF99F6E4),
-                        textColor: const Color(0xFF0F766E),
-                        onTap: () {
-                          ActionModals.showRechargeModal(
-                            context,
-                            allCustomers: widget.allCustomers,
-                            packages: widget.packages,
-                            operatorName: widget.operatorName,
-                            operatorUid: widget.operatorUid,
-                            preSelectedCustomer: cust,
-                          );
-                        },
-                      ),
+                      child: Builder(builder: (_) {
+                        final renewal = NxtRenewalEligibility.evaluateCustomer(cust);
+                        final isLocked = renewal.action == NxtRenewalAction.locked;
+                        return _buildPrimaryTile(
+                          label: renewal.label,
+                          icon: isLocked ? Icons.lock_clock_rounded : Icons.bolt_rounded,
+                          gradient: isLocked
+                              ? const [Color(0xFF94A3B8), Color(0xFF64748B)]
+                              : const [Color(0xFF0D9488), Color(0xFF10B981)],
+                          bgColor: isLocked ? const Color(0xFFF1F5F9) : const Color(0xFFF0FDFA),
+                          borderColor: isLocked ? const Color(0xFFCBD5E1) : const Color(0xFF99F6E4),
+                          textColor: isLocked ? const Color(0xFF64748B) : const Color(0xFF0F766E),
+                          onTap: () {
+                            if (isLocked) {
+                              AppFeedback.info(
+                                context,
+                                "NXT allows Renewal 15 days after recharge (${renewal.daysRemaining} day(s) left).",
+                              );
+                              return;
+                            }
+                            ActionModals.showRechargeModal(
+                              context,
+                              allCustomers: widget.allCustomers,
+                              packages: widget.packages,
+                              operatorName: widget.operatorName,
+                              operatorUid: widget.operatorUid,
+                              preSelectedCustomer: cust,
+                            );
+                          },
+                        );
+                      }),
                     ),
                     const SizedBox(width: 8),
                     Expanded(

@@ -1,5 +1,6 @@
 import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
 import { decryptNxtCredentials } from "@/lib/crypto/nxt-cipher";
+import { evaluateNxtRenewalEligibility } from "@/lib/nxt/renewal-eligibility";
 import { nxtServerRechargeStb } from "@/lib/nxt/server-client";
 import { PaymentValidationError } from "./types";
 
@@ -200,11 +201,18 @@ export async function executeSelfRechargeFulfillment(
 
     const creds = decryptNxtCredentials(String(nxtCfgData.encryptedCreds));
     const cachedCan = custData.nxtCan ? String(custData.nxtCan).trim() : undefined;
+    const renewalEligibility = evaluateNxtRenewalEligibility({
+      customerType: custData.customerType,
+      stbId,
+      lastRechargeDate: custData.lastRechargeDate,
+      expiryDate: custData.expiryDate,
+    });
     const nxtRes = await nxtServerRechargeStb({
       username: creds.username,
       password: creds.password,
       stbOrVcNumber: stbId,
       planIds,
+      activationType: renewalEligibility.nxtType,
       cachedCookie: params.cachedCookie,
       cachedCan,
     });

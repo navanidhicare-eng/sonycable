@@ -183,6 +183,11 @@ function PayContent() {
     feeType: "PERCENTAGE" | "FLAT";
     feeValue: number;
   }>({ feeType: "PERCENTAGE", feeValue: 0 });
+  const [nxtRenewal, setNxtRenewal] = useState<{
+    action: "RECHARGE" | "RENEWAL" | "LOCKED";
+    allowed: boolean;
+    daysRemaining: number;
+  }>({ action: "RECHARGE", allowed: true, daysRemaining: 0 });
 
   const [installPrompt, setInstallPrompt] = useState<any>(null);
   const [isStandalone, setIsStandalone] = useState<boolean>(true);
@@ -522,6 +527,15 @@ function PayContent() {
           setCustomerPlatformFee({ feeType: "PERCENTAGE", feeValue: 0 });
         }
 
+        if (portalData.nxtRenewal && typeof portalData.nxtRenewal === "object") {
+          const act = String(portalData.nxtRenewal.action || "RECHARGE").toUpperCase();
+          setNxtRenewal({
+            action: act === "LOCKED" ? "LOCKED" : act === "RENEWAL" ? "RENEWAL" : "RECHARGE",
+            allowed: portalData.nxtRenewal.allowed !== false,
+            daysRemaining: Number(portalData.nxtRenewal.daysRemaining ?? 0),
+          });
+        }
+
         const pkgs: NxtPackageOption[] = Array.isArray(portalData.packages)
           ? portalData.packages
           : [];
@@ -532,7 +546,8 @@ function PayContent() {
           );
           const defaultPkg = matched || pkgs[0];
           setSelectedPkgId(defaultPkg.id);
-          setPayMode("recharge");
+          const isLocked = portalData.nxtRenewal?.action === "LOCKED";
+          setPayMode(isLocked ? "due_only" : "recharge");
         }
 
         setCustomer(loadedCust);
@@ -1254,7 +1269,7 @@ function PayContent() {
                           : "bg-slate-50 border-slate-200 text-slate-600"
                         }`}
                     >
-                      Self-Recharge TV
+                      {nxtRenewal.action === "RENEWAL" ? "Renew TV" : "Self-Recharge TV"}
                     </button>
                     <button
                       type="button"
@@ -1270,7 +1285,45 @@ function PayContent() {
                 )}
 
                 {payMode === "recharge" && nxtPackages.length > 0 ? (
+                  nxtRenewal.action === "LOCKED" ? (
+                    <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 space-y-2 text-xs text-amber-950">
+                      <p className="font-bold text-sm text-amber-900">
+                        TV Connection Active — Renewal Locked
+                      </p>
+                      <p>
+                        Your TV pack was recently recharged. NXT allows Renewal after 15 days
+                        (<strong>{nxtRenewal.daysRemaining} day(s)</strong> left).
+                      </p>
+                      <p className="text-[11px] text-amber-800">
+                        మీ టీవీ కనెక్షన్ యాక్టివ్‌లో ఉంది. {nxtRenewal.daysRemaining} రోజుల తర్వాత మళ్లీ Renewal చేసుకోవచ్చు. పాత బాకీ ఉంటే &ldquo;Pay Old Due Only&rdquo; ద్వారా పే చేయండి.
+                      </p>
+                    </div>
+                  ) : (
                   <div className="space-y-3">
+                    {nxtRenewal.action === "RENEWAL" &&
+                    customer.packageName &&
+                    nxtPackages.some(
+                      (p) => p.name.toLowerCase() === customer.packageName.toLowerCase()
+                    ) ? (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[11px] font-bold uppercase tracking-wide text-emerald-700">
+                            Renewing Current Pack
+                          </div>
+                          <div className="text-sm font-bold text-slate-900 mt-0.5">
+                            {nxtPackages.find(
+                              (p) => p.name.toLowerCase() === customer.packageName.toLowerCase()
+                            )?.name}
+                          </div>
+                        </div>
+                        <span className="font-black text-base text-slate-900 shrink-0">
+                          ₹{nxtPackages.find(
+                            (p) => p.name.toLowerCase() === customer.packageName.toLowerCase()
+                          )?.price}
+                        </span>
+                      </div>
+                    ) : (
+                    <>
                     <label className="text-xs font-semibold text-slate-700 block">
                       Select TV Pack (ప్యాక్ ఎంచుకోండి)
                     </label>
@@ -1317,6 +1370,8 @@ function PayContent() {
                         );
                       })}
                     </div>
+                    </>
+                    )}
 
                     {rechargeQuote && (
                       <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5 text-xs">
@@ -1358,6 +1413,7 @@ function PayContent() {
                       </div>
                     )}
                   </div>
+                  )
                 ) : (
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1444,7 +1500,7 @@ function PayContent() {
                   </div>
                 )}
 
-                {payMode === "recharge" && nxtPackages.length > 0 && (
+                {payMode === "recharge" && nxtPackages.length > 0 && nxtRenewal.action !== "LOCKED" && (
                   <label className="flex items-start gap-2.5 p-3 rounded-xl border-2 border-amber-200 bg-amber-50/70 cursor-pointer select-none">
                     <input
                       type="checkbox"
@@ -1470,6 +1526,7 @@ function PayContent() {
                   </div>
                 )}
 
+                {!(payMode === "recharge" && nxtPackages.length > 0 && nxtRenewal.action === "LOCKED") && (
                 <button
                   type="button"
                   disabled={
@@ -1490,13 +1547,14 @@ function PayContent() {
                       <Lock className="w-4 h-4 opacity-90" />
                       <span className="tabular-nums">
                         {payMode === "recharge"
-                          ? `Pay ₹${totalPayableWithFee ? totalPayableWithFee.toLocaleString("en-IN") : 0} & Activate TV`
+                          ? `Pay ₹${totalPayableWithFee ? totalPayableWithFee.toLocaleString("en-IN") : 0} & ${nxtRenewal.action === "RENEWAL" ? "Renew TV" : "Activate TV"}`
                           : `Pay ₹${totalPayableWithFee ? totalPayableWithFee.toLocaleString("en-IN") : 0} Now`}
                       </span>
                       <ArrowRight className="w-4 h-4 opacity-90" />
                     </>
                   )}
                 </button>
+                )}
               </>
             )}
 

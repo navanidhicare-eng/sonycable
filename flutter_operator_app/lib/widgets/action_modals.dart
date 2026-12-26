@@ -9,6 +9,7 @@ import '../services/sound_service.dart';
 import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/nxt_renewal_helper.dart';
 import '../screens/edit_customer_screen.dart';
 import '../screens/my_packages_screen.dart';
 import 'app_feedback.dart';
@@ -466,8 +467,19 @@ class ActionModals {
     final effectivePackages = packages;
 
     Customer? selectedCustomer = preSelectedCustomer;
-    CablePackage? selectedPackage =
-        effectivePackages.isNotEmpty ? effectivePackages.first : null;
+    CablePackage? selectedPackage;
+    if (effectivePackages.isNotEmpty) {
+      if (preSelectedCustomer != null &&
+          (preSelectedCustomer.packageName ?? '').trim().isNotEmpty) {
+        final target = (preSelectedCustomer.packageName ?? '').trim().toLowerCase();
+        selectedPackage = effectivePackages.firstWhere(
+          (p) => p.name.trim().toLowerCase() == target,
+          orElse: () => effectivePackages.first,
+        );
+      } else {
+        selectedPackage = effectivePackages.first;
+      }
+    }
     int selectedMonths = 1;
     bool isSubmitting = false;
     bool rechargeOnNxt = true;
@@ -526,6 +538,21 @@ class ActionModals {
               totalAmount = 0.0;
             }
 
+            final modalRenewal = selectedCustomer != null
+                ? NxtRenewalEligibility.evaluateCustomer(selectedCustomer!)
+                : null;
+            final bool isStrictRenewal =
+                modalRenewal?.action == NxtRenewalAction.renewal;
+            final bool hasMatchedExistingPack = selectedCustomer != null &&
+                (selectedCustomer!.packageName ?? '').trim().isNotEmpty &&
+                effectivePackages.any(
+                  (p) =>
+                      p.name.trim().toLowerCase() ==
+                      (selectedCustomer!.packageName ?? '').trim().toLowerCase(),
+                );
+            final bool lockPackInRenewal =
+                isStrictRenewal && hasMatchedExistingPack;
+
             return Padding(
               padding: EdgeInsets.only(
                 left: 20,
@@ -541,13 +568,13 @@ class ActionModals {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Row(
+                        Row(
                           children: [
-                            Icon(Icons.credit_card_rounded, color: Color(0xFF10B981), size: 22),
-                            SizedBox(width: 8),
+                            const Icon(Icons.credit_card_rounded, color: Color(0xFF10B981), size: 22),
+                            const SizedBox(width: 8),
                             Text(
-                              "Customer Recharge",
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                              isStrictRenewal ? "Customer Renewal" : "Customer Recharge",
+                              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
                             ),
                           ],
                         ),
@@ -572,6 +599,15 @@ class ActionModals {
                         setModalState(() {
                           selectedCustomer = c;
                           suggestions = [];
+                          if (c != null &&
+                              effectivePackages.isNotEmpty &&
+                              (c.packageName ?? '').trim().isNotEmpty) {
+                            final target = (c.packageName ?? '').trim().toLowerCase();
+                            selectedPackage = effectivePackages.firstWhere(
+                              (p) => p.name.trim().toLowerCase() == target,
+                              orElse: () => effectivePackages.first,
+                            );
+                          }
                         });
                       },
                       onSuggestions: (sList) {
@@ -580,8 +616,11 @@ class ActionModals {
                     ),
                     const SizedBox(height: 16),
 
-                    // Package Selection
-                    const Text("Package", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
+                    // Package Selection (rigidly locked to current pack during Renewal)
+                    Text(
+                      isStrictRenewal ? "Renewing Current Pack" : "Package",
+                      style: const TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
                     const SizedBox(height: 6),
                     if (effectivePackages.isEmpty)
                       Container(
@@ -637,6 +676,45 @@ class ActionModals {
                           ],
                         ),
                       )
+                    else if (lockPackInRenewal && selectedPackage != null)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDFA),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: const Color(0xFF99F6E4)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.lock_outline_rounded, size: 18, color: Color(0xFF0F766E)),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    "${selectedPackage!.name} — ₹${totalAmount.toInt()} / ${selectedMonths}M",
+                                    style: const TextStyle(
+                                      color: AppColors.textPrimary,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const Text(
+                                    "Locked to customer's existing active pack",
+                                    style: TextStyle(
+                                      color: Color(0xFF0F766E),
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
                     else
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -670,57 +748,59 @@ class ActionModals {
                         ),
                       ),
                     if (selectedPackage != null) ...[
-                      const SizedBox(height: 16),
+                      if (!isStrictRenewal) ...[
+                        const SizedBox(height: 16),
 
-                      // Months validity
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text("Validity Period", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
-                          if (lockedNxtMonths != null)
-                            Text(
-                              "Locked to ${lockedNxtMonths}M (NXT pack)",
-                              style: const TextStyle(color: Color(0xFF1D4ED8), fontSize: 11, fontWeight: FontWeight.w600),
-                            ),
-                        ],
-                      ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [1, 3, 6, 12].map((m) {
-                        final isSelected = selectedMonths == m;
-                        final isDisabled = lockedNxtMonths != null && lockedNxtMonths != m;
-                        return Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: ChoiceChip(
-                              label: Text("$m Mo"),
-                              selected: isSelected,
-                              selectedColor: const Color(0xFF10B981),
-                              backgroundColor: isDisabled ? const Color(0xFFF1F5F9) : const Color(0xFFF8FAFC),
-                              side: BorderSide(
-                                color: isSelected
-                                    ? const Color(0xFF10B981)
-                                    : (isDisabled ? const Color(0xFFE2E8F0) : const Color(0xFFCBD5E1)),
-                                width: 1.2,
+                        // Months validity
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text("Validity Period", style: TextStyle(color: AppColors.textSecondary, fontSize: 12, fontWeight: FontWeight.bold)),
+                            if (lockedNxtMonths != null)
+                              Text(
+                                "Locked to ${lockedNxtMonths}M (NXT pack)",
+                                style: const TextStyle(color: Color(0xFF1D4ED8), fontSize: 11, fontWeight: FontWeight.w600),
                               ),
-                              labelStyle: TextStyle(
-                                color: isSelected
-                                    ? Colors.white
-                                    : (isDisabled ? const Color(0xFF94A3B8) : const Color(0xFF334155)),
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [1, 3, 6, 12].map((m) {
+                            final isSelected = selectedMonths == m;
+                            final isDisabled = lockedNxtMonths != null && lockedNxtMonths != m;
+                            return Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: ChoiceChip(
+                                  label: Text("$m Mo"),
+                                  selected: isSelected,
+                                  selectedColor: const Color(0xFF10B981),
+                                  backgroundColor: isDisabled ? const Color(0xFFF1F5F9) : const Color(0xFFF8FAFC),
+                                  side: BorderSide(
+                                    color: isSelected
+                                        ? const Color(0xFF10B981)
+                                        : (isDisabled ? const Color(0xFFE2E8F0) : const Color(0xFFCBD5E1)),
+                                    width: 1.2,
+                                  ),
+                                  labelStyle: TextStyle(
+                                    color: isSelected
+                                        ? Colors.white
+                                        : (isDisabled ? const Color(0xFF94A3B8) : const Color(0xFF334155)),
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 12,
+                                  ),
+                                  onSelected: isDisabled
+                                      ? null
+                                      : (_) {
+                                          setModalState(() => selectedMonths = m);
+                                        },
+                                ),
                               ),
-                              onSelected: isDisabled
-                                  ? null
-                                  : (_) {
-                                      setModalState(() => selectedMonths = m);
-                                    },
-                            ),
-                          ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 20),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                      const SizedBox(height: 20),
 
                     // Summary Breakdown Box (Old Balance + Recharge Amount = New Total Due)
                     Builder(builder: (_) {
@@ -737,13 +817,13 @@ class ActionModals {
                         ),
                         child: Column(
                           children: [
-                            // 1. Recharge Amount Row
+                            // 1. Recharge / Renewal Amount Row
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Text(
-                                  "Recharge Amount:",
-                                  style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                                Text(
+                                  isStrictRenewal ? "Renewal Amount:" : "Recharge Amount:",
+                                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
                                 ),
                                 Text(
                                   "₹${totalAmount.toInt()}",
@@ -899,25 +979,113 @@ class ActionModals {
                     ] else
                       const SizedBox(height: 4),
 
-                    // Submit & WhatsApp Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: ElevatedButton.icon(
-                        icon: const Icon(Icons.check_circle_rounded, size: 20),
-                        label: isSubmitting
-                            ? const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)
-                            : const Text("Recharge", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF10B981),
-                          foregroundColor: Colors.white,
-                          disabledBackgroundColor: const Color(0xFFE2E8F0),
-                          disabledForegroundColor: const Color(0xFF94A3B8),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                        ),
-                        onPressed: (isSubmitting || selectedCustomer == null || selectedPackage == null)
-                            ? null
-                            : () async {
+                    Builder(builder: (_) {
+                      final renewal = selectedCustomer != null
+                          ? NxtRenewalEligibility.evaluateCustomer(selectedCustomer!)
+                          : null;
+                      final bool isNxtEligibleTarget = selectedCustomer != null &&
+                          (selectedPackage?.hasNxtPlans ?? false) &&
+                          (selectedCustomer!.stbId ?? '').trim().isNotEmpty &&
+                          (selectedCustomer!.customerType?.toUpperCase() != 'DTH');
+                      final bool isMissingNxtCreds =
+                          !hasNxtCreds && isNxtEligibleTarget;
+                      final bool willCallNxt =
+                          hasNxtCreds && rechargeOnNxt && isNxtEligibleTarget;
+                      final bool isNxtLocked = willCallNxt &&
+                          renewal != null &&
+                          renewal.action == NxtRenewalAction.locked;
+                      final bool isRenewalMode =
+                          renewal != null && renewal.action == NxtRenewalAction.renewal;
+                      final String buttonText = isMissingNxtCreds
+                          ? "Add NXT Login First"
+                          : (isNxtLocked
+                              ? "Renew in ${renewal.daysRemaining}d"
+                              : (isRenewalMode ? "Renewal" : "Recharge"));
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (isMissingNxtCreds)
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              margin: const EdgeInsets.only(bottom: 10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEF2F2),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFFECACA)),
+                              ),
+                              child: const Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(Icons.error_outline_rounded, size: 17, color: Color(0xFFDC2626)),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      "NXT Portal credentials are not added on this device. Add your NXT login in Profile/Settings before recharging or renewing this box.",
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF991B1B),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (isNxtLocked)
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              margin: const EdgeInsets.only(bottom: 10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFFBEB),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFFCD34D)),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Icon(Icons.lock_clock_rounded, size: 17, color: Color(0xFFB45309)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      "NXT 15-Day Lock: Recharged ${renewal.daysSinceRecharge} day(s) ago. Renewal opens in ${renewal.daysRemaining} day(s).",
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 50,
+                            child: ElevatedButton.icon(
+                              icon: Icon(
+                                (isNxtLocked || isMissingNxtCreds)
+                                    ? Icons.lock_clock_rounded
+                                    : Icons.check_circle_rounded,
+                                size: 20,
+                              ),
+                              label: isSubmitting
+                                  ? const CircularProgressIndicator(color: Colors.white, strokeWidth: 2)
+                                  : Text(buttonText, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF10B981),
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: const Color(0xFFE2E8F0),
+                                disabledForegroundColor: const Color(0xFF94A3B8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              onPressed: (isSubmitting ||
+                                      selectedCustomer == null ||
+                                      selectedPackage == null ||
+                                      isMissingNxtCreds ||
+                                      isNxtLocked)
+                                  ? null
+                                  : () async {
                                 setModalState(() => isSubmitting = true);
                                 try {
                                   final now = DateTime.now();
@@ -933,9 +1101,21 @@ class ActionModals {
                                   DateTime? nxtParsedValidity;
                                   bool recordNxtSync = false;
                                   if (shouldCallNxt) {
+                                    final eligibility = NxtRenewalEligibility.evaluateCustomer(selectedCustomer!);
+                                    if (!eligibility.allowed) {
+                                      if (context.mounted) {
+                                        setModalState(() => isSubmitting = false);
+                                        AppFeedback.warning(
+                                          context,
+                                          "NXT allows Renewal 15 days after recharge (${eligibility.daysRemaining} day(s) left).",
+                                        );
+                                      }
+                                      return;
+                                    }
                                     nxtResult = await NxtDigitalService.rechargeStb(
                                       stbOrVcNumber: stbId,
                                       planIds: selectedPackage!.nxtPlanIds,
+                                      activationType: eligibility.nxtType,
                                     );
                                     await NxtDigitalService.logRechargeAttempt(
                                       adminId: effectiveAdminId,
@@ -1035,6 +1215,8 @@ class ActionModals {
                                       'expiryDate': Timestamp.fromDate(newExpiry),
                                       'lastRechargeDate': Timestamp.fromDate(now),
                                       'balanceAmount': newBalance,
+                                      if ((selectedPackage?.name ?? '').trim().isNotEmpty)
+                                        'packageName': selectedPackage!.name.trim(),
                                       'updatedAt': FieldValue.serverTimestamp(),
                                     });
 
@@ -1093,6 +1275,9 @@ class ActionModals {
                               },
                       ),
                     ),
+                        ],
+                      );
+                    }),
                   ],
                 ),
               ),
