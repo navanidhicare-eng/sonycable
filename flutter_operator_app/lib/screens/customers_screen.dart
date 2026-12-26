@@ -7,6 +7,7 @@ import '../models/models.dart';
 import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/nxt_renewal_helper.dart';
 import '../widgets/action_modals.dart';
 import '../widgets/app_feedback.dart';
 import '../widgets/optical_power_modal.dart';
@@ -648,59 +649,81 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         ),
                       ],
                       const SizedBox(width: 7),
-                      // 1-Tap Collect or Recharge (aligned at far right)
-                      InkWell(
-                        onTap: () {
-                          if (hasDue) {
-                            ActionModals.showCollectModal(
-                              context,
-                              allCustomers: allCustomers,
-                              operatorName: widget.operatorName,
-                              operatorUid: widget.operatorUid,
-                              preSelectedCustomer: cust,
-                            );
-                          } else {
-                            ActionModals.showRechargeModal(
-                              context,
-                              allCustomers: allCustomers,
-                              packages: packages,
-                              operatorName: widget.operatorName,
-                              operatorUid: widget.operatorUid,
-                              preSelectedCustomer: cust,
-                            );
-                          }
-                        },
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-                          decoration: BoxDecoration(
-                            color: hasDue ? AppColors.primary : AppColors.primaryBg,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: hasDue ? AppColors.primary : AppColors.primaryBorder,
+                      // 1-Tap Collect or Recharge / Renewal (aligned at far right)
+                      Builder(builder: (_) {
+                        final renewal = NxtRenewalEligibility.evaluateCustomer(cust);
+                        final isLocked = !hasDue && renewal.action == NxtRenewalAction.locked;
+                        final btnLabel = hasDue ? "Collect" : renewal.label;
+                        final btnIcon = hasDue
+                            ? Icons.currency_rupee_rounded
+                            : (isLocked ? Icons.lock_clock_rounded : Icons.bolt_rounded);
+
+                        return InkWell(
+                          onTap: () {
+                            if (hasDue) {
+                              ActionModals.showCollectModal(
+                                context,
+                                allCustomers: allCustomers,
+                                operatorName: widget.operatorName,
+                                operatorUid: widget.operatorUid,
+                                preSelectedCustomer: cust,
+                              );
+                            } else if (isLocked) {
+                              AppFeedback.info(
+                                context,
+                                "NXT allows Renewal 15 days after recharge (${renewal.daysRemaining} day(s) left).",
+                              );
+                            } else {
+                              ActionModals.showRechargeModal(
+                                context,
+                                allCustomers: allCustomers,
+                                packages: packages,
+                                operatorName: widget.operatorName,
+                                operatorUid: widget.operatorUid,
+                                preSelectedCustomer: cust,
+                              );
+                            }
+                          },
+                          borderRadius: BorderRadius.circular(8),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                            decoration: BoxDecoration(
+                              color: hasDue
+                                  ? AppColors.primary
+                                  : (isLocked ? const Color(0xFFF1F5F9) : AppColors.primaryBg),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: hasDue
+                                    ? AppColors.primary
+                                    : (isLocked ? const Color(0xFFCBD5E1) : AppColors.primaryBorder),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  btnIcon,
+                                  size: 14,
+                                  color: hasDue
+                                      ? Colors.white
+                                      : (isLocked ? const Color(0xFF64748B) : AppColors.primaryDark),
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  btnLabel,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: hasDue
+                                        ? Colors.white
+                                        : (isLocked ? const Color(0xFF64748B) : AppColors.primaryDark),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                hasDue ? Icons.currency_rupee_rounded : Icons.bolt_rounded,
-                                size: 14,
-                                color: hasDue ? Colors.white : AppColors.primaryDark,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                hasDue ? "Collect" : "Recharge",
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: hasDue ? Colors.white : AppColors.primaryDark,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                        );
+                      }),
                     ],
                   ),
                 ),

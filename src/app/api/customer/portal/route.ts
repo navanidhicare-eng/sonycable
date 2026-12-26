@@ -7,6 +7,7 @@ import {
   verifyCustomerToken,
 } from "@/lib/crypto/customer-token";
 import { getAdminDb } from "@/lib/firebase-admin";
+import { evaluateNxtRenewalEligibility } from "@/lib/nxt/renewal-eligibility";
 import {
   CustomerPlatformFeeConfig,
   DEFAULT_CUSTOMER_PLATFORM_FEE,
@@ -160,6 +161,12 @@ export async function GET(req: NextRequest) {
 
     const portalSessionToken = signCustomerToken(docSnap.id, "portal");
     const actionToken = signCustomerToken(docSnap.id, "action");
+    const nxtRenewal = evaluateNxtRenewalEligibility({
+      customerType,
+      stbId,
+      lastRechargeDate: data.lastRechargeDate,
+      expiryDate: data.expiryDate,
+    });
 
     const res = NextResponse.json({
       customer: {
@@ -172,12 +179,14 @@ export async function GET(req: NextRequest) {
         customerType,
         balanceAmount: Number(data.balanceAmount ?? 0),
         expiryDate: toIsoDate(data.expiryDate),
+        lastRechargeDate: toIsoDate(data.lastRechargeDate),
         adminId,
       },
       businessName,
       helpline,
       packages,
       customerPlatformFee,
+      nxtRenewal,
       actionToken,
     });
     return attachCustomerSessionCookie(res, portalSessionToken);

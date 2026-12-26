@@ -866,10 +866,11 @@ class NxtDigitalService {
     return objects;
   }
 
-  /// Recharge an STB/VC on NXT Digital portal using mapped planIds
+  /// Recharge or Renew an STB/VC on NXT Digital portal using mapped planIds
   static Future<NxtRechargeResult> rechargeStb({
     required String stbOrVcNumber,
     required List<String> planIds,
+    String activationType = 'NEW',
     bool retriedAuth = false,
   }) async {
     final cleanId = stbOrVcNumber.trim();
@@ -915,7 +916,12 @@ class NxtDigitalService {
         _cachedSessionCookie = null;
         final relogin = await login();
         if (relogin.isSuccess) {
-          return await rechargeStb(stbOrVcNumber: cleanId, planIds: cleanPlans, retriedAuth: true);
+          return await rechargeStb(
+            stbOrVcNumber: cleanId,
+            planIds: cleanPlans,
+            activationType: activationType,
+            retriedAuth: true,
+          );
         }
       }
 
@@ -982,11 +988,63 @@ class NxtDigitalService {
         }
       } catch (_) {}
 
+      String effectiveType =
+          activationType.toUpperCase() == 'RENEW' ? 'RENEW' : 'NEW';
+      List<String> plansToSend = List<String>.from(cleanPlans);
+
+      if (effectiveType == 'RENEW') {
+        final renewInfoRes = await _sendRequest(
+          endpoint:
+              '/lco/v1/plan/subscriber?activationtype=RENEWAL&type=RENEW&subscriberid=${Uri.encodeComponent(cleanId)}',
+          method: 'GET',
+          headers: {
+            if (_cachedSessionCookie != null) 'Cookie': _cachedSessionCookie!,
+          },
+        );
+        final renewBody = renewInfoRes['body']?.toString() ?? '';
+        try {
+          final rJson = jsonDecode(renewBody);
+          if (rJson is Map<String, dynamic>) {
+            final subCan = rJson['subscriberid']?.toString().trim() ?? '';
+            if (subCan.isNotEmpty && subCan != 'null') {
+              customerCan = subCan;
+            }
+            final subStatus = (rJson['status'] ?? '').toString().trim().toUpperCase();
+            final planList = rJson['planlist'] is List ? rJson['planlist'] as List : const [];
+            final nonRenewable = rJson['nonrenewable'] == true;
+            if (subStatus == 'A' && (nonRenewable || planList.isEmpty)) {
+              return NxtRechargeResult(
+                isSuccess: false,
+                message:
+                    "NXT Portal says this box is not yet eligible for Renewal (14 Days Left rule).",
+                error: "Renewal locked on NXT Portal",
+                customerCan: customerCan,
+                statusCode: 400,
+              );
+            }
+            if (subStatus == 'A' && planList.isNotEmpty) {
+              final activePlanIds = planList
+                  .whereType<Map>()
+                  .map((p) => (p['planid'] ?? '').toString().trim())
+                  .where((id) => id.isNotEmpty)
+                  .toSet()
+                  .toList();
+              if (activePlanIds.isNotEmpty) {
+                plansToSend = activePlanIds;
+              }
+            }
+            if (subStatus.isNotEmpty && subStatus != 'A') {
+              effectiveType = 'NEW';
+            }
+          }
+        } catch (_) {}
+      }
+
       // Step 2: Add all mapped packs to NXT cart in a single request
       final Map<String, dynamic> cartBody = {
-        for (int i = 0; i < cleanPlans.length; i++) 'planlist[$i]': cleanPlans[i],
+        for (int i = 0; i < plansToSend.length; i++) 'planlist[$i]': plansToSend[i],
         'customerid': customerCan,
-        'type': 'NEW',
+        'type': effectiveType,
         'enteredid': cleanId,
       };
 
@@ -1081,7 +1139,7 @@ class NxtDigitalService {
         _cachedWalletBalance = null; // Force fresh wallet balance after recharge
         return NxtRechargeResult(
           isSuccess: true,
-          message: "NXT Recharge Successful (${activationIds.length}/${cleanPlans.length} packs activated)",
+          message: "NXT Recharge Successful (${activationIds.length}/${plansToSend.length} packs activated)",
           validity: validity,
           totalPlanPrice: totalPlanPrice,
           activationIds: activationIds,

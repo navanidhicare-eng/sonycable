@@ -6,7 +6,9 @@ import '../models/models.dart';
 import '../services/tenant_queries.dart';
 import '../services/whatsapp_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/nxt_renewal_helper.dart';
 import '../widgets/action_modals.dart';
+import '../widgets/app_feedback.dart';
 import '../widgets/skeleton_loader.dart';
 import 'edit_customer_screen.dart';
 
@@ -374,42 +376,60 @@ class _RemindersScreenState extends State<RemindersScreen> with SingleTickerProv
                       ),
                     ),
                     const SizedBox(width: 7),
-                    // 1-Tap Recharge (far right)
-                    InkWell(
-                      onTap: () {
-                        ActionModals.showRechargeModal(
-                          context,
-                          allCustomers: allCustomers,
-                          packages: packages,
-                          operatorName: widget.operatorName,
-                          operatorUid: widget.operatorUid,
-                          preSelectedCustomer: cust,
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.bolt_rounded, size: 14, color: Colors.white),
-                            SizedBox(width: 3),
-                            Text(
-                              "Recharge",
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
+                    // 1-Tap Recharge / Renewal (far right)
+                    Builder(builder: (_) {
+                      final renewal = NxtRenewalEligibility.evaluateCustomer(cust);
+                      final isLocked = renewal.action == NxtRenewalAction.locked;
+                      return InkWell(
+                        onTap: () {
+                          if (isLocked) {
+                            AppFeedback.info(
+                              context,
+                              "NXT allows Renewal 15 days after recharge (${renewal.daysRemaining} day(s) left).",
+                            );
+                            return;
+                          }
+                          ActionModals.showRechargeModal(
+                            context,
+                            allCustomers: allCustomers,
+                            packages: packages,
+                            operatorName: widget.operatorName,
+                            operatorUid: widget.operatorUid,
+                            preSelectedCustomer: cust,
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: isLocked ? const Color(0xFFF1F5F9) : AppColors.primary,
+                            borderRadius: BorderRadius.circular(8),
+                            border: isLocked
+                                ? Border.all(color: const Color(0xFFCBD5E1))
+                                : null,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                isLocked ? Icons.lock_clock_rounded : Icons.bolt_rounded,
+                                size: 14,
+                                color: isLocked ? const Color(0xFF64748B) : Colors.white,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 3),
+                              Text(
+                                renewal.label,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: isLocked ? const Color(0xFF64748B) : Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                    ),
+                      );
+                    }),
                   ],
                 ),
               ),

@@ -6,6 +6,7 @@ import {
 } from "@/lib/crypto/customer-token";
 import { createCashfreeSplitOrder } from "@/lib/cashfree/easy-split-client";
 import { AdminTimestamp, getAdminDb } from "@/lib/firebase-admin";
+import { evaluateNxtRenewalEligibility } from "@/lib/nxt/renewal-eligibility";
 import {
   computeCustomerPlatformFee,
   resolveOperatorCommissionSplit,
@@ -133,6 +134,37 @@ export async function handleCreateOrderRequest(
       if (nxtPlans.length === 0 || !String(custData.stbId || "").trim()) {
         return NextResponse.json(
           { error: "Self-recharge is not available for this box/package." },
+          { status: 400 }
+        );
+      }
+
+      const renewalEligibility = evaluateNxtRenewalEligibility({
+        customerType: custData.customerType,
+        stbId: custData.stbId,
+        lastRechargeDate: custData.lastRechargeDate,
+        expiryDate: custData.expiryDate,
+      });
+      if (!renewalEligibility.allowed) {
+        return NextResponse.json(
+          {
+            error: `Your TV connection is active. Renewal opens in ${renewalEligibility.daysRemaining} day(s) (15 days after last recharge).`,
+          },
+          { status: 400 }
+        );
+      }
+
+      const currentPkgName = String(custData.packageName || custData.plan || "").trim();
+      const incomingPkgName = String(pkgData.packageName ?? pkgData.name ?? "").trim();
+      if (
+        renewalEligibility.action === "RENEWAL" &&
+        currentPkgName &&
+        incomingPkgName &&
+        currentPkgName.toLowerCase() !== incomingPkgName.toLowerCase()
+      ) {
+        return NextResponse.json(
+          {
+            error: `Active boxes can only renew their current pack (${currentPkgName}).`,
+          },
           { status: 400 }
         );
       }

@@ -162,6 +162,7 @@ export async function nxtServerRechargeStb(params: {
   password: string;
   stbOrVcNumber: string;
   planIds: string[];
+  activationType?: "NEW" | "RENEW";
   cachedCookie?: string;
   cachedCan?: string;
 }): Promise<NxtServerRechargeResult> {
@@ -256,12 +257,84 @@ export async function nxtServerRechargeStb(params: {
       // non-fatal pre-check
     }
 
+    let effectiveType: "NEW" | "RENEW" =
+      params.activationType === "RENEW" ? "RENEW" : "NEW";
+    let plansToSend = [...cleanPlans];
+
+    // When renewing an active box, verify eligibility & CAN via /lco/v1/plan/subscriber first
+    if (effectiveType === "RENEW") {
+      const fetchRenewalPlanInfo = async (activeCookie: string) => {
+        const url = `${NXT_BASE_URL}/lco/v1/plan/subscriber?activationtype=RENEWAL&type=RENEW&subscriberid=${encodeURIComponent(cleanId)}`;
+        const res = await fetch(url, {
+          method: "GET",
+          headers: { ...BROWSER_HEADERS, Cookie: activeCookie },
+          signal: AbortSignal.timeout(12000),
+        });
+        const text = await res.text();
+        let json: Record<string, any> = {};
+        try {
+          json = JSON.parse(text);
+        } catch {}
+        return { status: res.status, json };
+      };
+
+      let renewCheck = await fetchRenewalPlanInfo(cookie);
+      if (renewCheck.status === 401 || renewCheck.status === 403 || renewCheck.json.error) {
+        if (usedCachedCookie) {
+          cookie = await nxtServerLogin(params.username, params.password);
+          usedCachedCookie = false;
+          renewCheck = await fetchRenewalPlanInfo(cookie);
+        }
+      }
+
+      const subCan = String(renewCheck.json?.subscriberid || "").trim();
+      if (subCan) {
+        customerCan = subCan;
+        usedCachedCan = false;
+      }
+
+      const subStatus = String(renewCheck.json?.status || "").trim().toUpperCase();
+      const planList = Array.isArray(renewCheck.json?.planlist)
+        ? renewCheck.json.planlist
+        : [];
+      const nonRenewable = renewCheck.json?.nonrenewable === true;
+
+      if (subStatus === "A" && (nonRenewable || planList.length === 0)) {
+        return {
+          isSuccess: false,
+          message:
+            "NXT Portal says this box is not yet eligible for Renewal (14 Days Left rule).",
+          customerCan,
+          activationIds: [],
+          totalPlanPrice: 0,
+          error: "Renewal locked on NXT Portal",
+          sessionCookie: cookie,
+        };
+      }
+
+      // If box actually expired on NXT even though Firestore had a future expiry, fall back to NEW
+      if (subStatus && subStatus !== "A") {
+        effectiveType = "NEW";
+      } else if (subStatus === "A" && planList.length > 0) {
+        const activePlanIds = Array.from(
+          new Set(
+            planList
+              .map((p: any) => String(p?.planid || "").trim())
+              .filter(Boolean)
+          )
+        ) as string[];
+        if (activePlanIds.length > 0) {
+          plansToSend = activePlanIds;
+        }
+      }
+    }
+
     // 3. Add mapped packs to cart (if cachedCan/cachedCookie rejected, refresh once cleanly)
     const addToCart = async (activeCookie: string, activeCan: string) => {
       const formData = new FormData();
-      cleanPlans.forEach((pid, idx) => formData.append(`planlist[${idx}]`, pid));
+      plansToSend.forEach((pid, idx) => formData.append(`planlist[${idx}]`, pid));
       formData.append("customerid", activeCan);
-      formData.append("type", "NEW");
+      formData.append("type", effectiveType);
       formData.append("enteredid", cleanId);
 
       const res = await fetch(`${NXT_BASE_URL}/lco/v1/cart`, {
