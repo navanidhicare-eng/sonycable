@@ -1621,6 +1621,7 @@ class ActionModals {
   }) async {
     Customer? selectedCustomer = preSelectedCustomer;
     String selectedReason = "Wire Repair";
+    final customReasonController = TextEditingController();
     final amountController = TextEditingController(text: "200");
     final idSearchController = TextEditingController(
       text: preSelectedCustomer != null ? preSelectedCustomer.displayId : "",
@@ -1698,7 +1699,7 @@ class ActionModals {
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: ["Wire Repair", "Replace STB", "STB Shift", "Connector", "New Remote", "Technician Visit"].map((r) {
+                      children: ["Wire Repair", "Replace STB", "STB Shift", "Connector", "New Remote", "Technician Visit", "Others"].map((r) {
                         final isSel = selectedReason == r;
                         return ChoiceChip(
                           label: Text(r),
@@ -1718,6 +1719,24 @@ class ActionModals {
                         );
                       }).toList(),
                     ),
+                    if (selectedReason == "Others") ...[
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: customReasonController,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
+                        decoration: InputDecoration(
+                          hintText: "Type reason (e.g. New Connection)",
+                          hintStyle: const TextStyle(color: AppColors.textMuted),
+                          prefixIcon: const Icon(Icons.edit_note_rounded, color: AppColors.textMuted),
+                          filled: true,
+                          fillColor: AppColors.surfaceSecondary,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: AppColors.border)),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: const BorderSide(color: Color(0xFFD97706), width: 2)),
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 16),
 
                     // Amount
@@ -1761,6 +1780,13 @@ class ActionModals {
                             : () async {
                                 final amount = double.tryParse(amountController.text) ?? 0.0;
                                 if (amount <= 0) return;
+                                final effectiveReason = selectedReason == "Others"
+                                    ? customReasonController.text.trim()
+                                    : selectedReason;
+                                if (effectiveReason.isEmpty) {
+                                  AppFeedback.warning(context, "Please type a reason.");
+                                  return;
+                                }
 
                                 setModalState(() => isSubmitting = true);
                                 try {
@@ -1792,9 +1818,9 @@ class ActionModals {
                                       'amount': amount,
                                       'msoCost': 0.0, // Extra due is 100% operator service revenue
                                       'profitMargin': amount,
-                                      'packageName': "Service Charge - $selectedReason",
+                                      'packageName': "Service Charge - $effectiveReason",
                                       'isExtraDue': true,
-                                      'reason': selectedReason,
+                                      'reason': effectiveReason,
                                       'rechargeDate': Timestamp.fromDate(now),
                                       'rechargedBy': operatorUid,
                                       'rechargedByName': operatorName,
@@ -1816,11 +1842,11 @@ class ActionModals {
                                       context,
                                       customer: selectedCustomer!,
                                       amountPaid: amount,
-                                      paymentMethod: "Added to Due ($selectedReason)",
+                                      paymentMethod: "Added to Due ($effectiveReason)",
                                       remainingBalance: newTotal,
                                       previousBalance: previousBalance,
                                       operatorName: operatorName,
-                                      packageName: "Service: $selectedReason",
+                                      packageName: "Service: $effectiveReason",
                                       isRecharge: false,
                                       isExtraDue: true,
                                     );
@@ -1830,7 +1856,7 @@ class ActionModals {
                                     customerName: selectedCustomer!.name,
                                     customerId: selectedCustomer!.displayId,
                                     customerDocId: selectedCustomer!.id,
-                                    reason: selectedReason,
+                                    reason: effectiveReason,
                                     amount: amount,
                                     newTotalBalance: newTotal,
                                     operatorName: operatorName,

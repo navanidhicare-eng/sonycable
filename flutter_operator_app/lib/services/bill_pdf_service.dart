@@ -157,17 +157,22 @@ class BillPdfService {
     final String serviceHeaderSubtitle;
     final String serviceDesc;
 
+    final String rawServiceDesc;
     if (isInternet) {
       serviceHeaderSubtitle = "High-Speed Fiber Broadband & Internet Services";
-      serviceDesc = (packageName != null && packageName.isNotEmpty)
-          ? sanitizeForPdf("High-Speed Fiber Broadband Internet ($packageName)")
+      rawServiceDesc = (packageName != null && packageName.isNotEmpty)
+          ? "High-Speed Fiber Broadband Internet ($packageName)"
           : "Monthly High-Speed Fiber Broadband Internet Subscription";
     } else {
       serviceHeaderSubtitle = "Digital Cable TV & Entertainment Services";
-      serviceDesc = (packageName != null && packageName.isNotEmpty)
-          ? sanitizeForPdf("Digital Cable TV Subscription ($packageName)")
+      rawServiceDesc = (packageName != null && packageName.isNotEmpty)
+          ? "Digital Cable TV Subscription ($packageName)"
           : "Monthly Digital Cable TV Subscription";
     }
+    final openingNote = (customer.openingDueNote ?? '').trim();
+    serviceDesc = sanitizeForPdf(
+      openingNote.isNotEmpty ? "$rawServiceDesc\nNote: $openingNote" : rawServiceDesc,
+    );
 
     pdf.addPage(
       pw.Page(

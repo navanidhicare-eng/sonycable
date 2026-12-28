@@ -35,6 +35,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
   final _customerIdController = TextEditingController();
   final _gtplIdController = TextEditingController();
   final _balanceController = TextEditingController(text: "0");
+  final _balanceNoteController = TextEditingController();
   final _customAreaController = TextEditingController();
   final _landmarkController = TextEditingController();
   final _customVillageController = TextEditingController();
@@ -86,6 +87,7 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
     _customerIdController.dispose();
     _gtplIdController.dispose();
     _balanceController.dispose();
+    _balanceNoteController.dispose();
     _customAreaController.dispose();
     _landmarkController.dispose();
     _customVillageController.dispose();
@@ -284,6 +286,8 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
         'village': _customerType == "DTH" ? village : null,
         'landmark': _customerType == "DTH" && landmark != null && landmark.isNotEmpty ? landmark : null,
         'balanceAmount': balance,
+        if (_balanceNoteController.text.trim().isNotEmpty)
+          'openingDueNote': _balanceNoteController.text.trim(),
         'customerType': _customerType,
         'packageName': _selectedPackage?.name,
         'packageAmount': _selectedPackage?.price,
@@ -915,6 +919,17 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
                             label: "Opening Due / Balance (₹)",
                             hint: "0",
                             prefixIcon: Icons.currency_rupee_rounded,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: _balanceNoteController,
+                          textCapitalization: TextCapitalization.sentences,
+                          style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
+                          decoration: _buildInputDecoration(
+                            label: "Due Reason / Note (Optional)",
+                            hint: "e.g. New Connection",
+                            prefixIcon: Icons.notes_rounded,
                           ),
                         ),
                         const SizedBox(height: 14),

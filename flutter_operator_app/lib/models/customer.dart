@@ -25,6 +25,7 @@ class Customer {
   final String? mandal;
   final String? village;
   final String? landmark;
+  final String? openingDueNote;
 
   Customer({
     required this.id,
@@ -51,6 +52,7 @@ class Customer {
     this.mandal,
     this.village,
     this.landmark,
+    this.openingDueNote,
   });
 
   factory Customer.fromFirestore(DocumentSnapshot doc) {
@@ -102,6 +104,7 @@ class Customer {
       mandal: data['mandal']?.toString(),
       village: data['village']?.toString(),
       landmark: data['landmark']?.toString(),
+      openingDueNote: data['openingDueNote']?.toString(),
     );
   }
 
